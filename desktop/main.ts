@@ -1887,9 +1887,8 @@ function setupIPC() {
           ? `${t.existingConfirm}\n${clip(connections.map((c) => c.name + ' · ' + c.label).join('\n'), LAUNCH_CONFIRM_LIMITS.list)}`
           : '',
       ];
-      // A card is a small panel (or a hidden-inset window): a sheet drops from its top edge across
-      // its traffic lights and runs past its bottom. It gets a free-standing box instead.
-      const owner = cards.owns(e.sender) ? null : BrowserWindow.fromWebContents(e.sender);
+      // Still a sheet on a card: a free-standing box would sit below a floating card's level.
+      const owner = BrowserWindow.fromWebContents(e.sender);
       const options = {
         type: dialogType(check),
         title,

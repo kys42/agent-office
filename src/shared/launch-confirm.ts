@@ -2,7 +2,9 @@
  * Bounds for the native launch confirmation. A native message box neither scrolls nor caps its
  * height, so an unbounded field (the typed command carrying the whole first prompt, a pasted
  * reference conversation, a long list) grows it past the screen and pushes its buttons away.
- * The essential fields (agent, conversation, name, folder) stay whole; these long ones are clipped.
+ * The essential fields (agent, conversation, name, folder) stay whole; these long ones are clipped,
+ * so the box stays about the height of a card (`CARD_MIN`) and stays a sheet on it: a free-standing
+ * box would sit below a floating card's window level, hidden behind it.
  */
 export interface ClipLimits {
   /** At most this many lines are kept. */
@@ -15,7 +17,7 @@ export const LAUNCH_CONFIRM_LIMITS = {
   /** The command a shell types: its long quoted prompt is already shown below it. */
   command: { lines: 3, chars: 240 },
   /** The first message, a reference conversation pasted in included. */
-  message: { lines: 8, chars: 480 },
+  message: { lines: 6, chars: 360 },
   /** A list, such as the agents already connected to the project. */
   list: { lines: 6, chars: 600 },
 } as const satisfies Record<string, ClipLimits>;
