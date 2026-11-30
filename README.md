@@ -13,16 +13,19 @@
 | macOS · Apple Silicon | [Signed and notarized DMG](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Drag Agent Office to Applications. |
 | Windows · x64 | [Portable ZIP · unsigned](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | Extract the whole folder, then open `Agent Office.exe`. |
 
-[Release notes & SHA-256 checksums](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows feature support](docs/development/WINDOWS.md) · [Watch the 36-second tour](https://kys42.github.io/agent-office/assets/office-tour-en.mp4)
+[Release notes & SHA-256 checksums](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows feature support](docs/development/WINDOWS.md) · [Watch the 28-second desktop highlights](https://kys42.github.io/agent-office/assets/showcase/desktop-highlights-en.mp4)
 
-## A desk, a floor, a conversation
+## A desktop you can play with
 
-[![A sample editor with a row of agents along the desktop edge.](website/assets/desktop-en.webp)](https://kys42.github.io/agent-office/#workspace)
+[![The project flag floor, popup conversation and built-in terminal manager.](website/assets/showcase/features-en.webp)](https://kys42.github.io/agent-office/#desk-modes)
 
-- **At the screen edge** — keep one desk pet in the corner. Unfold it to see the team, expand a speech bubble to read an update, or open a work card without leaving the desktop.
-- **On the office floor** — projects occupy their own zones. Branches share desks and helpers sit beside their parent. Pin a teammate or let quiet sessions move to the lounge and archive on your schedule.
-- **In a work card** — read your request, progress and final reply separately. Follow a linked PR, find the worktree, open a generated document or send a follow-up to a supported terminal.
-- **Across sessions** — search conversations, bookmark a useful answer and copy a Markdown handoff. Check reported Claude or Codex limits and a session’s API-equivalent cost estimate.
+**Four desktop modes** · Drag a project flag to move the whole team. Line desks along your editor, shrink them to miniature desks with status dots, or keep a single pet in the corner. The sample desktop uses the same renderer as the app. [Explore](https://kys42.github.io/agent-office/#desk-modes)
+
+**Popup chat** · Click a teammate to read your request, progress and the final reply. Pin the conversation, open its files and send a follow-up to a connected terminal. Each teammate keeps its own unfinished draft. [Explore](https://kys42.github.io/agent-office/#popup-chat)
+
+**Built-in terminal** · Launch Claude Code or Codex in the experimental terminal on macOS or Linux. Hide its window, restore the screen or switch sessions by project. The separate folder mini shell uses tmux. [Explore](https://kys42.github.io/agent-office/#terminal)
+
+**Memory and connections** · Inspect worktrees, PRs, reported usage limits and estimated session costs. Save a reply, copy a Markdown handoff, customize a pet or bring in colleagues from another computer. [Explore](https://kys42.github.io/agent-office/#field-guide)
 
 ## Where the data goes
 

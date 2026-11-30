@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { build } from 'vite';
+import { showcase } from './showcase.mjs';
 import { copy } from './copy.mjs';
 import { homepage, repo, release, mac, windows } from './release.mjs';
 
@@ -11,7 +12,7 @@ const project = path.dirname(source);
 const output = path.join(project, '.local/pages');
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, 'ko'), { recursive: true });
-for (const file of ['assets', 'site.js', 'style.css'])
+for (const file of ['assets', 'site.js', 'style.css', 'showcase.css'])
   await cp(path.join(source, file), path.join(output, file), { recursive: true });
 const template = await readFile(path.join(source, 'template.html'), 'utf8');
 const providers = [
@@ -26,6 +27,7 @@ for (const [lang, c] of Object.entries(copy)) {
   const pet = (id) => '<img src="' + root + 'assets/' + id + '.png" width="32" height="32" alt="">';
   const fields = {
     ...c,
+    ...showcase(lang, root, repo),
     langCode: lang,
     otherLanguage: ko ? 'en' : 'ko',
     root,
@@ -55,8 +57,8 @@ for (const [lang, c] of Object.entries(copy)) {
     panelsHtml: c.views
       .map(
         ([, title, body, alt], i) => `
-      <article class="view" tabindex="0" id="view-${i}">
-        <div class="shot"><img loading="lazy" src="${root}assets/${['desktop', 'office', 'detail'][i]}-${lang}.webp" alt="${alt}"></div>
+      <article data-panel class="view" tabindex="0" id="view-${i}">
+        <div class="shot"><img loading="lazy" src="${root}assets/${['office', 'showcase/search', 'showcase/lounge'][i]}-${lang}.webp" alt="${alt}"></div>
         <div class="view-copy"><span class="stage-num">0${i + 1} / 03</span><h3>${title}</h3><p>${body}</p>
         <a class="textlink" href="${demoUrl}">${c.demoDetail} ↗</a></div>
       </article>`,
