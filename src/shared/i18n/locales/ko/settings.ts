@@ -263,6 +263,12 @@ export const settings: Messages['settings'] = {
     '관리 창은 창 하나에서 보고 있는 세션만 그려 가벼워요. 개별 창은 세션마다 창을 하나씩 띄워요.',
   builtinOpenInManager: '관리 창에서',
   builtinOpenInWindow: '개별 창으로',
+  builtinPreview: '관리 창 미리보기',
+  builtinPreviewHint:
+    '보고 있지 않은 세션 아래에 보여줄 내용이에요. 마지막 메시지는 대화가 연결된 세션의 최근 답을, 연결된 대화가 없으면 화면 몇 줄을 보여줘요.',
+  builtinPreviewMessage: '마지막 메시지',
+  builtinPreviewScreen: '터미널 화면',
+  builtinPreviewOff: '끄기',
   termFontSize: '터미널 글자 크기',
   termFontSizeHint:
     '미니 터미널·내장 터미널 창의 글자 크기예요. 터미널에서 ⌘= / ⌘- 로도 바꿀 수 있고, ⌘0 을 누르면 기본 크기(12px)로 돌아와요. 이 컴퓨터에만 저장돼요.',

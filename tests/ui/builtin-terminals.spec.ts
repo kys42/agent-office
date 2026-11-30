@@ -206,6 +206,22 @@ test('a new session opens its window by default; off, it starts hidden', async (
   });
 });
 
+test('the terminal manager preview is a display setting: the latest message by default', async ({
+  page,
+}) => {
+  await setup(page);
+  const select = page
+    .locator('[data-setting="builtin-terminal-preview"]')
+    .getByRole('combobox', { name: '관리 창 미리보기' });
+  await expect(select).toHaveValue('message');
+  await select.selectOption('screen');
+  await expect(select).toHaveValue('screen');
+  await select.selectOption('off');
+  const saved = await page.evaluate(() => (window as any).saved);
+  expect(saved).toContainEqual({ builtinTerminalPreview: 'screen' });
+  expect(saved).toContainEqual({ builtinTerminalPreview: 'off' });
+});
+
 test('with no daemon the list says it is off; with the setting off too, nothing shows', async ({
   page,
 }) => {

@@ -273,6 +273,12 @@ export const settings = {
     'The terminal manager keeps one window and draws only the session you look at; its own window opens a window per session.',
   builtinOpenInManager: 'In the terminal manager',
   builtinOpenInWindow: 'In its own window',
+  builtinPreview: 'Terminal manager preview',
+  builtinPreviewHint:
+    'What shows under the sessions you are not looking at. The latest message shows the latest reply of the conversation there, or a few rows of its screen when none is linked.',
+  builtinPreviewMessage: 'Latest message',
+  builtinPreviewScreen: 'Terminal screen',
+  builtinPreviewOff: 'Off',
   termFontSize: 'Terminal text size',
   termFontSizeHint:
     'Text size of the mini and built-in terminal windows. ⌘= / ⌘- in a terminal change it too, and ⌘0 brings back the default (12px). Kept on this computer.',

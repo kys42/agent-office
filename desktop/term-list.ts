@@ -5,15 +5,18 @@ import type {
   BuiltinSessionAgent,
   BuiltinSessionRow,
   TermPreview,
+  TermPreviewMode,
   TermProject,
 } from '../src/shared/term-list.js';
-import type { Session, ZoneRule } from '../src/shared/types.js';
+import type { Activity, OfficeEvent, Session, ZoneRule } from '../src/shared/types.js';
+import { messageExcerpt } from '../src/shared/activity.js';
 import { projectKey } from '../src/shared/office.js';
 import { applyZone, zoneLabel } from '../src/shared/zones.js';
 import {
   parseManagerSession,
   parsePreviewRequest,
   previewLines,
+  TERM_MANAGER_MESSAGE_CHARS,
   TERM_MANAGER_PREVIEW_COLS,
 } from '../src/shared/term-list.js';
 import type { TermTarget } from '../src/shared/term-view.js';
@@ -40,15 +43,19 @@ export interface TermListDeps {
   memory?(pids: number[]): Promise<Map<number, number>>;
   /** The office project holding a folder no conversation was found in (see `folderProject`). */
   project?(cwd: string): TermProject | null;
+  /** What the manager shows under a row (`preferences.builtinTerminalPreview`). */
+  preview?(): TermPreviewMode | undefined;
 }
 
 export async function builtinListing(deps: TermListDeps, fresh = true): Promise<BuiltinListing> {
   const hiddenAtStart = deps.hidden();
+  const preview = deps.preview?.();
   const empty: BuiltinListing = {
     supported: deps.supported,
     daemon: null,
     sessions: [],
     hidden: hiddenAtStart,
+    ...(preview && { preview }),
   };
   if (!deps.supported) return empty;
   let list: ListResult | null;
@@ -100,6 +107,7 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
   return {
     supported: true,
     hidden,
+    ...(preview && { preview }),
     daemon: {
       pid: list.daemon.pid,
       startedAt: list.daemon.startedAt,
@@ -146,6 +154,27 @@ export interface OfficeConversation {
   relation?: { team?: string } | null;
   workspace?: Session['workspace'];
   area?: Session['area'];
+  /** The events the snapshot kept (its last few and the one the desk speaks). */
+  events?: Pick<OfficeEvent, 'kind' | 'text'>[];
+  activity?: Pick<Activity, 'kind' | 'text'>;
+}
+
+/**
+ * The latest message of a conversation as the office already reads it: the newest agent message
+ * the snapshot kept, else its activity when that is one; plain text (`messageExcerpt`), cut to
+ * `TERM_MANAGER_MESSAGE_CHARS`. Empty when it has none.
+ */
+export function conversationSaid(c: OfficeConversation): string {
+  for (let i = (c.events?.length ?? 0) - 1; i >= 0; i--) {
+    const e = c.events![i];
+    if (e.kind !== 'assistant') continue;
+    const text = messageExcerpt(e.text ?? '', TERM_MANAGER_MESSAGE_CHARS);
+    if (text) return text;
+  }
+  const a = c.activity;
+  return a && (a.kind === 'reply' || a.kind === 'progress' || a.kind === 'message')
+    ? messageExcerpt(a.text ?? '', TERM_MANAGER_MESSAGE_CHARS)
+    : '';
 }
 
 /**
@@ -257,6 +286,7 @@ export async function officeAgentsIn(
     if (!session || !wanted.has(session)) continue;
     const list = found.get(session) ?? [];
     const alias = officeNickname(c);
+    const said = conversationSaid(c);
     list.push({
       id: c.id,
       name: alias || c.title,
@@ -265,6 +295,7 @@ export async function officeAgentsIn(
       ...(c.title && { title: c.title }),
       project: conversationProject(c),
       updatedAt: c.updatedAt,
+      ...(said && { said }),
     });
     found.set(session, list);
   }

@@ -14,6 +14,8 @@ const VIEWS: Record<string, string> = {
 
 interface Options {
   privacy?: boolean;
+  /** `preferences.builtinTerminalPreview` as main reports it in the list. */
+  preview?: 'message' | 'screen' | 'off';
   /** The session main already chose (a jump opened the manager there). */
   selected?: string;
 }
@@ -22,7 +24,7 @@ async function setup(page: Page, options: Options = {}) {
   await page.setViewportSize({ width: 900, height: 520 });
   const now = Date.now();
   await page.addInitScript(
-    ({ VIEWS, privacy, selected, now }) => {
+    ({ VIEWS, privacy, selected, now, preview }) => {
       const w = window as any;
       w.commands = [];
       w.selects = [];
@@ -86,7 +88,15 @@ async function setup(page: Page, options: Options = {}) {
           id: 'ao-4',
           program: 'claude',
           cwd: '/Users/me/work/app',
-          agents: [{ id: 's4', name: '테스트 정리', title: '테스트 정리', provider: 'claude' }],
+          agents: [
+            {
+              id: 's4',
+              name: '테스트 정리',
+              title: '테스트 정리',
+              provider: 'claude',
+              said: '테스트 12개를 정리했어요. 남은 실패는 로그인 쪽 하나예요.',
+            },
+          ],
           project: { key: 'repo:app', name: 'app' },
           startedAt: now - 120_000,
           pid: 4545,
@@ -108,6 +118,7 @@ async function setup(page: Page, options: Options = {}) {
             return {
               supported: true,
               hidden: !!privacy,
+              ...(preview && { preview }),
               daemon: { pid: 9, startedAt: now, rss: 72 * 1024 * 1024, live: 2, sessions: 3 },
               sessions: structuredClone(rows.map(masked)),
             };
@@ -166,7 +177,13 @@ async function setup(page: Page, options: Options = {}) {
         },
       };
     },
-    { VIEWS, privacy: !!options.privacy, selected: options.selected, now },
+    {
+      VIEWS,
+      privacy: !!options.privacy,
+      selected: options.selected,
+      now,
+      preview: options.preview,
+    },
   );
   await page.goto('/#terms');
 }
@@ -216,15 +233,20 @@ test('lists the sessions, shows the newest live and previews the others', async 
   expect(await live(page)).toEqual(['ao-1']);
   // The terminal's bar carries the row's name, not the program and folder.
   await expect(page.locator('.term-manager-view .mini-shell-bar b')).toHaveText('버터');
-  // The others: a few rows of their screen; the selected and the ended one have none.
-  await expect(nav.locator('li[data-term-session="ao-2"] .term-manager-preview')).toContainText(
-    'ao-2 earlier',
-  );
+  // The others: a conversation's latest message, never its screen; with no conversation, a few
+  // rows of its screen. The selected and the ended one have none.
+  const said = nav.locator('li[data-term-session="ao-4"] .term-manager-preview');
+  await expect(said).toHaveAttribute('data-preview', 'message');
+  await expect(said).toHaveText('테스트 12개를 정리했어요. 남은 실패는 로그인 쪽 하나예요.');
+  const screen = nav.locator('li[data-term-session="ao-2"] .term-manager-preview');
+  await expect(screen).toHaveAttribute('data-preview', 'screen');
+  await expect(screen).toContainText('ao-2 earlier');
   await expect(first.locator('.term-manager-preview')).toHaveCount(0);
-  // The others in one read; the selected one once on its own (for its name only).
-  const asked = await page.evaluate(() => (window as any).previews);
-  expect(asked).toContainEqual(['ao-4', 'ao-2']);
+  // Only screens that are shown are read; the selected one once on its own (for its name only).
+  const asked: string[][] = await page.evaluate(() => (window as any).previews);
+  expect(asked).toContainEqual(['ao-2']);
   expect(asked).toContainEqual(['ao-1']);
+  expect(asked.flat()).not.toContain('ao-4');
   // A session printing since the last list is marked busy.
   await expect
     .poll(() =>
@@ -233,6 +255,24 @@ test('lists the sessions, shows the newest live and previews the others', async 
     .toBe('true');
   await page.screenshot({ path: '.local/term-manager.png', animations: 'disabled' });
   await page.screenshot({ path: '.local/term-groups.png', animations: 'disabled' });
+});
+
+test('the screen preview setting shows every running screen', async ({ page }) => {
+  await setup(page, { preview: 'screen' });
+  const nav = list(page);
+  const row4 = nav.locator('li[data-term-session="ao-4"] .term-manager-preview');
+  await expect(row4).toHaveAttribute('data-preview', 'screen');
+  await expect(row4).toContainText('ao-4 earlier');
+  expect(await page.evaluate(() => (window as any).previews)).toContainEqual(['ao-4', 'ao-2']);
+});
+
+test('the preview setting off: no preview, screens read only to name a row', async ({ page }) => {
+  await setup(page, { preview: 'off' });
+  const nav = list(page);
+  await expect(nav.locator('li[data-term-session="ao-2"] b')).toHaveText('npm run dev');
+  await expect(nav.locator('.term-manager-preview')).toHaveCount(0);
+  const asked: string[][] = await page.evaluate(() => (window as any).previews);
+  expect(asked.flat()).not.toContain('ao-4');
 });
 
 test('switching detaches the previous view, so only one is ever attached', async ({ page }) => {

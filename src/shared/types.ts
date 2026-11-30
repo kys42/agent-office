@@ -577,6 +577,12 @@ export interface Preferences {
    * window, one live view at a time) or that session's own window. Missing: the manager.
    */
   builtinTerminalOpenIn?: import('./term-list').BuiltinOpenIn;
+  /**
+   * Desktop: what the terminal manager shows under a session it is not showing: the latest
+   * message of the conversation there (its screen when none is linked), a few rows of its
+   * screen, or nothing. Missing: the message.
+   */
+  builtinTerminalPreview?: import('./term-list').TermPreviewMode;
   /** Size of reading text (#246) in every window. Missing: `normal`. */
   textSize?: TextSize;
   /** Font of reading text (#246); pixel lettering keeps its own. Missing: `system`. */

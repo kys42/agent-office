@@ -1207,6 +1207,7 @@ function setupBuiltinViews(builtin: TermBuiltin) {
           delivery.latest?.sessions ?? [],
           delivery.latest?.preferences?.zoneRules ?? [],
         ),
+      preview: () => delivery.latest?.preferences?.builtinTerminalPreview,
     });
   ipcMain.handle(
     'office:builtin-terminals',

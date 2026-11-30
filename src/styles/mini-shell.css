@@ -455,6 +455,21 @@ li[data-state='ended'] .term-manager-row {
   background: #1c1c1e;
   border-radius: 4px;
 }
+/* The agent's latest message: prose, a few lines, cut with an ellipsis. */
+.term-manager-preview[data-preview='message'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-family: inherit;
+  font-size: 11px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  background: none;
+  padding: 0 5px;
+}
 .term-manager-actions {
   position: absolute;
   top: 4px;
