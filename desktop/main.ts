@@ -21,6 +21,7 @@ import {
   type LaunchResult,
   type LaunchSupport,
 } from '../src/shared/launch.js';
+import { clipText, LAUNCH_CONFIRM_LIMITS, type ClipLimits } from '../src/shared/launch-confirm.js';
 import { runCommand } from '../server/adapters/claude-live.js';
 import { describeShell, MiniShells } from './mini-shell.js';
 import { ShellWindows } from './shell-windows.js';
@@ -1850,6 +1851,8 @@ function setupIPC() {
         l.start(place),
       ];
       const [title, message, intro, hint, button] = words;
+      // A native box neither scrolls nor caps its height: long fields are clipped (#434).
+      const clip = (text: string, limits: ClipLimits) => clipText(text, limits, l.omitted);
       // tmux shows its reconnect command elsewhere; the others type `command` into a shell.
       const typed = destination !== 'tmux' && probe.command;
       const connections =
@@ -1872,19 +1875,21 @@ function setupIPC() {
               ? [`${t.agentName}: ${target.name}`]
               : []),
           `${t.folder}: ${plan.info?.cwd ?? target.cwd}`,
-          ...(typed ? [`${t.orcaCommand}: ${typed}`] : []),
+          ...(typed ? [`${t.orcaCommand}: ${clip(typed, LAUNCH_CONFIRM_LIMITS.command)}`] : []),
         ].join('\n'),
         hint,
         skipNote(target.skipPermissions === true).trim(),
         duplicateNote(check).trim(),
         target.kind !== 'resume' && target.initialMessage?.trim()
-          ? `${t.initialMessage}:\n${target.initialMessage.slice(0, 500)}${target.initialMessage.length > 500 ? '…' : ''}`
+          ? `${t.initialMessage}:\n${clip(target.initialMessage.trim(), LAUNCH_CONFIRM_LIMITS.message)}`
           : '',
         connections.length
-          ? `${t.existingConfirm}\n${connections.map((c) => c.name + ' · ' + c.label).join('\n')}`
+          ? `${t.existingConfirm}\n${clip(connections.map((c) => c.name + ' · ' + c.label).join('\n'), LAUNCH_CONFIRM_LIMITS.list)}`
           : '',
       ];
-      const owner = BrowserWindow.fromWebContents(e.sender);
+      // A card is a small panel (or a hidden-inset window): a sheet drops from its top edge across
+      // its traffic lights and runs past its bottom. It gets a free-standing box instead.
+      const owner = cards.owns(e.sender) ? null : BrowserWindow.fromWebContents(e.sender);
       const options = {
         type: dialogType(check),
         title,
