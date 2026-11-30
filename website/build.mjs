@@ -2,6 +2,7 @@
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { build } from 'vite';
 import { showcase } from './showcase.mjs';
 import { copy } from './copy.mjs';
@@ -12,15 +13,18 @@ const project = path.dirname(source);
 const output = path.join(project, '.local/pages');
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, 'ko'), { recursive: true });
-for (const file of [
-  'assets',
-  'site.js',
-  'style.css',
-  'showcase.css',
-  'workstation.css',
-  'workstation.js',
-])
-  await cp(path.join(source, file), path.join(output, file), { recursive: true });
+await cp(path.join(source, 'assets'), path.join(output, 'assets'), { recursive: true });
+const versions = {};
+for (const file of ['style.css', 'showcase.css', 'workstation.css', 'workstation.js', 'site.js']) {
+  let content = await readFile(path.join(source, file), 'utf8');
+  if (file === 'site.js') {
+    content = content.replace("from './workstation.js'", `from './${versions.workstationScript}'`);
+  }
+  const hash = createHash('sha256').update(content).digest('hex').slice(0, 12);
+  const key = file.replace('.css', 'Style').replace('.js', 'Script');
+  versions[key] = file + '?v=' + hash;
+  await writeFile(path.join(output, file), content);
+}
 const template = await readFile(path.join(source, 'template.html'), 'utf8');
 const providers = [
   ['claude', 'Claude Code'],
@@ -34,6 +38,7 @@ for (const [lang, c] of Object.entries(copy)) {
   const pet = (id) => '<img src="' + root + 'assets/' + id + '.png" width="32" height="32" alt="">';
   const fields = {
     ...c,
+    ...versions,
     ...showcase(lang, root, repo),
     langCode: lang,
     otherLanguage: ko ? 'en' : 'ko',
