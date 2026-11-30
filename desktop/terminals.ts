@@ -653,7 +653,8 @@ export function previewTerminalDraft(
       // A background session's window may have switched to another job meanwhile.
       if (live.window && !(await stillLive(live, deps))) return unknown('not-ready');
       const state = await composer.inspect(io);
-      if (sending.has(key)) return unknown('sending');
+      // A send under way, or the message it just submitted not yet taken in: not a draft.
+      if (sending.has(key) || settling(deps, key, state)) return unknown('sending');
       return draftView(state, composer.agent, can);
     },
   ).catch(() => unknown('unreadable'));
@@ -812,6 +813,20 @@ async function submitDraftNow(
  * count (only the box's own wrapping is ignored): an edit as small as one space removed makes it
  * the person's draft again.
  */
+/**
+ * The box still holds text a send submitted a moment ago (`submittedMemory`): the agent has not
+ * taken it in yet. Any text counts, not only an exact match: the agent may draw a long paste as
+ * its placeholder, or wrap it. A box seen without text ends the claim, so text typed there after
+ * the message went is the person's again at once.
+ */
+function settling(deps: TerminalDeps, key: string, state: ComposerState): boolean {
+  const submitted = submittedMemory(deps);
+  if (submitted.held(key) === undefined) return false;
+  if (holdsText(state)) return true;
+  submitted.drop(key);
+  return false;
+}
+
 const ownText = (state: ComposerState, typed: string | undefined) =>
   typed !== undefined &&
   holdsText(state) &&
@@ -1168,6 +1183,8 @@ const pastablePath = (file: string) =>
   path.isAbsolute(file) && !/[\u0000-\u001f\u007f-\u009f]/.test(file) && !/ \//.test(file);
 /** Claude Code reads and resizes a pasted image before showing it: up to ~3 s here. */
 const IMAGE_TRIES = 20;
+/** Looks (150 ms apart) a send gives the message submitted just before it to leave the box. */
+const SETTLE_TRIES = 20;
 
 /**
  * Types the text, then submits it only while Claude's own prompt holds exactly that. Enter is
@@ -1233,13 +1250,26 @@ const backupsOf: Memory = new WeakMap();
 const typedOf: Memory = new WeakMap();
 const backupMemory = (deps: TerminalDeps) => shortMemory(backupsOf, deps);
 const typedMemory = (deps: TerminalDeps) => shortMemory(typedOf, deps);
-function shortMemory(store: Memory, deps: TerminalDeps) {
+/**
+ * How long, after Enter, the box may still draw what a send just submitted: the agent takes it
+ * on its next frame or so, but the card reads the box the moment the send returns.
+ */
+export const SUBMIT_SETTLE = 3000;
+/**
+ * What a send just submitted (Enter pressed), per session, for `SUBMIT_SETTLE`: until the agent
+ * takes it, the box still draws it, and that is the app's own message on its way, never the
+ * person's draft. The first look that finds the box without text ends the claim (`settling`);
+ * text still there once the moment is over is read like any other.
+ */
+const submittedOf: Memory = new WeakMap();
+const submittedMemory = (deps: TerminalDeps) => shortMemory(submittedOf, deps, SUBMIT_SETTLE);
+function shortMemory(store: Memory, deps: TerminalDeps, ttl = BACKUP_TTL) {
   let memory = store.get(deps);
   if (!memory) store.set(deps, (memory = new Map()));
   return {
     held(key: string): string | undefined {
       const held = memory.get(key);
-      if (held && Date.now() - held.at < BACKUP_TTL) return held.text;
+      if (held && Date.now() - held.at < ttl) return held.text;
       memory.delete(key);
       return undefined;
     },
@@ -1301,7 +1331,14 @@ async function deliver(
   // Images only where the agent attaches a pasted path itself, and only paths it splits right.
   if (images.length && (can.images !== 'attach' || !images.every(pastablePath)))
     throw new TerminalInputError(t.imagesUnsupported);
-  const state = await composer.inspect(io);
+  let first = await composer.inspect(io);
+  // The message the send before this one submitted, not taken in yet: given its moment to go,
+  // never asked about as a draft. Still there after it, it is read like any text.
+  for (let tries = 0; tries < SETTLE_TRIES && settling(deps, key, first); tries++) {
+    await deps.wait(150);
+    first = await composer.inspect(io);
+  }
+  const state = first;
   // The reply an earlier send typed and could not submit, still shown exactly as typed.
   const reply = claimOwn(typed, key, state);
   if (state.kind === 'unreadable') throw new TerminalInputError(t.unreadable(hostName(host)));
@@ -1486,6 +1523,8 @@ async function deliver(
     }
     memory.drop(key);
     typed.drop(key);
+    // Until the agent takes it, the box still draws the message: not a draft (`settling`).
+    submittedMemory(deps).keep(key, text);
     const sent = (message: string): SendResult => ({
       status: 'sent',
       message,
