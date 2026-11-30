@@ -583,6 +583,15 @@ export interface Preferences {
    * screen, or nothing. Missing: the message.
    */
   builtinTerminalPreview?: import('./term-list').TermPreviewMode;
+  /**
+   * Desktop: a built-in session left idle for `builtinTerminalSleepMinutes` (no output or
+   * input, no window or manager view on it, its conversation neither working nor waiting) is put
+   * to sleep: its agent ends to free memory and the session stays listed as asleep, resumed
+   * when opened. Only conversations that can be resumed sleep. Missing: off.
+   */
+  builtinTerminalSleep?: boolean;
+  /** Minutes of quiet before a built-in session sleeps (`BUILTIN_SLEEP_MINUTES`). Missing: 30. */
+  builtinTerminalSleepMinutes?: import('./term-list').BuiltinSleepMinutes;
   /** Size of reading text (#246) in every window. Missing: `normal`. */
   textSize?: TextSize;
   /** Font of reading text (#246); pixel lettering keeps its own. Missing: `system`. */

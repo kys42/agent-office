@@ -45,7 +45,18 @@ export interface TermListDeps {
   project?(cwd: string): TermProject | null;
   /** What the manager shows under a row (`preferences.builtinTerminalPreview`). */
   preview?(): TermPreviewMode | undefined;
+  /** The asleep sessions' rows (desktop/term-sleep.ts `asleepRow`), newest first. */
+  asleep?(): BuiltinSessionRow[];
+  /** Sleeping idle sessions is on. */
+  sleeping?(): boolean;
 }
+
+/** An asleep row as the list shows it: nothing but its id while screen content is hidden. */
+const maskAsleep = (row: BuiltinSessionRow, hidden: boolean): BuiltinSessionRow =>
+  hidden ? { ...row, program: '', cwd: '', agents: [], project: undefined } : row;
+
+/** The rank of a row in the list: running, then asleep, then ended. */
+const rank = (r: BuiltinSessionRow) => (r.exit ? 2 : r.asleep ? 1 : 0);
 
 export async function builtinListing(deps: TermListDeps, fresh = true): Promise<BuiltinListing> {
   const hiddenAtStart = deps.hidden();
@@ -56,16 +67,39 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
     sessions: [],
     hidden: hiddenAtStart,
     ...(preview && { preview }),
+    ...(deps.sleeping?.() && { sleep: true }),
   };
   if (!deps.supported) return empty;
+  const asleepRows = (() => {
+    try {
+      return deps.asleep?.() ?? [];
+    } catch {
+      return [];
+    }
+  })();
+  // An asleep session's record wins over what the daemon still has of it: its agent ending
+  // (the grace before the kill) or its exit kept for a few minutes. Its row offers to wake it.
+  const asleepIds = new Set(asleepRows.map((r) => r.id));
   let list: ListResult | null;
   try {
     list = await deps.listing(fresh);
   } catch (error) {
-    return { ...empty, error: (error as Error).message };
+    // Hiding turned on while the daemon was asked still hides this answer.
+    const hidden = hiddenAtStart || deps.hidden();
+    return {
+      ...empty,
+      hidden,
+      sessions: asleepRows.map((r) => maskAsleep(r, hidden)),
+      error: (error as Error).message,
+    };
   }
-  if (!list) return empty;
-  const live = list.sessions.filter((s) => !s.exit);
+  // No daemon runs (every session asleep or none started): the asleep ones are still listed.
+  if (!list) {
+    const hidden = hiddenAtStart || deps.hidden();
+    return { ...empty, hidden, sessions: asleepRows.map((r) => maskAsleep(r, hidden)) };
+  }
+  const own = list.sessions.filter((s) => !asleepIds.has(s.id));
+  const live = own.filter((s) => !s.exit);
   const [agents, memory] = await Promise.all([
     hiddenAtStart
       ? new Map<string, BuiltinSessionAgent[]>()
@@ -75,8 +109,8 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
   ]);
   // Hiding turned on while the lookups ran still hides this answer.
   const hidden = hiddenAtStart || deps.hidden();
-  const sessions: BuiltinSessionRow[] = list.sessions
-    .map((s) => {
+  const sessions: BuiltinSessionRow[] = own
+    .map((s): BuiltinSessionRow => {
       const rss = s.exit ? undefined : memory.get(s.pid);
       const found = agents.get(s.id) ?? [];
       return {
@@ -94,26 +128,29 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
         ...(typeof s.bytesIn === 'number' && { output: s.bytesIn }),
       };
     })
-    // Running first, newest first; ended ones after, most recently ended first.
-    .sort((a, b) =>
-      !!a.exit !== !!b.exit
-        ? a.exit
-          ? 1
-          : -1
-        : a.exit && b.exit
+    .concat(asleepRows.map((r) => maskAsleep(r, hidden)))
+    // Running first, newest first; asleep ones next, most recently asleep first; ended ones
+    // last, most recently ended first.
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.exit && b.exit
           ? b.exit.at - a.exit.at
-          : b.startedAt - a.startedAt,
+          : a.asleep && b.asleep
+            ? b.asleep.at - a.asleep.at
+            : b.startedAt - a.startedAt),
     );
   return {
     supported: true,
     hidden,
     ...(preview && { preview }),
+    ...(deps.sleeping?.() && { sleep: true }),
     daemon: {
       pid: list.daemon.pid,
       startedAt: list.daemon.startedAt,
       rss: list.total.rss,
       live: live.length,
-      sessions: list.sessions.length,
+      sessions: own.length,
     },
     sessions,
   };
@@ -333,6 +370,14 @@ export interface TermActionDeps {
   hide(session: string): boolean;
   /** Asks the person, then ends the session: true once ended, false when they cancelled. */
   kill(session: string): Promise<boolean>;
+  /** Puts a running session to sleep now (desktop/term-sleep.ts); refuses with a reason. */
+  sleep?(session: string): Promise<boolean>;
+  /** Wakes an asleep session (resumes its conversation) and shows it; refuses with a reason. */
+  wake?(session: string): Promise<unknown>;
+  /** The session is asleep (its 열기 wakes it, its 종료 forgets it). */
+  asleep?(session: string): boolean;
+  /** Forgets an asleep session. */
+  forget?(session: string): boolean;
 }
 
 /**
@@ -350,8 +395,9 @@ export interface SessionWindows {
 export function rowActions(
   windows: SessionWindows,
   kill: (session: string) => Promise<boolean>,
+  sleep?: Pick<TermActionDeps, 'sleep' | 'wake' | 'asleep' | 'forget'>,
 ): TermActionDeps {
-  return { show: (id) => windows.open(id), hide: (id) => windows.close(id), kill };
+  return { show: (id) => windows.open(id), hide: (id) => windows.close(id), kill, ...sleep };
 }
 
 /** Runs one Settings action; answers whether something changed. */
@@ -360,14 +406,27 @@ export async function builtinAction(
   session: string,
   action: BuiltinSessionAction,
 ): Promise<boolean> {
+  const asleep = deps.asleep?.(session) ?? false;
   switch (action) {
     case 'open':
+    case 'wake':
+      // Opening an asleep session wakes it (its conversation resumed in a new session).
+      if (asleep || action === 'wake') {
+        if (!deps.wake) throw new Error('bad action');
+        await deps.wake(session);
+        return true;
+      }
       await deps.show(session);
       return true;
     case 'hide':
-      return deps.hide(session);
+      return asleep ? false : deps.hide(session);
     case 'kill':
+      // Nothing runs: ending it only forgets it.
+      if (asleep) return deps.forget?.(session) ?? false;
       return deps.kill(session);
+    case 'sleep':
+      if (asleep || !deps.sleep) return false;
+      return deps.sleep(session);
   }
 }
 

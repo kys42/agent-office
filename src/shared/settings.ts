@@ -5,6 +5,7 @@
  */
 export const SETTINGS_CATEGORIES = [
   'general',
+  'terminal',
   'appearance',
   'office',
   'spaces',
@@ -19,7 +20,11 @@ const SECTION_CATEGORY = {
   privacy: 'general',
   notifications: 'general',
   updates: 'general',
-  terminal: 'general',
+  // Sending replies to terminals and answering prompts (터미널과 답하기).
+  answers: 'general',
+  // Settings › 터미널: the built-in terminal (its own category since sleeping idle sessions).
+  terminal: 'terminal',
+  builtin: 'terminal',
   reading: 'general',
   appearance: 'appearance',
   desks: 'appearance',

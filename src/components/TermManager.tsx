@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, EyeOff, Power, SquareTerminal, X } from 'lucide-react';
+import { AppWindow, EyeOff, Moon, Power, SquareTerminal, Sunrise, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n, useSharedLocale } from '../lib/i18n';
 import { isMac } from '../lib/platform';
@@ -21,6 +21,8 @@ import {
   type BuiltinListing,
   type BuiltinSessionAction,
   type BuiltinSessionRow,
+  rowRunning,
+  rowSleepable,
   type TermPreview,
 } from '../shared/term-list';
 import type { TermTarget } from '../shared/term-view';
@@ -60,6 +62,7 @@ export function TermManagerWindow() {
   const previous = useRef(new Map<string, BuiltinSessionRow>());
   const hidden = !!listing?.hidden;
   const previewMode = listing?.preview ?? 'message';
+  const sleepOn = !!listing?.sleep;
   // Under project headings; ⌘1…9 and stepping follow the order drawn.
   const groups = useMemo(() => groupRows(managerRows(listing)), [listing]);
   const rows = useMemo(() => groupedOrder(groups), [groups]);
@@ -136,7 +139,8 @@ export function TermManagerWindow() {
 
   // Nothing chosen yet: the newest session.
   useEffect(() => {
-    if (!wanted.current && !hidden && rows.length) void choose(rows[0].id);
+    const first = rows.find(rowRunning) ?? rows.find((r) => !r.asleep);
+    if (!wanted.current && !hidden && first) void choose(first.id);
   }, [rows, hidden, choose]);
 
   // Screens of the others that need one (no message to show): a few rows each, only while the
@@ -209,8 +213,11 @@ export function TermManagerWindow() {
       e.preventDefault();
       e.stopPropagation();
       if ('close' in key) void term?.window('close').catch(() => window.close());
-      else if ('select' in key) void choose(rowsRef.current[key.select]?.id ?? null);
-      else void choose(stepSelection(rowsRef.current, selectedRef.current, key.step));
+      else if ('select' in key) pickRef.current(rowsRef.current[key.select] ?? null);
+      else {
+        const id = stepSelection(rowsRef.current, selectedRef.current, key.step);
+        pickRef.current(rowsRef.current.find((r) => r.id === id) ?? null);
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -244,6 +251,7 @@ export function TermManagerWindow() {
 
   const act = async (row: BuiltinSessionRow, action: BuiltinSessionAction) => {
     if (!service) return;
+    if (acting) return;
     setActing(`${row.id}:${action}`);
     setNote('');
     try {
@@ -256,6 +264,18 @@ export function TermManagerWindow() {
     }
   };
 
+  /**
+   * A row chosen (clicked, ⌘1…9, stepped to): a running or ended one is shown; an asleep one is
+   * woken (main resumes its conversation in a new session and selects that one here).
+   */
+  const pick = (row: BuiltinSessionRow | null) => {
+    if (!row) return;
+    if (row.asleep && !row.exit) void act(row, 'wake');
+    else void choose(row.id);
+  };
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+
   if (!service || !term)
     return (
       <div className="shell-window">
@@ -267,7 +287,7 @@ export function TermManagerWindow() {
 
   const empty = listing?.error
     ? s.error(listing.error)
-    : listing && !listing.daemon
+    : listing && !listing.daemon && !rows.length
       ? s.off
       : listing && !rows.length
         ? s.empty
@@ -325,12 +345,20 @@ export function TermManagerWindow() {
                     const program = hidden ? '' : row.program;
                     const cwd = hidden ? '' : row.cwd;
                     const ended = !!row.exit;
-                    const state = ended ? 'ended' : row.windowOpen ? 'open' : 'background';
+                    const asleep = !ended && !!row.asleep;
+                    const state = ended
+                      ? 'ended'
+                      : asleep
+                        ? 'asleep'
+                        : row.windowOpen
+                          ? 'open'
+                          : 'background';
+                    const waking = acting === `${row.id}:wake`;
                     const preview =
                       hidden || row.id === selected
                         ? null
                         : rowPreview(row, previews[row.id], previewMode);
-                    const isBusy = !ended && !!busy[row.id];
+                    const isBusy = !ended && !asleep && !!busy[row.id];
                     return (
                       <li
                         key={row.id}
@@ -341,14 +369,18 @@ export function TermManagerWindow() {
                         <button
                           type="button"
                           className="term-manager-row"
-                          onClick={() => void choose(row.id)}
-                          title={cwd || undefined}
+                          onClick={() => pick(row)}
+                          disabled={asleep && !!acting}
+                          aria-busy={waking || undefined}
+                          title={asleep ? t.shell.term.asleepTitle : cwd || undefined}
                         >
                           <span className="term-manager-name">
                             <span
                               className="term-manager-dot"
                               data-busy={isBusy ? 'true' : 'false'}
-                              aria-label={ended ? s.ended : isBusy ? s.busy : s.idle}
+                              aria-label={
+                                ended ? s.ended : asleep ? s.asleep : isBusy ? s.busy : s.idle
+                              }
                             />
                             <b data-title-source={title.source}>{title.text}</b>
                             {isMac && i < 9 && <kbd className="term-manager-key">⌘{i + 1}</kbd>}
@@ -358,10 +390,19 @@ export function TermManagerWindow() {
                             {cwd && title.source !== 'path' && (
                               <span className="term-manager-path">{shortPath(cwd)}</span>
                             )}
-                            <span className="term-manager-state">
-                              {ended ? s.ended : row.windowOpen ? s.windowOpen : s.background}
-                            </span>
-                            {row.rss !== undefined && <span>{formatBytes(row.rss)}</span>}
+                            {asleep ? (
+                              <span className="term-manager-state term-asleep-badge">
+                                <Moon size={9} aria-hidden />
+                                {s.asleep}
+                              </span>
+                            ) : (
+                              <span className="term-manager-state">
+                                {ended ? s.ended : row.windowOpen ? s.windowOpen : s.background}
+                              </span>
+                            )}
+                            {!asleep && row.rss !== undefined && (
+                              <span>{formatBytes(row.rss)}</span>
+                            )}
                           </span>
                           {preview && (
                             <span
@@ -374,36 +415,75 @@ export function TermManagerWindow() {
                           )}
                         </button>
                         <span className="term-manager-actions">
-                          <button
-                            type="button"
-                            className="mini-shell-btn icon"
-                            aria-label={s.openWindow}
-                            title={s.openWindowTitle}
-                            disabled={ended || hidden || !!acting}
-                            onClick={() => void act(row, 'open')}
-                          >
-                            <AppWindow size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-shell-btn icon"
-                            aria-label={s.hide}
-                            title={s.hideTitle}
-                            disabled={!row.windowOpen || !!acting}
-                            onClick={() => void act(row, 'hide')}
-                          >
-                            <EyeOff size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            className="mini-shell-btn icon danger"
-                            aria-label={s.kill}
-                            title={t.shell.term.killTitle}
-                            disabled={ended || !!acting}
-                            onClick={() => void act(row, 'kill')}
-                          >
-                            <Power size={12} />
-                          </button>
+                          {asleep ? (
+                            <>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={s.wake}
+                                title={t.shell.term.wakeTitle}
+                                disabled={!!acting}
+                                onClick={() => void act(row, 'wake')}
+                              >
+                                <Sunrise size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={s.forget}
+                                title={t.shell.term.forget}
+                                disabled={!!acting}
+                                onClick={() => void act(row, 'kill')}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={s.openWindow}
+                                title={s.openWindowTitle}
+                                disabled={ended || hidden || !!acting}
+                                onClick={() => void act(row, 'open')}
+                              >
+                                <AppWindow size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={s.hide}
+                                title={s.hideTitle}
+                                disabled={!row.windowOpen || !!acting}
+                                onClick={() => void act(row, 'hide')}
+                              >
+                                <EyeOff size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon danger"
+                                aria-label={s.kill}
+                                title={t.shell.term.killTitle}
+                                disabled={ended || !!acting}
+                                onClick={() => void act(row, 'kill')}
+                              >
+                                <Power size={12} />
+                              </button>
+                              {sleepOn && !hidden && rowSleepable(row) && (
+                                <button
+                                  type="button"
+                                  className="mini-shell-btn icon"
+                                  aria-label={s.sleepNow}
+                                  title={t.shell.term.sleepNowTitle}
+                                  disabled={!!acting}
+                                  onClick={() => void act(row, 'sleep')}
+                                >
+                                  <Moon size={12} />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </span>
                       </li>
                     );

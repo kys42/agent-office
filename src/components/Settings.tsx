@@ -10,6 +10,7 @@ import { MobileSettings } from './MobileSettings';
 import { FederationSettings } from './FederationSettings';
 import { AppHealth } from './AppHealth';
 import { BuiltinTerminals } from './BuiltinTerminals';
+import { BUILTIN_SLEEP_MINUTES, builtinSleepMinutes } from '../shared/term-list';
 import { petLook, PET_CHARACTERS, PET_ACCESSORIES } from '../shared/pets';
 import {
   ShieldCheck,
@@ -22,6 +23,7 @@ import {
   Terminal,
   SquareTerminal,
   AppWindow,
+  Moon,
   ALargeSmall,
   Languages,
   X,
@@ -123,6 +125,7 @@ function lastPageCategory(): SettingsCategory {
 }
 const CATEGORY_ICONS: Record<SettingsCategory, LucideIcon> = {
   general: SlidersHorizontal,
+  terminal: SquareTerminal,
   appearance: Palette,
   office: Building2,
   spaces: LayoutGrid,
@@ -322,6 +325,11 @@ export function Settings({
     setCategory(next);
     panel.current?.scrollIntoView({ block: 'nearest' });
   };
+  // 터미널 is the desktop app's (the web preview has no terminal to set up): its tab is left out
+  // there, though a deep link still opens its note.
+  const categories = SETTINGS_CATEGORIES.filter(
+    (c) => c !== 'terminal' || terminalSend !== undefined,
+  );
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     // The page's list is vertical (Up/Down), the window's tabs horizontal (Left/Right).
     const step = (
@@ -329,14 +337,11 @@ export function Settings({
         ? { ArrowDown: 1, ArrowUp: -1 }
         : ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)
     )[e.key];
-    const edge = e.key === 'Home' ? 0 : e.key === 'End' ? SETTINGS_CATEGORIES.length - 1 : null;
+    const edge = e.key === 'Home' ? 0 : e.key === 'End' ? categories.length - 1 : null;
     if (step === undefined && edge === null) return;
     e.preventDefault();
-    const at = SETTINGS_CATEGORIES.indexOf(category);
-    const next =
-      SETTINGS_CATEGORIES[
-        edge ?? (at + step! + SETTINGS_CATEGORIES.length) % SETTINGS_CATEGORIES.length
-      ];
+    const at = categories.indexOf(category);
+    const next = categories[edge ?? (at + step! + categories.length) % categories.length];
     choose(next);
     root.current?.querySelector<HTMLElement>(`#${CSS.escape(`${ids}-tab-${next}`)}`)?.focus();
   };
@@ -517,7 +522,7 @@ export function Settings({
         </section>
       )}
       {((terminalSend !== undefined && onTerminalSend) || (answers && onAnswers)) && (
-        <section className="settings-section" data-guide-section="terminal" tabIndex={-1}>
+        <section className="settings-section" data-guide-section="answers" tabIndex={-1}>
           <h2>{s.terminalTitle}</h2>
           {terminalSend !== undefined && onTerminalSend && (
             <div className="setting-row">
@@ -529,6 +534,65 @@ export function Settings({
               <Toggle checked={terminalSend} label={s.rhythm.terminal} onChange={onTerminalSend} />
             </div>
           )}
+          {terminalSend !== undefined && (
+            <div className="setting-row">
+              <ShieldOff size={18} />
+              <div>
+                <b>{s.tmuxSkip}</b>
+                <p>{s.tmuxSkipHint}</p>
+              </div>
+              <Toggle
+                checked={snapshot.preferences?.tmuxSkipPermissions === true}
+                label={s.tmuxSkip}
+                onChange={() =>
+                  onPrefs({ tmuxSkipPermissions: !snapshot.preferences?.tmuxSkipPermissions })
+                }
+              />
+            </div>
+          )}
+          {answers &&
+            onAnswers &&
+            (['questions', 'permissions'] as const).map((key) => (
+              <div className="setting-row" key={key}>
+                {key === 'questions' ? (
+                  <MessageCircleQuestion size={18} />
+                ) : (
+                  <ShieldQuestion size={18} />
+                )}
+                <div>
+                  <b>{t.prompts.settings[key]}</b>
+                  <p>
+                    {key === 'questions'
+                      ? t.prompts.settings.questionsHint
+                      : t.prompts.settings.permissionsHint}
+                  </p>
+                </div>
+                <Toggle
+                  checked={answers[key] === 'on'}
+                  label={t.prompts.settings[key]}
+                  onChange={() => onAnswers(key)}
+                />
+              </div>
+            ))}
+        </section>
+      )}
+      <section className="local-promise">
+        <ShieldCheck size={25} />
+        <div>
+          <h3>{s.local.title}</h3>
+          <p>{s.local.body}</p>
+        </div>
+      </section>
+    </>
+  );
+  // Settings › 터미널: the built-in terminal, its options, sleeping idle sessions and the
+  // sessions running (desktop on macOS and Linux).
+  const hasBuiltin = terminalSend !== undefined && !isWindows;
+  const terminal = (
+    <>
+      {hasBuiltin && (
+        <section className="settings-section" data-guide-section="builtin" tabIndex={-1}>
+          <h2>{s.builtinTitle}</h2>
           {terminalSend !== undefined && !isWindows && (
             <div className="setting-row" data-setting="builtin-terminal">
               <SquareTerminal size={18} />
@@ -612,12 +676,51 @@ export function Settings({
                 </select>
               </div>
             )}
-          {terminalSend !== undefined && !isWindows && (
-            <BuiltinTerminals
-              enabled={snapshot.preferences?.builtinTerminal === true}
-              privacy={!!snapshot.preferences?.privacy}
-            />
-          )}
+          {terminalSend !== undefined &&
+            !isWindows &&
+            snapshot.preferences?.builtinTerminal === true && (
+              <div className="setting-row" data-setting="builtin-terminal-sleep">
+                <Moon size={18} />
+                <div>
+                  <b>{s.builtinSleep}</b>
+                  <p>{s.builtinSleepHint}</p>
+                </div>
+                <Toggle
+                  checked={snapshot.preferences?.builtinTerminalSleep === true}
+                  label={s.builtinSleep}
+                  onChange={() =>
+                    onPrefs({ builtinTerminalSleep: !snapshot.preferences?.builtinTerminalSleep })
+                  }
+                />
+              </div>
+            )}
+          {terminalSend !== undefined &&
+            !isWindows &&
+            snapshot.preferences?.builtinTerminal === true &&
+            snapshot.preferences?.builtinTerminalSleep === true && (
+              <div className="setting-row" data-setting="builtin-terminal-sleep-minutes">
+                <Timer size={18} />
+                <div>
+                  <b>{s.builtinSleepMinutes}</b>
+                  <p>{s.builtinSleepMinutesHint}</p>
+                </div>
+                <select
+                  aria-label={s.builtinSleepMinutes}
+                  value={builtinSleepMinutes(snapshot.preferences?.builtinTerminalSleepMinutes)}
+                  onChange={(e) =>
+                    onPrefs({
+                      builtinTerminalSleepMinutes: builtinSleepMinutes(Number(e.target.value)),
+                    })
+                  }
+                >
+                  {BUILTIN_SLEEP_MINUTES.map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {s.builtinSleepAfter(minutes)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           {terminalSend !== undefined && !isWindows && (
             <div className="setting-row" data-setting="term-font-size">
               <ALargeSmall size={18} />
@@ -641,55 +744,22 @@ export function Settings({
               </select>
             </div>
           )}
-          {terminalSend !== undefined && (
-            <div className="setting-row">
-              <ShieldOff size={18} />
-              <div>
-                <b>{s.tmuxSkip}</b>
-                <p>{s.tmuxSkipHint}</p>
-              </div>
-              <Toggle
-                checked={snapshot.preferences?.tmuxSkipPermissions === true}
-                label={s.tmuxSkip}
-                onChange={() =>
-                  onPrefs({ tmuxSkipPermissions: !snapshot.preferences?.tmuxSkipPermissions })
-                }
-              />
-            </div>
+          {terminalSend !== undefined && !isWindows && (
+            <BuiltinTerminals
+              enabled={snapshot.preferences?.builtinTerminal === true}
+              privacy={!!snapshot.preferences?.privacy}
+              sleepOn={snapshot.preferences?.builtinTerminalSleep === true}
+            />
           )}
-          {answers &&
-            onAnswers &&
-            (['questions', 'permissions'] as const).map((key) => (
-              <div className="setting-row" key={key}>
-                {key === 'questions' ? (
-                  <MessageCircleQuestion size={18} />
-                ) : (
-                  <ShieldQuestion size={18} />
-                )}
-                <div>
-                  <b>{t.prompts.settings[key]}</b>
-                  <p>
-                    {key === 'questions'
-                      ? t.prompts.settings.questionsHint
-                      : t.prompts.settings.permissionsHint}
-                  </p>
-                </div>
-                <Toggle
-                  checked={answers[key] === 'on'}
-                  label={t.prompts.settings[key]}
-                  onChange={() => onAnswers(key)}
-                />
-              </div>
-            ))}
         </section>
       )}
-      <section className="local-promise">
-        <ShieldCheck size={25} />
-        <div>
-          <h3>{s.local.title}</h3>
-          <p>{s.local.body}</p>
-        </div>
-      </section>
+      {!hasBuiltin && (
+        <section className="settings-section">
+          <p>
+            {isWindows && terminalSend !== undefined ? s.builtinUnsupported : s.terminalDesktopOnly}
+          </p>
+        </section>
+      )}
     </>
   );
   // #324: what each screen shows. Each card: a line, the live preview, the main choices, and
@@ -1477,7 +1547,7 @@ export function Settings({
   );
   // Every category stays mounted and only the open one is shown, so stateful parts (the
   // federation and phone pairing panels) keep their state across tab switches.
-  const panels = { general, appearance, office, spaces, connections, records };
+  const panels = { general, terminal, appearance, office, spaces, connections, records };
   return (
     <div
       className={`settings-page settings-${layout}${layout === 'page' ? ' page' : ''}`}
@@ -1499,7 +1569,7 @@ export function Settings({
           aria-label={s.categoriesAria}
           aria-orientation={layout === 'page' ? 'vertical' : 'horizontal'}
         >
-          {SETTINGS_CATEGORIES.map((c) => {
+          {categories.map((c) => {
             const Icon = CATEGORY_ICONS[c];
             return (
               <button

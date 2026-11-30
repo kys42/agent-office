@@ -518,9 +518,12 @@ export default function App() {
           ? 'appearance'
           : action === 'space'
             ? 'office'
-            : action === 'privacy' || action === 'terminal'
+            : action === 'privacy'
               ? action
-              : 'connections';
+              : action === 'terminal'
+                ? // The guide's reply settings: 일반 › 터미널과 답하기.
+                  'answers'
+                : 'connections';
       openSettings(section);
     }
   };

@@ -10,6 +10,7 @@ const VIEWS: Record<string, string> = {
   'ao-2': '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b02',
   'ao-3': '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b03',
   'ao-4': '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b04',
+  'ao-6': '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b06',
 };
 
 interface Options {
@@ -18,13 +19,15 @@ interface Options {
   preview?: 'message' | 'screen' | 'off';
   /** The session main already chose (a jump opened the manager there). */
   selected?: string;
+  /** Sleeping idle sessions is on, and one session (ao-5) is asleep. */
+  asleep?: boolean;
 }
 
 async function setup(page: Page, options: Options = {}) {
   await page.setViewportSize({ width: 900, height: 520 });
   const now = Date.now();
   await page.addInitScript(
-    ({ VIEWS, privacy, selected, now, preview }) => {
+    ({ VIEWS, privacy, selected, now, preview, asleep }) => {
       const w = window as any;
       w.commands = [];
       w.selects = [];
@@ -105,6 +108,28 @@ async function setup(page: Page, options: Options = {}) {
           output: 100,
         },
       ];
+      // Asleep (잠듦): its agent ended to free memory; no process, no memory.
+      if (asleep)
+        (rows as any[]).splice(3, 0, {
+          id: 'ao-5',
+          program: 'claude',
+          cwd: '/Users/me/work/app',
+          agents: [
+            {
+              id: 's5',
+              name: '자는 코코',
+              alias: '자는 코코',
+              provider: 'claude',
+              said: '로그인 고쳤어요',
+            },
+          ],
+          project: { key: 'repo:app', name: 'app' },
+          startedAt: now - 5 * 3600_000,
+          pid: 0,
+          windowOpen: false,
+          attached: 0,
+          asleep: { at: now - 3600_000 },
+        });
       const masked = (r: any) =>
         privacy ? { ...r, program: '', cwd: '', agents: [], project: undefined } : r;
       w.office = {
@@ -119,6 +144,7 @@ async function setup(page: Page, options: Options = {}) {
               supported: true,
               hidden: !!privacy,
               ...(preview && { preview }),
+              ...(asleep && { sleep: true }),
               daemon: { pid: 9, startedAt: now, rss: 72 * 1024 * 1024, live: 2, sessions: 3 },
               sessions: structuredClone(rows.map(masked)),
             };
@@ -143,6 +169,13 @@ async function setup(page: Page, options: Options = {}) {
           },
           act: async (id: string, what: string) => {
             w.acts.push([id, what]);
+            // Main resumes its conversation in a new session and selects that one here.
+            const at = rows.findIndex((x: any) => x.id === id && x.asleep);
+            if (what === 'wake' && at >= 0) {
+              const { asleep: _gone, ...awake } = rows[at] as any;
+              rows[at] = { ...awake, id: 'ao-6', pid: 4646, rss: 300 * 1024 * 1024 };
+              setTimeout(() => w.mainSelects?.('ao-6'), 0);
+            }
             return true;
           },
           onSelect: (cb: (id: string) => void) => {
@@ -183,6 +216,7 @@ async function setup(page: Page, options: Options = {}) {
       selected: options.selected,
       now,
       preview: options.preview,
+      asleep: !!options.asleep,
     },
   );
   await page.goto('/#terms');
@@ -403,4 +437,53 @@ test('a row hides its own window or ends its session through main', async ({ pag
   const ended = list(page).locator('li[data-term-session="ao-3"]');
   await ended.hover();
   await expect(ended.getByRole('button', { name: '종료' })).toBeDisabled();
+});
+
+test('an asleep session is dimmed with no memory; choosing it wakes it into a new session', async ({
+  page,
+}) => {
+  await setup(page, { asleep: true });
+  const nav = list(page);
+  const nap = nav.locator('li[data-term-session="ao-5"]');
+  await expect(nap).toHaveAttribute('data-state', 'asleep');
+  await expect(nap.getByText('잠듦')).toBeVisible();
+  await expect(nap.getByText('자는 코코')).toBeVisible();
+  await expect(nap).not.toContainText('MB');
+  // Never selected on its own, never previewed: the newest running one is shown.
+  await expect.poll(() => screenText(page)).toContain('restored-ao-1');
+  const asked = (await page.evaluate(() => (window as any).previews)) as string[][];
+  expect(asked.flat()).not.toContain('ao-5');
+  // Its conversation's last message stands in for a screen it no longer has.
+  await expect(nap.locator('.term-manager-preview')).toHaveText('로그인 고쳤어요');
+  await expect(nap.locator('.term-manager-preview')).toHaveAttribute('data-preview', 'message');
+  // Running ones first, then the asleep one, then the ended one.
+  expect(
+    await nav
+      .locator('li[data-term-session]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-term-session'))),
+  ).toEqual(['ao-1', 'ao-4', 'ao-5', 'ao-2', 'ao-3']);
+  // A running session offers 지금 재우기 while the option is on.
+  await nav.locator('li[data-term-session="ao-4"]').hover();
+  await expect(
+    nav.locator('li[data-term-session="ao-4"]').getByRole('button', { name: '지금 재우기' }),
+  ).toBeVisible();
+  await page.screenshot({ path: '.local/term-manager-asleep.png', animations: 'disabled' });
+  // Choosing it wakes it (never a select of the asleep id); main then shows the new session.
+  await nap.locator('.term-manager-row').click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).acts))
+    .toContainEqual(['ao-5', 'wake']);
+  await expect.poll(() => screenText(page)).toContain('restored-ao-6');
+  expect(await page.evaluate(() => (window as any).selects)).not.toContain('ao-5');
+  await expect(nav.locator('li[data-term-session="ao-6"]')).not.toHaveAttribute(
+    'data-state',
+    'asleep',
+  );
+});
+
+test('without the option, rows offer no 지금 재우기', async ({ page }) => {
+  await setup(page);
+  await list(page).locator('li[data-term-session="ao-1"]').hover();
+  await expect(list(page).getByRole('button', { name: '창 숨기기' }).first()).toBeVisible();
+  await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
 });

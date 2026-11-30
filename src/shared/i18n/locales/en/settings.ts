@@ -59,6 +59,10 @@ export const settings = {
     spaces: { label: 'Spaces', hint: 'Zones you split the office into.' },
     connections: { label: 'Connections', hint: 'Tools, other offices and your phone.' },
     records: { label: 'Records', hint: 'Which records come in, which stay out, and MCP.' },
+    terminal: {
+      label: 'Terminal',
+      hint: "The app's own terminal: how sessions open, and sleeping idle ones to free memory.",
+    },
   },
   window: { title: 'Settings', opening: 'Opening settings…' },
   language: {
@@ -238,6 +242,16 @@ export const settings = {
     resetDone: 'Panel widths are back to their defaults.',
   },
   terminalTitle: 'Terminal and answers',
+  builtinTitle: 'Built-in terminal',
+  builtinUnsupported: 'The built-in terminal works on macOS and Linux for now.',
+  terminalDesktopOnly: 'The built-in terminal is in the desktop app.',
+  builtinSleep: 'Put idle sessions to sleep',
+  builtinSleepHint:
+    "A built-in session left quiet (no output, no typing, no window on it, its conversation neither working nor waiting for you) has its agent ended to free memory, and stays listed as asleep. Opening it continues the same conversation in the same folder. Shells and sessions the office can't continue never sleep.",
+  builtinSleepMinutes: 'Sleep after',
+  builtinSleepMinutesHint: 'How long a session stays quiet before it sleeps.',
+  builtinSleepAfter: (minutes: number) =>
+    minutes >= 60 ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}` : `${minutes} minutes`,
   builtinTerminal: 'Built-in terminal (experimental)',
   builtinTerminalHint:
     "Offers the app's own terminal when starting a session, without tmux or Orca. Conversations started there keep running when windows close, and replies from a card reach them like tmux. macOS and Linux.",
@@ -267,6 +281,8 @@ export const settings = {
     manager: 'Terminal manager',
     group: (name: string, count: number) => `${name}: ${count} session${count === 1 ? '' : 's'}`,
     managerTitle: 'See every session in one window, one at a time',
+    asleep: 'Asleep',
+    asleepAt: (when: string) => `Asleep since ${when}`,
   },
   builtinOpenIn: 'Go to terminal opens',
   builtinOpenInHint:

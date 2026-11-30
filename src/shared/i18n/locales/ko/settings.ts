@@ -56,6 +56,10 @@ export const settings: Messages['settings'] = {
     spaces: { label: '공간', hint: '직접 나눈 사무실 구역을 살펴보고 고쳐요.' },
     connections: { label: '연결', hint: '도구, 다른 사무실, 휴대폰 연결을 관리해요.' },
     records: { label: '기록', hint: '불러올 기록과 뺄 프로젝트, MCP를 정해요.' },
+    terminal: {
+      label: '터미널',
+      hint: '내장 터미널과 터미널로 답장 보내기, 질문 답하기를 정해요.',
+    },
   },
   window: { title: '설정', opening: '설정을 여는 중…' },
   language: {
@@ -229,6 +233,15 @@ export const settings: Messages['settings'] = {
     resetDone: '패널 폭을 기본으로 되돌렸어요.',
   },
   terminalTitle: '터미널과 답하기',
+  builtinTitle: '내장 터미널',
+  builtinUnsupported: '내장 터미널은 아직 macOS·Linux에서만 써요.',
+  terminalDesktopOnly: '내장 터미널은 데스크톱 앱에서 쓸 수 있어요.',
+  builtinSleep: '쉬는 세션 재우기',
+  builtinSleepHint:
+    '출력도 입력도 없고, 창으로 보고 있지 않고, 대화가 일하거나 답을 기다리지 않는 내장 터미널 세션은 에이전트를 끝내 메모리를 돌려주고 목록에 ‘잠듦’으로 남겨요. 열면 같은 폴더에서 같은 대화를 이어서 띄워요. 셸이나 사무실이 이어서 열 수 없는 세션은 재우지 않아요.',
+  builtinSleepMinutes: '재우기까지',
+  builtinSleepMinutesHint: '세션이 이만큼 조용하면 재워요.',
+  builtinSleepAfter: (minutes) => (minutes >= 60 ? `${minutes / 60}시간` : `${minutes}분`),
   builtinTerminal: '내장 터미널(실험)',
   builtinTerminalHint:
     '세션을 시작할 때 tmux·Orca 없이 앱 안의 터미널을 고를 수 있어요. 그곳에서 띄운 대화는 창을 닫아도 계속 실행되고, 카드에서 쓴 답장도 tmux처럼 그 터미널로 가요. macOS·Linux에서 써요.',
@@ -257,6 +270,8 @@ export const settings: Messages['settings'] = {
     manager: '터미널 관리 창',
     group: (name, count) => `${name}: 세션 ${count}개`,
     managerTitle: '모든 세션을 한 창에서 하나씩 보기',
+    asleep: '잠듦',
+    asleepAt: (when) => `${when} 잠듦`,
   },
   builtinOpenIn: '터미널로 이동 시',
   builtinOpenInHint:

@@ -61,6 +61,12 @@ export interface BuiltinSessionRow {
   attached: number;
   /** Bytes its program printed so far (the manager's busy hint compares two lists). */
   output?: number;
+  /**
+   * Asleep (잠듦): its agent was ended to free memory after sitting idle, and the app keeps it
+   * listed; waking it resumes the same conversation in a new session (desktop/term-sleep.ts).
+   * Such a row has no process (`pid` 0, no `rss`) and no window.
+   */
+  asleep?: { at: number };
 }
 
 export interface BuiltinDaemonSummary {
@@ -82,12 +88,33 @@ export interface BuiltinListing {
   hidden: boolean;
   /** What the manager shows under a row (`preferences.builtinTerminalPreview`). Missing: message. */
   preview?: TermPreviewMode;
+  /** Sleeping idle sessions is on (rows offer 지금 재우기). */
+  sleep?: boolean;
   error?: string;
 }
 
-/** What Settings can do with one session. */
-export type BuiltinSessionAction = 'open' | 'hide' | 'kill';
-export const BUILTIN_SESSION_ACTIONS: readonly BuiltinSessionAction[] = ['open', 'hide', 'kill'];
+/**
+ * What Settings (and the manager) can do with one session. `sleep`: end its agent now and keep
+ * it listed as asleep; `wake`: resume an asleep one (a `kill` of an asleep row forgets it).
+ */
+export type BuiltinSessionAction = 'open' | 'hide' | 'kill' | 'sleep' | 'wake';
+export const BUILTIN_SESSION_ACTIONS: readonly BuiltinSessionAction[] = [
+  'open',
+  'hide',
+  'kill',
+  'sleep',
+  'wake',
+];
+
+/** Minutes of quiet before an idle session is put to sleep (Settings › 터미널). */
+export const BUILTIN_SLEEP_MINUTES = [15, 30, 60, 120] as const;
+export type BuiltinSleepMinutes = (typeof BUILTIN_SLEEP_MINUTES)[number];
+export const BUILTIN_SLEEP_DEFAULT_MINUTES: BuiltinSleepMinutes = 30;
+/** The person's choice, or the default when missing or not one of the choices. */
+export const builtinSleepMinutes = (value: unknown): BuiltinSleepMinutes =>
+  (BUILTIN_SLEEP_MINUTES as readonly unknown[]).includes(value)
+    ? (value as BuiltinSleepMinutes)
+    : BUILTIN_SLEEP_DEFAULT_MINUTES;
 
 /** Checks an action request from a page: a session id the daemon accepts and a known action. */
 export function parseBuiltinAction(
@@ -142,12 +169,26 @@ export const TERM_MANAGER_PREVIEW_COLS = 160;
 /** How often previews are read again, only while the manager is seen. */
 export const TERM_MANAGER_PREVIEW_MS = 5000;
 
-/** The manager's rows: every running session (newest first), then the latest few ended ones. */
+/**
+ * Whether a row offers 지금 재우기: running, with one office conversation found in it whose agent
+ * is the session's own program (main checks again before anything ends).
+ */
+export const rowSleepable = (r: BuiltinSessionRow) =>
+  rowRunning(r) && r.agents.length === 1 && r.program === r.agents[0].provider;
+
+/** Has a live process now: neither ended nor asleep. */
+export const rowRunning = (r: Pick<BuiltinSessionRow, 'exit' | 'asleep'>) => !r.exit && !r.asleep;
+
+/**
+ * The manager's rows: every running session (newest first), then the asleep ones, then the
+ * latest few ended ones.
+ */
 export function managerRows(listing: BuiltinListing | null): BuiltinSessionRow[] {
   if (!listing) return [];
-  const running = listing.sessions.filter((s) => !s.exit);
+  const running = listing.sessions.filter(rowRunning);
+  const asleep = listing.sessions.filter((s) => s.asleep && !s.exit);
   const ended = listing.sessions.filter((s) => s.exit).slice(0, TERM_MANAGER_ENDED_MAX);
-  return [...running, ...ended];
+  return [...running, ...asleep, ...ended];
 }
 
 /** The latest message of the conversations running in a row (the newest first), if any. */
@@ -168,11 +209,16 @@ export function wantsScreen(row: Pick<BuiltinSessionRow, 'agents'>, mode: TermPr
 export type RowPreview = { kind: 'message'; text: string } | { kind: 'screen'; lines: string[] };
 
 export function rowPreview(
-  row: Pick<BuiltinSessionRow, 'agents'>,
+  row: Pick<BuiltinSessionRow, 'agents' | 'asleep'>,
   screen: TermPreview | undefined,
   mode: TermPreviewMode,
 ): RowPreview | null {
   if (mode === 'off') return null;
+  // Asleep: no session, so no screen; its conversation's last message when the office has one.
+  if (row.asleep) {
+    const said = rowMessage(row);
+    return said ? { kind: 'message', text: said } : null;
+  }
   const text = mode === 'message' ? rowMessage(row) : '';
   if (text) return { kind: 'message', text };
   const lines = screen?.lines ?? [];
@@ -192,7 +238,7 @@ export function previewTargets(
 ): string[] {
   if (hidden) return [];
   return rows
-    .filter((r) => !r.exit && r.id !== selected && wantsScreen(r, mode))
+    .filter((r) => rowRunning(r) && r.id !== selected && wantsScreen(r, mode))
     .slice(0, TERM_MANAGER_PREVIEW_MAX)
     .map((r) => r.id);
 }
@@ -243,7 +289,7 @@ export function outputMoved(
   before: BuiltinSessionRow | undefined,
   now: BuiltinSessionRow,
 ): boolean {
-  if (now.exit || before?.output === undefined || now.output === undefined) return false;
+  if (!rowRunning(now) || before?.output === undefined || now.output === undefined) return false;
   return now.output > before.output;
 }
 
@@ -358,7 +404,12 @@ export interface TermGroup {
 
 /** A session's latest activity: its start, its conversations' latest turn, or its end. */
 export const rowActivity = (r: BuiltinSessionRow) =>
-  Math.max(r.startedAt, r.exit?.at ?? 0, ...r.agents.map((a) => a.updatedAt ?? 0));
+  Math.max(
+    r.startedAt,
+    r.exit?.at ?? 0,
+    r.asleep?.at ?? 0,
+    ...r.agents.map((a) => a.updatedAt ?? 0),
+  );
 
 /**
  * The rows under their project headings: projects with a running session first, the most
@@ -376,7 +427,7 @@ export function groupRows(rows: BuiltinSessionRow[]): TermGroup[] {
     }
     g.rows.push(row);
     g.at = Math.max(g.at, rowActivity(row));
-    g.running ||= !row.exit;
+    g.running ||= rowRunning(row);
   }
   return [...groups.values()].sort(
     (a, b) => Number(b.running) - Number(a.running) || b.at - a.at || a.name.localeCompare(b.name),

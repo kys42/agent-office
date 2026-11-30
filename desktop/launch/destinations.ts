@@ -241,7 +241,7 @@ export interface BuiltinDestinationDeps {
    * A session just started for someone at this computer: its window opens (a first run may
    * stop at a prompt, such as trusting the folder, that only the screen shows).
    */
-  opened?: (sessionId: string) => void;
+  opened?: (sessionId: string, target: LaunchTarget) => void;
 }
 
 /** What a built-in terminal launch starts: its session, and the command shown to confirm it. */
@@ -381,7 +381,7 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
       if (now !== undefined && !now?.sessions.some((s) => s.id === id))
         throw new Error(m().launch.builtinExited);
       // A remote office's launch never brings anything to the front of this computer.
-      if (!t.background) deps.opened?.(id);
+      if (!t.background) deps.opened?.(id, t);
       return { state: 'launched', message: m().launch.builtinLaunched, command: plan.command };
     },
   };

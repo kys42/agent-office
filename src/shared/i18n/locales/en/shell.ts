@@ -49,6 +49,19 @@ export const shell = {
     hide: 'Hide',
     hideTitle: (key: string) =>
       `Hide this window${key ? ` (${key})` : ''}. The agent keeps running in the background; Settings › Built-in terminal opens it again.`,
+    /** Sleeping idle sessions (Settings › Terminal). */
+    asleep: 'Asleep',
+    asleepTitle: 'Its agent was ended to free memory. Open it to continue the same conversation.',
+    wake: 'Wake',
+    wakeTitle: 'Continue this conversation in a new session (same folder)',
+    sleepNow: 'Sleep now',
+    sleepNowTitle: 'End its agent now to free memory; the conversation can be continued later',
+    forget: 'Remove from the list',
+    sleepUnknown:
+      "Only a session running one conversation the office can continue can sleep: this one can't.",
+    sleepBusy: "A session that is working or waiting for you doesn't sleep.",
+    sleepGone: 'That session is no longer here.',
+    waking: 'Waking it already…',
   },
   /** The terminal manager: every built-in session in one window, one shown at a time. */
   manager: {
@@ -69,6 +82,10 @@ export const shell = {
     hide: 'Hide window',
     hideTitle: 'Close its own window (the session keeps running)',
     kill: 'End',
+    asleep: 'Asleep',
+    wake: 'Wake',
+    sleepNow: 'Sleep now',
+    forget: 'Remove',
     group: (name: string, count: number) => `${name}: ${count} session${count === 1 ? '' : 's'}`,
     keys: '⌘1–9 select · ⌘⇧[ ] move · ⌘W close',
     close: 'Close (the sessions keep running)',
