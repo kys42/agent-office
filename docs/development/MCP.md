@@ -4,7 +4,20 @@
 
 ## Claude Code / JSON 설정
 
-README의 mcpServers 예시를 사용한다. 실행할 node와 mcp.cjs는 모두 절대 경로다. 앱의 로그인과 외부 모델 호출 인증은 관계없으며 이 MCP는 모델을 호출하지 않는다.
+Node.js 24 이상으로 앱을 빌드하고 한 번 실행한 뒤, 사용하는 도구의 MCP 설정에 다음 항목을 추가한다. 두 경로는 이 컴퓨터에 설치한 Node 실행 파일과 빌드한 MCP 서버의 절대 경로로 바꾼다.
+
+```json
+{
+  "mcpServers": {
+    "agent-office": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/agent-office/dist-desktop/mcp.cjs"]
+    }
+  }
+}
+```
+
+앱의 데이터 디렉터리를 옮겼다면 MCP 서버에도 같은 `AGENT_OFFICE_DATA_DIR`를 지정한다.
 
 ## Codex / TOML 설정
 

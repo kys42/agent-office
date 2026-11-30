@@ -79,7 +79,9 @@ const termWindow = location.hash === '#term';
 const termManager = location.hash === '#terms';
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <Boundary>
-    {card ? (
+    {import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1' ? (
+      <App />
+    ) : card ? (
       <DockCard />
     ) : settings ? (
       <SettingsWindow />
