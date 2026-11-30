@@ -13,16 +13,19 @@
 | macOS · Apple Silicon | [개발자 서명 및 Apple 공증 DMG](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Agent Office를 응용 프로그램 폴더로 옮기세요. |
 | Windows · x64 | [포터블 ZIP · 무서명](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | 폴더 전체를 풀고 `Agent Office.exe`를 실행하세요. |
 
-[릴리스 노트와 SHA-256 체크섬](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows 지원 범위](docs/development/WINDOWS.md) · [36초 영상으로 보기](https://kys42.github.io/agent-office/assets/office-tour-ko.mp4)
+[릴리스 노트와 SHA-256 체크섬](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows 지원 범위](docs/development/WINDOWS.md) · [28초 데스크톱 하이라이트](https://kys42.github.io/agent-office/assets/showcase/desktop-highlights-ko.mp4)
 
-## 책상에서 대화까지
+## 직접 만져보는 바탕화면
 
-[![바탕화면 아래 책상 줄에서 동료들의 상태와 진행 소식이 보이는 샘플 화면.](website/assets/desktop-ko.webp)](https://kys42.github.io/agent-office/ko/#workspace)
+[![릴리스 메모를 쓰는 바탕화면. 화면 아래에는 쪼꼬미 동료들이 일하고 코코의 대화가 열려 있어요.](website/assets/showcase/features-ko.webp)](https://kys42.github.io/agent-office/ko/#desk-2)
 
-- **바탕화면 한쪽에서** — 구석에 펫 하나만 두거나, 펼쳐서 여러 동료의 책상을 나란히 보세요. 말풍선의 소식을 펼쳐 읽고 그 자리에서 업무 카드를 열 수 있습니다.
-- **사무실에서** — 프로젝트별로 구역이 생기고 같은 브랜치의 세션은 긴 책상을 함께 씁니다. 보조 에이전트는 옆에 앉습니다. 자주 보는 동료는 고정하고, 조용한 세션은 정해 둔 시간에 따라 라운지와 보관 공간으로 보낼 수 있습니다.
-- **업무 카드에서** — 내 요청, 진행 상황, 최종 답변을 구분해 읽으세요. 연결된 PR과 워크트리, 생성한 문서를 확인하고 지원하는 터미널에는 후속 요청을 보낼 수 있습니다.
-- **다음 작업을 시작할 때** — 여러 도구의 대화를 함께 검색하고, 답변에 북마크를 남기거나 Markdown 인수인계 문서로 복사하세요. Claude와 Codex의 사용 한도, 세션별 API 요금 기준 추정 비용도 확인할 수 있습니다.
+**바탕화면 모드** · 깃발을 끌면 팀 전체가 이동해요. 에디터 밑에 책상을 한 줄로 펼치거나, 작은 상태 점이 붙은 쪼꼬미 책상으로 줄이거나, 구석에 펫 한 마리만 둘 수 있어요. 샘플 컴퓨터에서 릴리스 메모를 쓰다가 코코의 소식을 열어 보세요. 답장 뒤에도 메모와 체크리스트가 그대로예요. ‘이 모드 직접 써보기’에서는 앱과 같은 책상을 조작해요. [직접 보기](https://kys42.github.io/agent-office/ko/#desk-modes)
+
+**팝업 채팅** · 책상을 누르면 내 요청과 진행 소식, 최종 답변이 작은 창에 모여요. 대화를 고정하고 산출물을 열거나 연결된 터미널에 후속 요청을 보내세요. 쓰던 초안은 동료별로 남아요. [직접 보기](https://kys42.github.io/agent-office/ko/#popup-chat)
+
+**내장 터미널** · macOS·Linux의 실험 기능으로 Claude Code나 Codex를 시작해요. 창을 숨겼다가 작업 화면을 복원하고, 관리 창에서 프로젝트별로 세션을 전환하세요. 별도의 폴더 미니 셸은 tmux를 사용해요. [직접 보기](https://kys42.github.io/agent-office/ko/#terminal)
+
+**기억과 연결** · 워크트리와 PR, 사용 한도와 세션별 추정 비용을 확인하세요. 대화 책갈피와 Markdown 인수인계를 남기거나, 동료를 꾸미고 다른 컴퓨터의 오피스를 연결할 수 있어요. [직접 보기](https://kys42.github.io/agent-office/ko/#field-guide)
 
 ## 데이터가 저장되는 곳
 

@@ -10,13 +10,17 @@ on:
       - 'package*.json'
       - 'vite.config.ts'
       - '.github/workflows/homepage.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - '.github/workflows/homepage.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
+  group: homepage-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -34,11 +38,23 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: node website/build.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Check the published site at its project path
+        run: |
+          mkdir -p .local/preview
+          ln -s ../pages .local/preview/agent-office
+          python3 -m http.server 4797 --bind 127.0.0.1 --directory .local/preview > /tmp/agent-office-pages.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-delay 1 --retry-connrefused --fail --silent --output /dev/null http://127.0.0.1:4797/agent-office/
+          node website/check.mjs http://127.0.0.1:4797/agent-office/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.event_name != 'pull_request'
         with:
           path: .local/pages
 
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

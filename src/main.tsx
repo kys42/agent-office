@@ -77,9 +77,14 @@ const shellWindow = location.hash === '#shell';
 const readerWindow = location.hash === '#reader';
 const termWindow = location.hash === '#term';
 const termManager = location.hash === '#terms';
+// Only the opt-in sample dock may open a desktop surface on the public site.
+const hosted = import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1';
+const sampleDock = dock && new URLSearchParams(location.search).has('demo');
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <Boundary>
-    {import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1' ? (
+    {hosted && sampleDock ? (
+      <DeskDock />
+    ) : hosted ? (
       <App />
     ) : card ? (
       <DockCard />

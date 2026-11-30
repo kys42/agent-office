@@ -25,7 +25,7 @@ const TINY_KEY = 'office:dock-tiny';
 /** Tiny row/floor: the window's hash when it says so, else the browser preview's last choice. */
 function initialTiny(): boolean {
   if (hash().has('tiny')) return true;
-  if (api.dock) return false;
+  if (api.dock || import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1') return false;
   try {
     return localStorage.getItem(TINY_KEY) === '1';
   } catch {
