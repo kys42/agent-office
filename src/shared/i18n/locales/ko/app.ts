@@ -57,6 +57,7 @@ export const app: Messages['app'] = {
     title: '큰 사무실을 접고 두고 온 바탕화면 데스크로 돌아가요',
   },
   demoBanner: {
+    homepage: '홈페이지로 돌아가기',
     text: '구경하는 사무실 · 모든 기록은 예시 데이터예요',
     exit: '실제 동료 만나기',
   },

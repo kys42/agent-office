@@ -87,7 +87,6 @@ const tabs = [
 const publicDemo = import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1';
 export default function App() {
   const { locale, t } = useI18n();
-  const homepageLabel = locale === 'ko' ? '홈페이지로 돌아가기' : 'Back to homepage';
   // The dock button names the look the dock goes back to (pet, desk row, floor, tiny).
   const dockLook = useDockLook();
   const dockLabel = t.dock.view.looks[dockLookName(dockLook)];
@@ -879,7 +878,11 @@ export default function App() {
               setSelected(null);
             }}
           >
-            {publicDemo ? homepageLabel : demo ? t.app.footer.toLive : t.app.footer.toDemo}
+            {publicDemo
+              ? t.app.demoBanner.homepage
+              : demo
+                ? t.app.footer.toLive
+                : t.app.footer.toDemo}
           </button>
         </div>
         <PanelResizer
@@ -993,7 +996,8 @@ export default function App() {
                   history.replaceState(null, '', location.pathname);
                 }}
               >
-                {publicDemo ? homepageLabel : t.app.demoBanner.exit} <ArrowUpRight size={13} />
+                {publicDemo ? t.app.demoBanner.homepage : t.app.demoBanner.exit}{' '}
+                <ArrowUpRight size={13} />
               </button>
             </div>
           )}

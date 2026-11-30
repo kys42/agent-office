@@ -57,6 +57,7 @@ export const app = {
     title: 'Hide the big office and bring back the desktop dock as you left it',
   },
   demoBanner: {
+    homepage: 'Back to homepage',
     text: 'Demo office · everything here is sample data',
     exit: 'Meet your real teammates',
   },
