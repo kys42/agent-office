@@ -21,6 +21,7 @@ export const launch: Messages['launch'] = {
   },
   start: (place) => `${place}에서 시작`,
   forkOf: '복제할 대화',
+  omitted: (n) => `(${n.toLocaleString('ko-KR')}자 생략)`,
   agentUnsupported: '이 에이전트는 오피스에서 터미널로 띄울 수 없어요.',
   forkUnsupported: 'OpenClaw는 대화 복제를 지원하지 않아요.',
   noConversation: '이어갈 저장된 대화가 없어요.',

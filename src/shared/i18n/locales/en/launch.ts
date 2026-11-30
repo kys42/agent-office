@@ -25,6 +25,8 @@ export const launch = {
   },
   start: (place: string) => `Start in ${place}`,
   forkOf: 'Forked from',
+  /** The note under a clipped field of the confirmation: `n` characters left out. */
+  omitted: (n: number) => `(${n.toLocaleString('en-US')} more characters not shown)`,
   agentUnsupported: "This agent can't be started in a terminal from the office.",
   forkUnsupported: "OpenClaw can't fork a conversation.",
   noConversation: 'There is no saved conversation to continue.',
