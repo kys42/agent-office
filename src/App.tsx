@@ -84,12 +84,14 @@ const tabs = [
   { id: 'activity', icon: Clock3 },
   { id: 'settings', icon: Settings2 },
 ] as const;
+const publicDemo = import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1';
 export default function App() {
   const { locale, t } = useI18n();
+  const homepageLabel = locale === 'ko' ? '홈페이지로 돌아가기' : 'Back to homepage';
   // The dock button names the look the dock goes back to (pet, desk row, floor, tiny).
   const dockLook = useDockLook();
   const dockLabel = t.dock.view.looks[dockLookName(dockLook)];
-  const [demo, setDemo] = useState(new URLSearchParams(location.search).has('demo'));
+  const [demo, setDemo] = useState(publicDemo || new URLSearchParams(location.search).has('demo'));
   const [guide, setGuide] = useState<'tour' | 'features' | null>(() =>
     new URLSearchParams(location.search).has('onboarding') || (!demo && !hasSeenOnboarding(false))
       ? 'tour'
@@ -872,11 +874,12 @@ export default function App() {
           <button
             className="foot-demo"
             onClick={() => {
+              if (publicDemo) return location.assign(locale === 'ko' ? '../ko/' : '../');
               setDemo(!demo);
               setSelected(null);
             }}
           >
-            {demo ? t.app.footer.toLive : t.app.footer.toDemo}
+            {publicDemo ? homepageLabel : demo ? t.app.footer.toLive : t.app.footer.toDemo}
           </button>
         </div>
         <PanelResizer
@@ -984,12 +987,13 @@ export default function App() {
               <span>{t.app.demoBanner.text}</span>
               <button
                 onClick={() => {
+                  if (publicDemo) return location.assign(locale === 'ko' ? '../ko/' : '../');
                   setDemo(false);
                   setSelected(null);
                   history.replaceState(null, '', location.pathname);
                 }}
               >
-                {t.app.demoBanner.exit} <ArrowUpRight size={13} />
+                {publicDemo ? homepageLabel : t.app.demoBanner.exit} <ArrowUpRight size={13} />
               </button>
             </div>
           )}

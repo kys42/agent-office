@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="{{langCode}}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Agent Office — {{title.0}} {{title.1}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#171218">
+  <meta property="og:type" content="website"><meta property="og:title" content="Agent Office — {{title.0}} {{title.1}}">
+  <meta property="og:description" content="{{description}}"><meta property="og:image" content="{{homepage}}assets/cover-{{langCode}}.png"><meta property="og:image:alt" content="{{art}}">
+  <meta property="og:url" content="{{canonical}}"><meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="{{canonical}}"><link rel="alternate" hreflang="en" href="{{homepage}}"><link rel="alternate" hreflang="ko" href="{{homepage}}ko/"><link rel="alternate" hreflang="x-default" href="{{homepage}}">
+  <link rel="icon" href="{{root}}assets/icon.png"><link rel="stylesheet" href="{{root}}style.css">
+  <script type="module" src="{{root}}site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<div class="night top-bg">
+<header class="wrap top"><a class="brand" href="{{canonical}}"><span class="logomark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>Agent Office</a>
+<nav aria-label="{{product}}"><a href="#workspace">{{product}}</a><a href="#install">{{download}}</a></nav>
+<div class="tools"><a href="{{alternate}}" lang="{{otherLanguage}}" hreflang="{{otherLanguage}}">{{lang}}</a><a class="source" href="{{repo}}">GitHub ↗</a></div></header>
+</div><main id="main"><div class="night"><section class="hero wrap" aria-labelledby="hero-title">
+<div class="hero-copy"><p class="eyebrow"><span class="signal"></span>{{eyebrow}}</p>
+<h1 id="hero-title">{{title.0}}<br><em>{{title.1}}</em></h1><p class="lead">{{intro}}</p>
+<div class="actions"><a class="btn primary" href="#install">{{get}} <span aria-hidden="true">↓</span></a><a class="film" data-film href="{{root}}assets/office-tour-{{langCode}}.mp4"><span class="play" aria-hidden="true">▶</span>{{watch}}</a></div></div>
+<figure class="diorama"><img src="{{root}}assets/night-office-1280.webp" srcset="{{root}}assets/night-office-720.webp 720w, {{root}}assets/night-office-1280.webp 1280w" sizes="(max-width:800px) 100vw, 58vw" width="1280" height="853" alt="{{art}}" fetchpriority="high"></figure>
+</section>
+<section class="shift wrap" aria-label="{{sample}}">
+<div class="shift-title"><small>{{roster}}</small><span>{{sample}}</span></div>
+{{rosterHtml}}
+</section>
+</div>
+<section id="workspace" class="workspace"><div class="wrap"><div class="section-head">
+<div><p class="kicker"><i></i>{{section}}</p><h2>{{story.0}} <em>{{story.1}}</em></h2></div>
+<a class="textlink" href="{{demoUrl}}">{{demo}} <span>↗</span></a></div>
+<div class="viewer"><div class="switches" aria-label="{{product}}">{{buttonsHtml}}</div>
+{{panelsHtml}}</div></div></section>
+<section class="privacy"><div class="wrap"><p class="kicker"><i></i>{{privacyKicker}}</p>
+<div class="privacy-head"><h2>{{privacyTitle}}</h2><p>{{privacy}}</p></div>
+<div class="values">{{valuesHtml}}</div></div></section>
+<section class="install" id="install"><div class="wrap install-layout">
+<div class="install-copy"><div class="stackpets" aria-hidden="true">{{petsHtml}}</div><p class="kicker"><i></i>{{installKicker}}</p><h2>{{install}}</h2><p>{{installLead}}</p></div>
+<div class="downloads">
+<div class="system"><div><h3>macOS</h3><p>{{macSpec}}</p></div><a href="{{macUrl}}" class="btn primary" aria-label="macOS · {{mac}}">{{mac}} ↓</a><small>{{macHow}}</small></div>
+<div class="system"><div><h3>Windows</h3><p>{{winSpec}}</p></div><a href="{{windowsUrl}}" class="btn outline" aria-label="Windows · {{win}}">{{win}} ↓</a><small>{{winHow}}</small></div>
+<a class="textlink" href="{{releaseUrl}}">{{release}} ↗</a></div></div></section>
+</main>
+<footer class="wrap foot"><a class="brand" href="#main">Agent Office</a><div><a href="{{sourceUrl}}">{{requirements}}</a><a href="{{repo}}/tree/main/docs">{{docs}}</a><a href="{{repo}}/blob/main/LICENSE.md">{{license}}</a></div></footer>
+<dialog id="cinema" aria-labelledby="film-title"><div class="cinema-head"><strong id="film-title">{{filmTitle}}</strong><button type="button" aria-label="{{close}}">×</button></div><video controls playsinline preload="none" data-src="{{root}}assets/office-tour-{{langCode}}.mp4" aria-describedby="film-desc"></video><p id="film-desc">{{filmDesc}}</p></dialog>
+</body></html>

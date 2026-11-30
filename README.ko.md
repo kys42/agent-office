@@ -1,142 +1,40 @@
-<div align="center">
-
-<img src="docs/images/ko/desktop.gif" alt="바탕화면 구석의 데스크 펫을 누르면 에디터와 터미널 위로 픽셀 책상들이 화면 아래에 한 줄로 펼쳐진다" width="100%" />
-
 # Agent Office
 
-### 내 AI 코딩 에이전트들이 바탕화면 위 작은 책상에서 일해요
+[English](README.md) · [홈페이지](https://kys42.github.io/agent-office/ko/) · [샘플 사무실 입장](https://kys42.github.io/agent-office/demo/?demo&lang=ko)
 
-Claude Code · Codex · OpenClaw의 **실제 로컬 세션**을 픽셀 동료로 보여줍니다.<br/>
-화면 구석의 데스크 펫을 누르면 모든 동료의 책상이 화면 아래로 쫙 펼쳐져서,<br/>
-누가 일하는지, 누가 나를 기다리는지, 방금 무엇이 끝났는지 에디터를 떠나지 않고 볼 수 있어요.
+[![Agent Office. 각자의 터미널, 하나의 사무실. 야간 사무실에서 일하는 세 픽셀 동료.](website/assets/cover-ko.png)](https://kys42.github.io/agent-office/ko/)
 
-[![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon-111?style=flat-square&logo=apple&logoColor=white)](#-빠르게-시작하기)
-[![Electron](https://img.shields.io/badge/Electron-44-2b2e3a?style=flat-square&logo=electron&logoColor=9feaf9)](https://www.electronjs.org/)
-[![React](https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e3a5f?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![MCP](https://img.shields.io/badge/MCP-read--only-3b2f63?style=flat-square)](#-에이전트가-사무실-기억을-읽게-하기-mcp)
-[![Local-first](https://img.shields.io/badge/data-stays%20on%20your%20Mac-1f4d3a?style=flat-square)](#-로컬-우선-설계)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-5b3a8c?style=flat-square)](#-라이선스)
+**에디터에서 일하다가, 나를 기다리는 동료만 돌아보세요.** Agent Office는 Claude Code, Codex, OpenClaw가 내 컴퓨터에 남긴 세션 기록을 읽어 픽셀 사무실을 만듭니다. 질문은 물어본 동료의 책상 위에 뜨고, 막 도착한 답변에는 내가 확인할 때까지 표시가 남습니다.
 
-[English](README.md) · **한국어**
+## 데스크톱 프리뷰 받기
 
-</div>
+| 컴퓨터 | 다운로드 | 설치 |
+| --- | --- | --- |
+| macOS · Apple Silicon | [개발자 서명 및 Apple 공증 DMG](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Agent Office를 응용 프로그램 폴더로 옮기세요. |
+| Windows · x64 | [포터블 ZIP · 무서명](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | 폴더 전체를 풀고 `Agent Office.exe`를 실행하세요. |
 
----
+[릴리스 노트와 SHA-256 체크섬](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows 지원 범위](docs/development/WINDOWS.md) · [36초 영상으로 보기](https://kys42.github.io/agent-office/assets/office-tour-ko.mp4)
 
-## 👋 처음 사무실에 들어오면
+## 책상에서 대화까지
 
-첫 실행에는 **동료 만나기 → 할 일 살펴보기 → 데스크 펫 → 내 사무실 만들기**의 짧은 4단계 안내가 나와요. 끝내거나 건너뛰면 다음 실행부터 반복하지 않아요. 왼쪽 **가이드** 또는 **⌘K**에서 언제든 다시 볼 수 있고, 기능 카드에서 캐릭터 설정·기억 서랍·사용량 등으로 바로 이동해요. 샘플 사무실의 안내를 닫아도 실제 사무실의 첫 안내는 유지돼요.
+[![바탕화면 아래 책상 줄에서 동료들의 상태와 진행 소식이 보이는 샘플 화면.](website/assets/desktop-ko.webp)](https://kys42.github.io/agent-office/ko/#workspace)
 
-## 🖥️ 바탕화면에 사는 팀
+- **바탕화면 한쪽에서** — 구석에 펫 하나만 두거나, 펼쳐서 여러 동료의 책상을 나란히 보세요. 말풍선의 소식을 펼쳐 읽고 그 자리에서 업무 카드를 열 수 있습니다.
+- **사무실에서** — 프로젝트별로 구역이 생기고 같은 브랜치의 세션은 긴 책상을 함께 씁니다. 보조 에이전트는 옆에 앉습니다. 자주 보는 동료는 고정하고, 조용한 세션은 정해 둔 시간에 따라 라운지와 보관 공간으로 보낼 수 있습니다.
+- **업무 카드에서** — 내 요청, 진행 상황, 최종 답변을 구분해 읽으세요. 연결된 PR과 워크트리, 생성한 문서를 확인하고 지원하는 터미널에는 후속 요청을 보낼 수 있습니다.
+- **다음 작업을 시작할 때** — 여러 도구의 대화를 함께 검색하고, 답변에 북마크를 남기거나 Markdown 인수인계 문서로 복사하세요. Claude와 Codex의 사용 한도, 세션별 API 요금 기준 추정 비용도 확인할 수 있습니다.
 
-Agent Office는 계속 들여다봐야 하는 또 하나의 창이 아니에요. 바탕화면에 붙어 있다가, 나를 찾을 일이 생기면 알려줘요.
+## 데이터가 저장되는 곳
 
-<table>
-  <tr>
-    <td width="24%" align="center" valign="middle">
-      <img src="docs/images/ko/desk-pet.png" alt="데스크 펫" /><br/>
-      <sub><b>데스크 펫</b><br/>구석에서 기다리다 소식이 온 동료로 바뀌어요</sub>
-    </td>
-    <td width="76%" valign="middle">
-      <img src="docs/images/ko/desk-row.png" alt="한 줄 사무실" /><br/>
-      <sub><b>한 줄 사무실</b> — 한 번 누르면 팀 전체가 실제 크기로 화면 아래에 쫙 펼쳐져요.</sub><br/><br/>
-      <img src="docs/images/ko/desk-floor.png" alt="바닥 책상" /><br/>
-      <sub><b>바닥 책상</b> — 더 낮게: 화면 맨 아래에 책상만 세우고, 구역은 깃발로.</sub>
-    </td>
-  </tr>
-</table>
+데스크톱 앱은 로컬 세션 기록을 읽어 이 컴퓨터의 SQLite에 색인을 만듭니다. 브라우저 데모는 샘플 세션을 사용합니다. Claude 사용량 조회는 Anthropic에 연결하고, GitHub 카드는 기존 `gh` 로그인으로 조회합니다. 여러 오피스를 연결하면 직접 설정한 컴퓨터 사이에서 데이터를 주고받습니다. 설정에서 수집을 일시 중지하거나 프로젝트를 제외할 수 있습니다.
 
-- 🐾 **소식을 아는 펫** — 세션이 끝나거나 질문하면 펫이 그 동료로 바뀌어 이름표와 말풍선으로 알려주고, 부르는 동료가 있으면 **!** 를 띄워요. 원하는 곳으로 끌어다 놓으면 돼요.
-- 🪑 **큰 사무실 그대로, 한 줄로** — 같은 프로젝트 구역, 브랜치를 함께 쓰는 긴 책상, 서브에이전트의 작은 보조 책상까지. 화면보다 팀이 커지면 양옆 화살표로 넘겨요.
-- 💬 **바로 쓸 수 있는 말풍선** — 진행 상황이 사람이 읽는 문장으로 떠요. 그 자리에서 펼쳐 전문을 보고 복사하고, 글 속 링크는 브라우저로 열고, 업무 카드를 팝업으로 열고, 말풍선에서 바로 답장도 해요(데스크탑, 기본 켜짐).
-- 🔥 **상태 표시등이 아니라 살아 있는 책상** — 새 요청이 오면 서류가 날아와 쌓이고, 오래 일할수록 *집중 중 → 몰입 중 → 불타는 중*으로 달아올라요.
-- 🫥 **방해하지 않아요** — 투명한 곳의 클릭은 뒤의 에디터로 그대로 통과해요. 책상에 마우스를 올리면 고정하거나, 다음 대화까지 가릴 수 있어요.
+MCP 서버를 연결하면 에이전트가 같은 색인에서 세션과 북마크를 검색하고 인수인계 자료를 읽을 수 있습니다. 터미널 답장과 원격 공유는 앱에서 별도로 설정합니다. [MCP 연결](docs/development/MCP.md) · [터미널 지원](docs/development/TERMINAL.md) · [원격 오피스](docs/development/MULTI-OFFICE.md)
 
-## 왜 Agent Office인가요?
+<a id="build"></a>
 
-에이전트 셋이 워크트리 둘에 걸친 터미널 다섯 개에서 돌고 있을 때, 어려운 건 코드가 아니라 **지금 나를 기다리는 게 뭔지 아는 것**입니다. Agent Office는 도구들이 이미 남기고 있는 세션 기록을 읽어서 세션마다 책상을 하나씩 내어줍니다.
+## 소스에서 실행하기
 
-- 🙋 **나를 기다려요** — 질문하거나 입력을 기다리는 세션은 동료가 손을 들어요.
-- 📬 **확인할 결과** — 최종 응답이 오면 동료에게 점이 찍혀요. 카드를 열거나 말을 걸면 사라져요.
-- ⌨️ **일하는 중** — 진행 상황이 도구 이름 대신 사람이 읽는 문장으로 말풍선에 떠요.
-- ☕ **대기 중 → 퇴근** — 응답을 마친 동료는 30분 동안 대기하다 쉬고, 4시간 조용하면 대기 라운지로 퇴근, 일주일 뒤 보관 공간으로 옮겨가요.
-
-설치할 hook도, CLI를 감싸는 래퍼도, 클라우드도 없습니다. 원본은 **읽기 전용**으로만 열고, 세션에 답장하는 건 설정에서 끌 수 있는 별도의 데스크탑 기능이에요. 내가 보낸 글만 입력해요.
-
-<div align="center">
-  <img src="docs/images/ko/office-map.png" alt="프로젝트는 바닥 구역, 세션은 책상에 앉은 픽셀 동료" width="72%" /><br/>
-  <sub>프로젝트는 바닥 구역, 같은 브랜치·worktree는 긴 공동 책상, 서브에이전트는 부모 옆 낮은 책상에 앉아요.</sub>
-</div>
-
-## 🏢 큰 사무실
-
-전체 그림이 필요할 땐 큰 사무실을 열어요. 프로젝트마다 바닥 구역이 있고, 명단은 나를 기다리는 순서로, 동료마다 업무 카드가 있어요.
-
-<img src="docs/images/ko/hero.gif" alt="큰 사무실 둘러보기: 업무 카드 열기, 명령 팔레트 검색" width="100%" />
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ko/detail.png" alt="업무 카드" /><br/>
-      <b>업무 카드</b><br/>
-      동료를 누르면 사무실을 가리지 않는 오른쪽 패널이 열려요. 내 요청, 실시간 진행, 최종 응답, 필요할 때 펼치는 도구 기록, 브랜치·worktree, 토큰과 API 환산 비용, PR·이슈 카드, 내 메모까지.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/ko/palette.png" alt="명령 팔레트" /><br/>
-      <b>⌘K 명령 팔레트와 키보드 처리</b><br/>
-      동료·기록·명령으로 바로 이동. <kbd>J</kbd>/<kbd>K</kbd> 이동, <kbd>R</kbd> 읽음, <kbd>?</kbd> 전체 단축키. 자리를 비웠다 돌아오면 그사이 온 결과를 요약해 줘요.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ko/lounge.png" alt="대기 라운지" /><br/>
-      <b>대기 라운지와 보관 공간</b><br/>
-      새 활동이 없는 동료는 4시간 뒤 소파로 퇴근하고, 7일 뒤 보관 공간으로 옮겨가요. 둘 다 설정 가능하고, 고정하면 책상을 지켜요.
-    </td>
-    <td width="50%" valign="top">
-      <b>동료마다 점 하나</b><br/>
-      터미널에서 이미 읽었는지는 알 수 없으니, 사무실은 동료마다 ‘마지막 결과를 봤는지’만 챙겨요. 명단의 점과 책상 표시로 알려 주고 개수는 세지 않아요. 업무 카드를 열거나, 말을 보내거나, 그 터미널로 이동하면 사라져요. 말풍선은 기본 3시간 유지돼요.
-    </td>
-  </tr>
-</table>
-
-### 💬 바로 이동하고 답장하기
-
-- 업무 카드에서 작성 중인 채팅은 이 맥에 실행별로 임시 저장해요. 팝업을 닫았다 다시 열어도 이어서 쓸 수 있고, 전체 사무실 카드와도 공유해요. 전송에 성공한 글만 비우고 실패하거나 새로 작성한 글은 남겨요.
-- **세션 시작** 창 하나로 새 세션·이어가기·복제를 **Orca**·**tmux**·macOS **터미널 앱**·명령 복사 중 골라 띄워요. 쓸 수 없는 곳은 이유를 미리 알려 주고, 지난번에 고른 곳이 기본이에요. 프로젝트의 **+**나 업무 카드의 **터미널에서 이어가기**로 열고(이동할 터미널이 없으면 카드의 주 버튼도 이 창을 열어요), 실행 전에는 늘 네이티브 확인창으로 물어요.
-- **Orca**나 **tmux**에서 돌고 있는 Claude Code 세션은 업무 카드에 *Orca로 이동 / tmux로 이동* 버튼이 생겨요.
-- **터미널로 보내기**(데스크탑 전용, 기본 켜짐)로 업무 카드나 말풍선의 답장 버튼에서 바로 이어서 말할 수 있어요. 설정에서 언제든 끌 수 있고, 다시 켤 때는 네이티브 확인창으로 한 번 더 물어요. Claude Code 세션은 그 터미널에 입력되고(작업 중이면 대기열에 들어가 이어서 반영, 승인 대기 중엔 막힘), 실행 중인 Codex CLI 세션은 `codex queue`로 전달돼요.
-- 스스로 승인하는 일은 없어요. 질문·플랜 승인·권한 확인에 업무 카드에서 답하기는 따로 켜야 하고(기본 꺼짐, 종류별로 한 번 확인), 화면의 대화상자가 카드의 그 호출 하나와 정확히 같을 때, 내가 누른 한 번짜리 선택지(한 번 허락·거절·편집마다 묻는 플랜 승인)의 키만 눌러요. 계속 허락하는 선택지는 터미널에서 골라요. 그 밖에는 터미널 전면을 가진 세션의 Claude 입력창에만 입력하며(쉬는 중·작업 중, Enter 직전 화면으로 확인), 전달을 확인하지 못하면 그렇게 알려줘요. 대상 확인 과정: [터미널 연결](docs/development/TERMINAL.md).
-
-### 그 밖에
-
-| | |
-| --- | --- |
-| 🧭 **실제 세션, 실제 이름** | 원본 세션 이름이 먼저, 프로젝트는 그 아래. 이어지는 대화는 합치고 실제 fork·서브에이전트는 관계를 유지해요. |
-| 🗂️ **모노레포용 사용자 지정 구역** | 워크트리·폴더 하위·브랜치 패턴(`team/lab-*`)·세션 단위로 바닥을 나누거나, 동료를 다른 구역으로 끌어다 놓으면 돼요. |
-| 🌿 **Git을 아는 책상** | 기록 당시 브랜치/커밋과 지금 checkout을 구분해서 보여줘요 (`main · 현재`, `HEAD · 커밋`). |
-| 🫥 **동료 가리기** | 눈 버튼으로 다음 대화가 올 때까지 책상을 가려요. 확인 요청·오류는 바로 보여요. |
-| 💭 **뜻이 보이는 말풍선** | 내 요청·생각 중·진행 메모·최종 응답·응답 필요·확인 필요가 서로 다른 모양이고, 그 자리에서 펼쳐 봐요. |
-| 📋 **선택·복사와 링크** | 말풍선 글을 드래그해 골라 복사하거나, 펼친 말풍선을 버튼 하나로 전체 복사해요. 말풍선과 대화 속 웹 링크는 기본 브라우저로 열리고(마우스를 올리면 실제 주소), http·https가 아닌 주소는 글자로만 남아요. 모든 창에서 고른 글을 오른쪽 클릭하면 복사·모두 선택, 링크 위에서는 링크 열기·링크 주소 복사. |
-| 🧾 **여러 말풍선 한 번에** | 업무 카드 대화에서 말풍선을 오른쪽 클릭(또는 hover 버튼)해 **여기부터 선택**, 끝 말풍선을 누르면 그 사이가 모두 골라져요(Shift+클릭으로 조정, Esc로 취소). `나:`·동료 이름 머리를 붙여 한 번에 복사하거나, **동료에게 보내기**로 다른 동료의 입력창에 초안으로 넘겨요 — 그 동료 카드가 열리고, 보내기는 직접 해요. 도구 기록·진행 소식은 화면에 보이는 것만 들어가요. |
-| 📌 **고정** | 오래 조용해도 사무실에 남겨요. |
-| 🔎 **도구를 넘나드는 검색** | Claude Code · Codex · OpenClaw 기록을 키워드 하나로 검색. |
-| 🔖 **메시지 북마크** | 대화에서 중요한 메시지를 북마크하면 기억 서랍에 그 요청과 함께 모이고, 누르면 그 대화 위치로 바로 가요. 저장한 대화는 옆에 따로 뜨는 읽기 창으로 열어 사무실에서 일하면서 읽을 수 있어요. |
-| 📦 **산출물** | 동료가 새로 만든 문서·페이지·이미지(md, html, pdf, csv, 이미지 등)와 Claude Artifact 링크를 기억 서랍 옆 **산출물** 탭에 프로젝트·동료별로 모아요. 고치기만 한 파일과 코드는 빼요. md는 읽기 창에서, html은 스크립트를 막은 샌드박스에서 미리 보고, 기본 앱으로 열기·Finder에서 보기·경로 복사를 해요. 업무 카드의 작업 정보에도 그 동료의 산출물이 보여요. |
-| 🤝 **인수인계 Markdown** | 메모·근거·연결된 결과를 묶어 미리보기·복사·저장. |
-| 📊 **사용량과 비용** | Claude·Codex 구독 한도 조회, 세션별 토큰과 API 환산 비용. |
-| 🔗 **PR·이슈 카드** | 세션의 GitHub 링크를 기존 `gh` 로그인으로 제목·상태까지 확인한 카드로. |
-| 🙈 **프라이버시 제어** | 화면 공유용 내용 숨기기, 프로젝트 제외, 도구별 수집 중단, 움직임 줄이기. |
-| 🌐 **English & 한국어** | 시스템 언어를 따르고(미지원 언어는 영어), 설정에서 언제든 바꿀 수 있어요. |
-
-## 🚀 빠르게 시작하기
-
-Android에서 모바일 웹 주소를 저장해 여는 APK 클라이언트와 선택형 최종응답 알림은 [Android 안내](docs/development/ANDROID.md)를 참고하세요.
-
-Windows 미리보기: `npm ci` → `npm run package:win`을 실행한 뒤 `release/windows-*/` 아래의 `Agent Office.exe`를 엽니다. 서명되지 않은 portable 미리보기이며, 지원 기능·데이터 경로·검수 방법은 [Windows 안내](docs/development/WINDOWS.md)를 참고하세요.
-
-> **Apple Silicon macOS**와 **Node.js 24 이상**에서 개발·검증했습니다.
+Node.js 24 이상이 필요합니다. 앱을 한 번 열면 로컬 세션 수집을 시작합니다.
 
 ```bash
 git clone https://github.com/kys42/agent-office.git
@@ -146,153 +44,8 @@ npm run build
 npm start
 ```
 
-로컬 테스트용 macOS preview 패키징:
+화면만 보려면 `npx vite --host 127.0.0.1`을 실행한 뒤 [로컬 샘플 사무실](http://127.0.0.1:5173/?demo&lang=ko)을 여세요. 실제 세션을 읽는 수집기까지 함께 개발할 때는 `npm run dev`를 사용합니다.
 
-```bash
-npm run package:preview
-open "release/Agent Office-darwin-arm64/Agent Office.app"
-```
+[아키텍처](docs/development/ARCHITECTURE.md) · [세션 수집](docs/development/SESSION-INGESTION.md) · [상태 표시 정책](docs/golden/STATUS-POLICY.md) · [macOS 서명과 빌드](docs/development/MACOS-RELEASE.md) · [전체 문서](docs/README.md)
 
-> preview는 ad-hoc 서명입니다. 기존 정식 설치본을 preview로 덮어쓰면 권한을 다시 물을 수 있으므로, 계속 사용할 앱은 서명·공증 경로를 유지하세요. Developer ID 서명·Apple 공증 경로는 [macOS 배포 설정](docs/development/MACOS-RELEASE.md)을 참고하세요. 정식 배포에는 자격증명 등록과 실제 공증 검증이 필요합니다.
-
-`npm run package:dmg`로 설치용 DMG를 만들고 `npm run test:package`로 DMG에서 꺼낸 실제 앱을 검증합니다. Applications 바로가기와 설치 안내가 포함됩니다. [macOS DMG Preview](.github/workflows/macos-dmg.yml)는 수동 실행으로 arm64 / Intel 산출물을 만듭니다. 버전 태그는 자격증명이 설정된 [macOS Signed Release](.github/workflows/macos-signed.yml)에서 처리합니다. 절차와 배포 범위는 [배포 가이드](docs/development/MACOS-RELEASE.md)를 확인하세요.
-
-설치한 앱을 열면 GitHub의 새 정식 버전을 확인합니다. 사무실 상단의 **새 버전 보기**로 릴리스 페이지를 열거나 **이 버전 건너뛰기**로 해당 버전의 알림을 끌 수 있습니다. 설치 파일은 직접 받아 적용합니다. 확인 자체를 끄려면 **설정 › 일반 › 업데이트 › 시작할 때 새 버전 확인**을 끄세요. 꺼 두면 GitHub에 아무 요청도 보내지 않습니다.
-
-둘러보기만 하려면 수집기 없이 **합성 데모 데이터**로 UI만 실행하세요.
-
-```bash
-npx vite --host 127.0.0.1
-# http://127.0.0.1:5173/?demo
-```
-
-실제 로컬 세션을 수집하는 개발 서버는 아래 명령으로 실행합니다.
-
-```bash
-npm run dev
-# http://127.0.0.1:5173/?demo&lang=ko  한국어 데모 사무실
-# http://127.0.0.1:5173/?demo          영어 데모 사무실
-# http://127.0.0.1:5173                실제 세션
-```
-
-## 🧩 동작 방식
-
-```mermaid
-flowchart LR
-  subgraph SRC["내 컴퓨터 · 읽기 전용"]
-    direction TB
-    CC["Claude Code<br/>~/.claude/projects"]
-    CX["Codex<br/>~/.codex/sessions + threads DB"]
-    OC["OpenClaw<br/>~/.openclaw/agents SQLite / JSONL"]
-  end
-  subgraph WK["수집기 · 워커 스레드 · 5초마다"]
-    direction TB
-    AD["공급자 어댑터"] --> OP["공통 관측 규격 v1"] --> PO["사무실 정책<br/>구역 · 상태 · 소식 · 수명"]
-  end
-  CC & CX & OC --> AD
-  PO --> DB[("office.sqlite<br/>+ FTS5")]
-  PO --> UI["픽셀 사무실<br/>Electron · 브라우저"]
-  DB --> MCP["읽기 전용 MCP 서버"] --> AG["내 에이전트"]
-```
-
-원본 형식은 어댑터에서 끝나고, 사무실은 하나의 공통 규격만 읽습니다. 공급자별 데이터 근거, 그룹·관계, 실행 상태, 소식 수명, 아직 지원하지 않는 범위는 [문서](#-문서)에 따로 정리했습니다.
-
-- **Electron main → 샌드박스 preload IPC → 워커 스레드.** 렌더러는 파일·프로세스·Node API에 직접 접근하지 않아요.
-- **추측하지 않고 관측합니다.** 상태는 기록에 남은 근거로만 판단해요. 응답 완료를 업무 완료로 단정하지 않고, 조용한 세션을 종료됐다고 확정하지 않아요.
-- **범위를 정해 읽습니다.** 기본 도구별 최근 120개(설정에서 60~300개). 큰 파일은 처음·끝 구간과 최근 180개 이벤트를 보존하고 부분 기록임을 표시해요.
-
-## 🔒 로컬 우선 설계
-
-- 앱 저장소는 `~/Library/Application Support/Agent Office/office.sqlite`(디렉터리 `0700`, DB `0600`). 원본 세션은 **절대 수정하지 않아요.**
-- 인증 정보를 앱 DB나 화면에 복제하지 않아요. **사용량** 버튼의 Claude 조회는 기존 OAuth credential을 메모리에서만 읽어 Anthropic의 고정 사용량 API로 보내고, Codex는 설치된 CLI의 읽기 전용 한도 RPC를 써요.
-- PR·이슈 조회는 기존 `gh` 로그인으로 GitHub에 읽기 요청만 보내며, 데모와 화면 내용 숨기기에서는 생략해요.
-- **터미널로 보내기**는 데스크탑 앱에서 기본 켜짐이고 설정에서 끌 수 있어요(다시 켤 때는 확인). 이 선택은 공유 설정이 아니라 데스크탑 프로필에 저장되며, 웹 미리보기와 MCP에서는 쓸 수 없어요.
-- 프로젝트 제외는 사무실·검색·인수인계·MCP에 함께 적용되는 조회 정책이에요. 삭제 기능은 아니에요.
-- *화면 내용 숨기기*는 화면의 내용을 가리는 기능이에요. OS 캡처 차단이나 암호화가 아니에요.
-
-| 환경 변수 | 기본값 | 용도 |
-| --- | --- | --- |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code 세션 (`/projects`) |
-| `CODEX_HOME` | `~/.codex` | Codex 세션 (`/sessions`)과 threads DB |
-| `OPENCLAW_STATE_DIR` | `~/.openclaw` | OpenClaw 에이전트 (`/agents`) |
-| `AGENT_OFFICE_DATA_DIR` | `~/Library/Application Support/Agent Office` | 앱 데이터베이스 |
-| `AGENT_OFFICE_LOCALE` | 시스템 언어 | 수집기 언어 강제 지정 (`en` / `ko`) |
-
-## 🤖 에이전트가 사무실 기억을 읽게 하기 (MCP)
-
-같은 DB를 **읽기 전용**으로 여는 MCP 서버가 함께 들어 있어, 한 에이전트가 다른 에이전트의 작업을 찾아볼 수 있어요. 앱을 한 번 실행해 기록을 수집하고 빌드한 뒤, 사용할 도구의 MCP 설정에 추가하세요.
-
-```json
-{
-  "mcpServers": {
-    "agent-office": {
-      "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/agent-office/dist-desktop/mcp.cjs"]
-    }
-  }
-}
-```
-
-| 도구 | 하는 일 |
-| --- | --- |
-| `office_list_sessions` | 저장된 세션 목록 (실행 중임을 보장하지 않음) |
-| `office_search` | 허용된 세션 기록 키워드 검색 |
-| `office_get_session` | 세션 상세와 근거, 부분 수집 여부 |
-| `office_prepare_handoff` | 같은 스냅샷의 인수인계 Markdown |
-| `office_list_bookmarks` | 내가 북마크한 메시지와 그 요청 |
-
-Node 24 이상. 데이터 위치를 바꿨다면 MCP 서버에도 `AGENT_OFFICE_DATA_DIR`을 같은 값으로 지정하세요. 자동 등록이나 기존 설정 덮어쓰기는 하지 않아요. 검색된 원문은 참고 자료일 뿐 실행 지시가 아니에요. Codex TOML 예시는 [연결 가이드](docs/development/MCP.md)에 있어요.
-
-## 📡 Tailscale 미리보기
-
-빌드 후 `npm run preview`로 [로컬 미리보기](http://127.0.0.1:4319/)를 띄웁니다(`?demo`는 예시 사무실). Tailscale로 내 기기에서 보려면:
-
-```bash
-AGENT_OFFICE_WEB_ORIGIN=https://your-device.your-tailnet.ts.net:4319 npm run preview
-tailscale serve --bg --https=4319 http://127.0.0.1:4319
-# 중지: tailscale serve --https=4319 off
-```
-
-실제 세션 내용을 제공하므로 접근 범위는 tailnet ACL로 관리하세요.
-
-## 🌐 언어
-
-기본·대체 언어는 영어이고 한국어를 완전히 지원해요. 기본 설정인 **시스템 언어**는 OS 언어를 따르며, **설정 → 언어**에서 언제든 바꿀 수 있어요. 미리보기 URL에 `?lang=ko` / `?lang=en`을 붙이면 언어를 고정해요.
-
-모든 문구는 [`src/shared/i18n/locales`](src/shared/i18n/locales)의 타입 있는 카탈로그에 있어요. 영어가 기준이고, 다른 언어는 키가 정확히 같아야 타입체크를 통과해요. 새 언어는 폴더 하나와 [`src/shared/i18n/index.ts`](src/shared/i18n/index.ts) 한 줄이면 추가돼요.
-
-## 🧪 개발과 검증
-
-```bash
-npm test                         # 파서·상태·사용량·정책·저장·다국어
-npm run typecheck
-npm run test:ui                  # Playwright (필요하면 npm run dev 자동 실행)
-npm run test:desktop             # build 후 Electron/IPC/데스크 펫·책상 줄 창, 합성 fixture
-npm run test:mcp                 # build 후 MCP stdio 계약
-node scripts/screenshots.mjs     # 데모 데이터로 README 캡처 재생성, 영/한 (npm run dev 필요)
-node scripts/readme-hero.mjs ko  # 큰 사무실 투어 GIF (npm run dev + ffmpeg 필요)
-node scripts/readme-desktop.mjs ko  # 바탕화면 장면 PNG·GIF (npm run dev + ffmpeg 필요)
-```
-
-로컬의 Electron 검사는 창을 뒤에 띄우고 포커스를 가져가지 않는다(`AGENT_OFFICE_QUIET`). 실제 OS 포커스를 보는 단계와 `test:cards`는 CI나 `AGENT_OFFICE_FOCUS_TESTS=1`에서만 실행한다.
-
-테스트는 합성 데이터만 쓰고 원본을 수정하지 않아요. 실제 연결 UI smoke만 로컬 기록을 읽어요.
-
-## 🗺️ 로드맵
-
-아직 만들지 않았고, 화면에서 된 것처럼 꾸미지도 않는 것들: 자동 승인·Codex 질문에 답하기·Orca/tmux 밖 터미널의 세션 제어, 모델 기반 요약·의미 검색, 회고 예약, 동료 성장, 원격 동기화, 자동 업데이트.
-
-## 📄 라이선스
-
-Agent Office는 [PolyForm Noncommercial License 1.0.0](LICENSE.md)에 따라 **비상업적 이용에 한해** 소스를 공개합니다. 개인 프로젝트·학습·연구·취미, 비영리 기관의 사용은 자유롭게 할 수 있지만 **상업적 이용은 허용하지 않습니다.**
-
-앱에 포함된 서드파티 코드·폰트·에셋은 각자의 라이선스를 따릅니다 — [서드파티 고지](THIRD_PARTY_NOTICES.md).
-
-## 📚 문서
-
-[문서 지도](docs/README.md) · [프로젝트 맥락과 결정](docs/golden/PROJECT-CONTEXT.md) · [골든 사무실 정책](docs/golden/GOLDEN-OFFICE-POLICY.md) · [상태 정책서](docs/golden/STATUS-POLICY.md) · [기능 정책서](docs/golden/FEATURE-POLICY.md) · [공통 관측 규격 v1](docs/golden/OFFICE-OBSERVATION-PROTOCOL.md) · [세션 분석·모듈 출처](docs/development/SESSION-INGESTION.md) · [아키텍처](docs/development/ARCHITECTURE.md) · [터미널 연결](docs/development/TERMINAL.md) · [사용량과 실행 위치](docs/development/USAGE-AND-WORKSPACE.md) · [검증 기록](docs/development/QA.md) · [고지](THIRD_PARTY_NOTICES.md)
-
-<div align="center">
-<br/>
-<sub>모니터보다 에이전트가 많은 모두를 위해 🧡</sub>
-</div>
+**라이선스** · [PolyForm Noncommercial 1.0.0](LICENSE.md)에 따라 비상업적 목적으로 이용할 수 있습니다. 함께 제공되는 외부 코드와 에셋에는 [각각의 라이선스](THIRD_PARTY_NOTICES.md)가 적용됩니다.
