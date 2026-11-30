@@ -1,3 +1,4 @@
+import { workstation, buddy, workstationCopy } from './workstation.mjs';
 import { showcaseCopy } from './showcase-copy.mjs';
 
 const chapterIds = ['desk-modes', 'popup-chat', 'terminal', 'workspace', 'field-guide'];
@@ -11,6 +12,7 @@ function switches(id, labels, name) {
 }
 export function showcase(lang, root, repo) {
   const c = showcaseCopy[lang];
+  const os = workstationCopy[lang];
   const base = root + 'assets/showcase/';
   const path = (name) => base + name + '-' + lang + '.webp';
   const view = (name, alt) =>
@@ -29,10 +31,12 @@ export function showcase(lang, root, repo) {
           [name, heading, body, alt],
           i,
         ) => `<article data-panel class="landscape landscape-${modes[i]}" id="desk-${i}">
-      <div class="desktop-bar"><span aria-hidden="true" class="window-dots">● ● ●</span><b>Agent Office</b><span>${c.sampleDesktop}</span></div>
-      <div class="landscape-copy"><h3>${escape(heading)}</h3><p>${escape(body)}</p></div>
-      <div class="desk-strip" tabindex="0" role="region" aria-label="${escape(alt)}"><img src="${path(modes[i])}" alt="${escape(alt)}" loading="lazy"></div>
-      <div class="scene-foot"><a class="play-dock" data-play-dock href="${root}demo/?demo&amp;lang=${lang}#mini=${['floor', 'row', 'floor&amp;tiny', 'pet'][i]}"><b aria-hidden="true">▸</b> ${lang === 'ko' ? '이 모드 직접 써보기' : 'Try this mode'}</a><small>${c.pan} ↔</small>${view(modes[i], name)}</div>
+      <div class="os-screen" data-mode="${modes[i]}"><div class="os-place">${i === 0 ? workstation(lang, base) : ''}</div>
+        <div class="desk-strip" tabindex="0" role="region" aria-label="${escape(alt)}"><img class="mode-capture" src="${path(modes[i])}" alt="${escape(alt)}" loading="lazy"></div>
+        ${i === 2 || i === 3 ? `<button class="desk-alert" type="button" data-open-chat aria-expanded="false"><span></span><b>${os.name}</b> ${os.notice} ↗</button>` : ''}
+      </div>
+      <div class="desk-caption"><div class="landscape-copy"><h3>${escape(heading)}</h3><p>${escape(body)}</p></div>
+      <div class="scene-foot"><a class="play-dock" data-play-dock href="${root}demo/?demo&amp;lang=${lang}#mini=${['floor', 'row', 'floor&amp;tiny', 'pet'][i]}"><b aria-hidden="true">▸</b> ${lang === 'ko' ? '이 모드 직접 써보기' : 'Try this mode'}</a><small>${c.pan} ↔</small>${view(modes[i], name)}</div></div>
     </article>`,
       )
       .join('')}</div></section>`;
@@ -46,7 +50,8 @@ export function showcase(lang, root, repo) {
     <div class="chat-windows">${c.chatSteps
       .map(
         ([label, body], i) => `<figure id="chat-${i}" data-panel>
-      <div class="popup-mat"><img class="popup-capture" src="${path(i ? 'reply' : 'chat')}" width="472" height="600" loading="lazy" alt="${escape(c.chatAlt[i])}"></div>
+      <div class="popup-mat contextual-popup" data-popup-scene><div class="popup-work-behind" aria-hidden="true"><span>studio / src / keyboard.ts</span><code>export function nextResult(index, count, key) {<br>&nbsp; const step = key === "ArrowDown" ? 1 : -1;<br>&nbsp; return (index + step + count) % count;<br>}</code></div>
+      <div class="native-popup"><img class="popup-capture" src="${path(i ? 'reply' : 'chat')}" width="472" height="600" loading="lazy" alt="${escape(c.chatAlt[i])}"></div>${buddy(lang, base)}</div>
       <figcaption><p>${escape(body)}</p>${view(i ? 'reply' : 'chat', label)}</figcaption></figure>`,
       )
       .join('')}</div></div></section>`;

@@ -3,7 +3,7 @@ export const showcaseCopy = {
     chapters: ['바탕화면 모드', '팝업 채팅', '내장 터미널', '큰 사무실', '꾸미기와 연결'],
     modesTitle: ['오늘의 바탕화면은', '어떤 사무실인가요?'],
     modesIntro:
-      '같은 동료를 네 가지 크기로 만나보세요. 아래에서 보기를 바꾸면 책상과 말풍선이 어떻게 달라지는지 보여요.',
+      'studio 폴더를 열거나 릴리스 메모를 적어보세요. 일하던 창을 그대로 두고 아래에서 동료들의 자리를 바꿀 수 있어요.',
     modes: [
       [
         '깃발 모드',
@@ -20,7 +20,7 @@ export const showcaseCopy = {
       [
         '쪼꼬미 모드',
         '책상은 작아져도, 신호는 남아요.',
-        '줄과 바닥을 작은 책상으로 줄여요. 점을 보고 답이 필요한 동료를 찾고, 알약의 숫자에서 누가 기다리는지 확인해요.',
+        '릴리스 메모를 적는 동안에도 화면 아래 동료들의 상태 점이 보여요. 코코의 소식을 눌러 답장하고, 적던 메모로 돌아오세요.',
         '소형 책상 위의 상태 점과 오른쪽의 인원 표시 알약.',
       ],
       [
@@ -126,7 +126,7 @@ export const showcaseCopy = {
     ],
     modesTitle: ['One team.', 'Four ways to keep it close.'],
     modesIntro:
-      'Switch the view below. Watch the same teammates move from a project floor to a strip of desks, a tiny dock or a single pet.',
+      'Open the studio folder or edit the release notes. Keep that window in place while your teammates move from a project floor to a row, tiny desks or a pet.',
     modes: [
       [
         'Project flags',
@@ -143,7 +143,7 @@ export const showcaseCopy = {
       [
         'Tiny desks',
         'Small desks. Visible signals.',
-        'Shrink the row or floor to miniature desks. Status dots mark who needs you, and the tally tells you which teammates are waiting.',
+        'Write a release note while the team stays along the bottom edge. Open Coco’s update, leave a reply, then return to the note you were editing.',
         'Miniature desks with status dots and a compact tally at the edge.',
       ],
       [

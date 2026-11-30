@@ -12,7 +12,14 @@ const project = path.dirname(source);
 const output = path.join(project, '.local/pages');
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, 'ko'), { recursive: true });
-for (const file of ['assets', 'site.js', 'style.css', 'showcase.css'])
+for (const file of [
+  'assets',
+  'site.js',
+  'style.css',
+  'showcase.css',
+  'workstation.css',
+  'workstation.js',
+])
   await cp(path.join(source, file), path.join(output, file), { recursive: true });
 const template = await readFile(path.join(source, 'template.html'), 'utf8');
 const providers = [

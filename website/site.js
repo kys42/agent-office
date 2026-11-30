@@ -1,3 +1,4 @@
+import { mountWorkstation, setWorkstationCovered } from './workstation.js';
 const cinema = document.querySelector('#cinema');
 const video = cinema.querySelector('video');
 document.querySelector('[data-film]').addEventListener('click', (event) => {
@@ -19,6 +20,8 @@ for (const group of document.querySelectorAll('[data-tabs]')) {
   const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
   list.setAttribute('role', 'tablist');
   function choose(index, animate = false) {
+    const screen = panels[index].querySelector('.os-screen');
+    if (screen) mountWorkstation(screen.querySelector('.os-place'), screen.dataset.mode);
     tabs.forEach((tab, i) => {
       const active = i === index;
       tab.setAttribute('aria-selected', String(active));
@@ -70,9 +73,11 @@ for (const link of document.querySelectorAll('[data-enlarge]')) {
     if (!lightbox.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
       return;
     event.preventDefault();
-    const source = link.closest('[data-panel]').querySelector('img');
+    const source = [...link.closest('[data-panel]').querySelectorAll('img')].find(
+      (img) => img.src === link.href,
+    );
     caption.textContent = link.getAttribute('aria-label');
-    enlarged.alt = source.alt;
+    enlarged.alt = source?.alt || caption.textContent;
     enlarged.src = link.href;
     const resize = () =>
       enlarged.style.setProperty(
@@ -101,10 +106,46 @@ for (const link of document.querySelectorAll('[data-play-dock]')) {
     frame.title = playground.querySelector('strong').textContent;
     frame.src = link.href;
     const demoPath = new URL(link.href).pathname;
+    const mode = link.closest('[data-panel]').querySelector('.os-screen').dataset.mode;
+    deskMount.dataset.liveMode = mode === 'flag' ? 'floor' : mode;
+    mountWorkstation(deskMount, mode);
+    let observer;
+    const release = () => observer?.disconnect();
+    playground.addEventListener('close', release, { once: true });
     frame.addEventListener('load', () => {
-      if (frame.contentWindow.location.pathname !== demoPath) playground.close();
+      release();
+      if (frame.contentWindow.location.pathname !== demoPath) {
+        playground.close();
+        return;
+      }
+      const doc = frame.contentDocument;
+      const sync = () => {
+        const dock = doc.querySelector('.desk-dock');
+        if (!dock && !doc.querySelector('.app, .office-pet, .demo-banner')) return;
+        const live = !dock
+          ? 'office'
+          : doc.querySelector('[role=menu], [role=dialog]')
+            ? 'menu'
+            : doc.querySelector('.desk-row.is-tiny')
+              ? 'tiny'
+              : dock.classList.contains('mode-pet')
+                ? 'pet'
+                : dock.classList.contains('mode-floor')
+                  ? 'floor'
+                  : 'row';
+        if (deskMount.dataset.liveMode !== live) deskMount.dataset.liveMode = live;
+        setWorkstationCovered(live === 'office');
+      };
+      sync();
+      observer = new MutationObserver(sync);
+      observer.observe(doc.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class'],
+      });
     });
-    deskMount.replaceChildren(frame);
+    deskMount.append(frame);
     playground.showModal();
   });
 }
@@ -112,4 +153,8 @@ playground.querySelector('button').addEventListener('click', () => playground.cl
 playground.addEventListener('click', (event) => {
   if (event.target === playground) playground.close();
 });
-playground.addEventListener('close', () => deskMount.replaceChildren());
+playground.addEventListener('close', () => {
+  const screen = document.querySelector('.studio [data-panel]:not([hidden]) .os-screen');
+  mountWorkstation(screen.querySelector('.os-place'), screen.dataset.mode);
+  deskMount.replaceChildren();
+});

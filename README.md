@@ -17,9 +17,9 @@
 
 ## A desktop you can play with
 
-[![The project flag floor, popup conversation and built-in terminal manager.](website/assets/showcase/features-en.webp)](https://kys42.github.io/agent-office/#desk-modes)
+[![A working desktop with release notes, tiny teammates and Coco’s open conversation.](website/assets/showcase/features-en.webp)](https://kys42.github.io/agent-office/#desk-2)
 
-**Four desktop modes** · Drag a project flag to move the whole team. Line desks along your editor, shrink them to miniature desks with status dots, or keep a single pet in the corner. The sample desktop uses the same renderer as the app. [Explore](https://kys42.github.io/agent-office/#desk-modes)
+**Four desktop modes** · Drag a project flag to move the whole team. Line desks along your editor, shrink them to miniature desks with status dots, or keep a single pet in the corner. Write a release note, open Coco’s update and reply without losing the note or checklist. “Try this mode” opens the app’s actual dock renderer. [Explore](https://kys42.github.io/agent-office/#desk-modes)
 
 **Popup chat** · Click a teammate to read your request, progress and the final reply. Pin the conversation, open its files and send a follow-up to a connected terminal. Each teammate keeps its own unfinished draft. [Explore](https://kys42.github.io/agent-office/#popup-chat)
 

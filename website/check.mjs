@@ -40,6 +40,30 @@ try {
         .evaluate((im) => im.decode());
       await p.keyboard.press('Home');
     }
+    await p.locator('#desk-choose-2').click();
+    const machine = p.locator('[data-workstation]');
+    await machine.locator('.desk-icons [data-program="files"]').click();
+    await machine.locator('.finder-items [data-program="notes"]').click();
+    const note = machine.locator('.note-writing textarea');
+    await note.fill('Check empty results.');
+    await machine.locator('.notes-app input[type=checkbox]').last().check();
+    assert.equal(await machine.locator('[data-task-count]').innerText(), '3 / 3');
+    await p.locator('#desk-2 [data-open-chat]').click();
+    await machine.locator('.context-reply input').fill('Check empty results next.');
+    await machine.locator('.context-reply button').click();
+    assert.ok(
+      (await machine.locator('.context-log p').last().innerText()).includes(
+        'Check empty results next.',
+      ),
+    );
+    await machine.locator('[data-hide-chat]').click();
+    await p.locator('#desk-choose-1').click();
+    assert.equal(await note.inputValue(), 'Check empty results.');
+    const buddy = p.locator('#chat-0 [data-buddy]');
+    await buddy.click();
+    assert.equal(await p.locator('#chat-0 .native-popup').isVisible(), false);
+    await buddy.click();
+    assert.equal(await p.locator('#chat-0 .native-popup').isVisible(), true);
     for (const i of [0, 1, 2, 3]) {
       await p.locator('#desk-choose-' + i).click();
       await p.locator('#desk-' + i + ' [data-play-dock]').click();
@@ -51,6 +75,10 @@ try {
         '.desk-pet',
       ][i];
       await frame.locator(selector).first().waitFor();
+      if (i === 2) {
+        await note.fill('Editing with the live tiny dock.');
+        assert.equal(await note.inputValue(), 'Editing with the live tiny dock.');
+      }
       if (i === 0) {
         const flag = frame.locator('.zone-flag-cloth').first();
         await flag.focus();

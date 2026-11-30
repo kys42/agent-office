@@ -17,9 +17,9 @@
 
 ## 직접 만져보는 바탕화면
 
-[![깃발로 모인 팀, 팝업 채팅과 내장 터미널 관리 창.](website/assets/showcase/features-ko.webp)](https://kys42.github.io/agent-office/ko/#desk-modes)
+[![릴리스 메모를 쓰는 바탕화면. 화면 아래에는 쪼꼬미 동료들이 일하고 코코의 대화가 열려 있어요.](website/assets/showcase/features-ko.webp)](https://kys42.github.io/agent-office/ko/#desk-2)
 
-**바탕화면 모드** · 깃발을 끌면 팀 전체가 이동해요. 에디터 밑에 책상을 한 줄로 펼치거나, 작은 상태 점이 붙은 쪼꼬미 책상으로 줄이거나, 구석에 펫 한 마리만 둘 수 있어요. 샘플 바탕화면에서 앱과 같은 렌더러를 직접 조작해 보세요. [직접 보기](https://kys42.github.io/agent-office/ko/#desk-modes)
+**바탕화면 모드** · 깃발을 끌면 팀 전체가 이동해요. 에디터 밑에 책상을 한 줄로 펼치거나, 작은 상태 점이 붙은 쪼꼬미 책상으로 줄이거나, 구석에 펫 한 마리만 둘 수 있어요. 샘플 컴퓨터에서 릴리스 메모를 쓰다가 코코의 소식을 열어 보세요. 답장 뒤에도 메모와 체크리스트가 그대로예요. ‘이 모드 직접 써보기’에서는 앱과 같은 책상을 조작해요. [직접 보기](https://kys42.github.io/agent-office/ko/#desk-modes)
 
 **팝업 채팅** · 책상을 누르면 내 요청과 진행 소식, 최종 답변이 작은 창에 모여요. 대화를 고정하고 산출물을 열거나 연결된 터미널에 후속 요청을 보내세요. 쓰던 초안은 동료별로 남아요. [직접 보기](https://kys42.github.io/agent-office/ko/#popup-chat)
 
