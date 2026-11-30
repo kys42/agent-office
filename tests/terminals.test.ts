@@ -28,6 +28,7 @@ import {
   inspectTerminalDraft,
   previewTerminalDraft,
   submitTerminalDraft,
+  SUBMIT_SETTLE,
   terminalTarget,
   TerminalInputError,
   type LiveTerminal,
@@ -35,7 +36,7 @@ import {
   type TerminalDeps,
 } from '../desktop/terminals.js';
 import { OfficeService } from '../server/service.js';
-import { liveClaudeProcesses, titleKey } from '../server/adapters/claude-live.js';
+import { forget, liveClaudeProcesses, titleKey } from '../server/adapters/claude-live.js';
 import type { SendResult } from '../src/shared/types.js';
 import { claudeCodeComposer, codexQueueComposer, composerFor } from '../desktop/composer/index.js';
 import { setLocale } from '../src/shared/i18n/index.js';
@@ -2916,6 +2917,113 @@ test('While a send types into the box, the preview says so instead of showing it
     assert.deepEqual(await previewTerminalDraft(tmuxLive(), claudeCodeComposer, deps), {
       kind: 'empty',
     });
+  });
+});
+
+/**
+ * A box that keeps drawing what Enter submitted for `linger` more reads (the agent has not taken
+ * it in yet), then empties. `stuck`: it never does (the message was not taken).
+ */
+function slowToTake(dir: string, linger: number, stuck = false) {
+  let left = '';
+  let reads = 0;
+  const fake = fakeDeps(dir, {
+    screen: (typed) => {
+      if (typed) return claudeScreen(typed);
+      if (left && (stuck || reads++ < linger)) return claudeScreen(left);
+      left = '';
+      return claudeScreen('');
+    },
+    fail: (_file, args) => {
+      if (args.includes('send-keys') && args.includes('Enter')) {
+        left = pasted;
+        reads = 0;
+      }
+      return undefined;
+    },
+  });
+  // The text the send pasted (what Enter submits), from the load-buffer call's input.
+  let pasted = '';
+  const run = fake.deps.run;
+  fake.deps.run = async (file, args, options) => {
+    if (args.includes('load-buffer')) pasted = options?.input ?? '';
+    return run(file, args, options);
+  };
+  const preview = () => {
+    // Each look a poll apart: never the cached answer of the look before.
+    forget(fake.deps, `draft-preview:${SESSION}`);
+    return previewTerminalDraft(tmuxLive(), claudeCodeComposer, fake.deps);
+  };
+  return { ...fake, preview };
+}
+
+test('The message a send just submitted is never shown as a draft while the box still draws it', async () => {
+  await withSessions({ '4242.json': record(4242) }, async (dir) => {
+    const box = slowToTake(dir, 2);
+    assert.equal((await sendToTerminal(tmuxLive(), 'my reply', box.deps)).status, 'sent');
+    // The card reads at once, before the agent took it in: its own message, not a draft.
+    assert.deepEqual(await box.preview(), { kind: 'unknown', reason: 'sending' });
+    assert.deepEqual(await box.preview(), { kind: 'unknown', reason: 'sending' });
+    // Taken in: the box is empty, and the claim ends with it.
+    assert.deepEqual(await box.preview(), { kind: 'empty' });
+  });
+  // Text typed there once the box was seen empty is the person's draft at once, even the same words.
+  await withSessions({ '4242.json': record(4242) }, async (dir) => {
+    let after = '';
+    let enter = false;
+    const { deps } = fakeDeps(dir, {
+      screen: (typed) => claudeScreen(typed || (enter ? after : '')),
+      fail: (_file, args) => {
+        if (args.includes('send-keys') && args.includes('Enter')) enter = true;
+        return undefined;
+      },
+    });
+    await sendToTerminal(tmuxLive(), 'my reply', deps);
+    assert.deepEqual(await previewTerminalDraft(tmuxLive(), claudeCodeComposer, deps), {
+      kind: 'empty',
+    });
+    after = 'my reply';
+    forget(deps, `draft-preview:${SESSION}`);
+    assert.equal((await previewTerminalDraft(tmuxLive(), claudeCodeComposer, deps)).kind, 'draft');
+  });
+});
+
+test('A submitted message still in the box after its moment is shown, and asked about, like any text', async (t) => {
+  await withSessions({ '4242.json': record(4242) }, async (dir) => {
+    const box = slowToTake(dir, 0, true);
+    await sendToTerminal(tmuxLive(), 'my reply', box.deps);
+    assert.deepEqual(await box.preview(), { kind: 'unknown', reason: 'sending' });
+    // The moment is over and the agent never took it: the person sees what sits there.
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now + SUBMIT_SETTLE + 1);
+    assert.deepEqual(await box.preview(), {
+      kind: 'draft',
+      text: 'my reply',
+      agent: 'Claude',
+      submittable: true,
+      logical: 'my reply',
+    });
+  });
+  // A next send waits its moment for the message before, then asks about it as before.
+  await withSessions({ '4242.json': record(4242) }, async (dir) => {
+    const box = slowToTake(dir, 0, true);
+    await sendToTerminal(tmuxLive(), 'first', box.deps);
+    const result = await sendToTerminal(tmuxLive(), 'second', box.deps, {
+      backup: async () => {},
+    });
+    assert.deepEqual(result, { status: 'needs-confirm', draft: 'first', agent: 'Claude' });
+    assert.equal(enters(box.calls), 1);
+  });
+});
+
+test('A next send waits for the message before to leave the box instead of asking about it', async () => {
+  await withSessions({ '4242.json': record(4242) }, async (dir) => {
+    const box = slowToTake(dir, 3);
+    assert.equal((await sendToTerminal(tmuxLive(), 'first', box.deps)).status, 'sent');
+    // Sent right after, while the box still draws the first one: no draft question, it goes.
+    assert.equal((await sendToTerminal(tmuxLive(), 'second', box.deps)).status, 'sent');
+    assert.equal(enters(box.calls), 2);
+    assert.ok(!box.calls.some((c) => clears(c.args)));
   });
 });
 
