@@ -86,6 +86,7 @@ import { useI18n } from '../lib/i18n';
 import { isWindows } from '../lib/platform';
 import { setTermFontSize, useTermFontSize } from '../lib/termFont';
 import { TERM_FONT } from '../shared/term-keys';
+import { TERM_PREVIEW_MODES } from '../shared/term-list';
 import { api, isDesktop } from '../lib/api';
 import { notifyPreferences } from '../shared/notify-plan';
 import { cardReadSettings } from '../shared/card-reads';
@@ -584,6 +585,30 @@ export function Settings({
                 >
                   <option value="manager">{s.builtinOpenInManager}</option>
                   <option value="window">{s.builtinOpenInWindow}</option>
+                </select>
+              </div>
+            )}
+          {terminalSend !== undefined &&
+            !isWindows &&
+            snapshot.preferences?.builtinTerminal === true && (
+              <div className="setting-row" data-setting="builtin-terminal-preview">
+                <SquareTerminal size={18} />
+                <div>
+                  <b>{s.builtinPreview}</b>
+                  <p>{s.builtinPreviewHint}</p>
+                </div>
+                <select
+                  aria-label={s.builtinPreview}
+                  value={snapshot.preferences?.builtinTerminalPreview ?? 'message'}
+                  onChange={(e) =>
+                    onPrefs({
+                      builtinTerminalPreview: TERM_PREVIEW_MODES.find((m) => m === e.target.value),
+                    })
+                  }
+                >
+                  <option value="message">{s.builtinPreviewMessage}</option>
+                  <option value="screen">{s.builtinPreviewScreen}</option>
+                  <option value="off">{s.builtinPreviewOff}</option>
                 </select>
               </div>
             )}

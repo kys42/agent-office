@@ -14,6 +14,7 @@ import {
   managerRows,
   outputMoved,
   previewTargets,
+  rowPreview,
   stepSelection,
   TERM_MANAGER_PREVIEW_MS,
   termRowTitle,
@@ -35,9 +36,10 @@ const visible = () => document.visibilityState !== 'hidden';
  * list as Settings › 내장 터미널); this page only draws them.
  *
  * Light by design: only the selected session has a live view (TermPanel, keyed by session, so
- * switching detaches one and attaches the next from the daemon's screen). The others show a few
- * rows of their visible screen, read every few seconds while the window is seen and never while
- * it is hidden. Ended sessions: only the latest few.
+ * switching detaches one and attaches the next from the daemon's screen). The others show the
+ * latest message of the conversation running there, from the list (Settings › 관리 창 미리보기);
+ * a row with none shows a few rows of its visible screen, read every few seconds while the
+ * window is seen and never while it is hidden. Ended sessions: only the latest few.
  */
 export function TermManagerWindow() {
   const { t } = useI18n();
@@ -57,6 +59,7 @@ export function TermManagerWindow() {
   const wanted = useRef<string | null>(null);
   const previous = useRef(new Map<string, BuiltinSessionRow>());
   const hidden = !!listing?.hidden;
+  const previewMode = listing?.preview ?? 'message';
   // Under project headings; ⌘1…9 and stepping follow the order drawn.
   const groups = useMemo(() => groupRows(managerRows(listing)), [listing]);
   const rows = useMemo(() => groupedOrder(groups), [groups]);
@@ -136,8 +139,9 @@ export function TermManagerWindow() {
     if (!wanted.current && !hidden && rows.length) void choose(rows[0].id);
   }, [rows, hidden, choose]);
 
-  // Previews of the others: a few rows each, only while the window is seen.
-  const previewKey = previewTargets(rows, selected, hidden).join(',');
+  // Screens of the others that need one (no message to show): a few rows each, only while the
+  // window is seen.
+  const previewKey = previewTargets(rows, selected, hidden, previewMode).join(',');
   useEffect(() => {
     if (!service) return;
     const ids = previewKey ? previewKey.split(',') : [];
@@ -322,8 +326,10 @@ export function TermManagerWindow() {
                     const cwd = hidden ? '' : row.cwd;
                     const ended = !!row.exit;
                     const state = ended ? 'ended' : row.windowOpen ? 'open' : 'background';
-                    const lines =
-                      hidden || row.id === selected ? [] : (previews[row.id]?.lines ?? []);
+                    const preview =
+                      hidden || row.id === selected
+                        ? null
+                        : rowPreview(row, previews[row.id], previewMode);
                     const isBusy = !ended && !!busy[row.id];
                     return (
                       <li
@@ -357,9 +363,13 @@ export function TermManagerWindow() {
                             </span>
                             {row.rss !== undefined && <span>{formatBytes(row.rss)}</span>}
                           </span>
-                          {lines.length > 0 && (
-                            <span className="term-manager-preview" aria-hidden>
-                              {lines.join('\n')}
+                          {preview && (
+                            <span
+                              className="term-manager-preview"
+                              data-preview={preview.kind}
+                              aria-hidden
+                            >
+                              {preview.kind === 'message' ? preview.text : preview.lines.join('\n')}
                             </span>
                           )}
                         </button>

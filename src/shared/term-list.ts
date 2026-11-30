@@ -21,6 +21,11 @@ export interface BuiltinSessionAgent {
   project?: TermProject;
   /** Epoch ms of its latest activity. */
   updatedAt?: number;
+  /**
+   * Its latest message (the office's own reading of the conversation, as plain text, cut to
+   * `TERM_MANAGER_MESSAGE_CHARS`); missing when the office has none yet.
+   */
+  said?: string;
 }
 
 /** A project heading of the session list: the office's own zone key and name. */
@@ -75,6 +80,8 @@ export interface BuiltinListing {
   sessions: BuiltinSessionRow[];
   /** Screen content is hidden: folders, programs and names are left out. */
   hidden: boolean;
+  /** What the manager shows under a row (`preferences.builtinTerminalPreview`). Missing: message. */
+  preview?: TermPreviewMode;
   error?: string;
 }
 
@@ -114,6 +121,16 @@ export function formatBytes(bytes: number | undefined): string {
 export const BUILTIN_OPEN_IN = ['manager', 'window'] as const;
 export type BuiltinOpenIn = (typeof BUILTIN_OPEN_IN)[number];
 
+/**
+ * What the manager shows under a row that is not selected: the latest message of the
+ * conversation running there (a few rows of its screen when none is linked), always a few rows
+ * of its screen, or nothing.
+ */
+export const TERM_PREVIEW_MODES = ['message', 'screen', 'off'] as const;
+export type TermPreviewMode = (typeof TERM_PREVIEW_MODES)[number];
+/** A message preview is cut to this many characters (the row clamps it to a few lines). */
+export const TERM_MANAGER_MESSAGE_CHARS = 300;
+
 /** Ended sessions the manager still lists (most recently ended first): the latest only. */
 export const TERM_MANAGER_ENDED_MAX = 3;
 /** Rows of a session's visible screen its preview shows. */
@@ -133,18 +150,49 @@ export function managerRows(listing: BuiltinListing | null): BuiltinSessionRow[]
   return [...running, ...ended];
 }
 
+/** The latest message of the conversations running in a row (the newest first), if any. */
+export const rowMessage = (row: Pick<BuiltinSessionRow, 'agents'>) =>
+  row.agents.find((a) => a.said?.trim())?.said?.trim() ?? '';
+
 /**
- * The sessions worth a preview now: running ones other than the selected one, the newest
- * first, at most `TERM_MANAGER_PREVIEW_MAX`. None while screen content is hidden.
+ * Whether a row needs its screen read: always in `screen` mode; otherwise only when nothing
+ * else names or previews it (no conversation linked, or in `message` mode one with no message
+ * yet). A row with a conversation gets its name from it, so `off` reads only unlinked rows.
+ */
+export function wantsScreen(row: Pick<BuiltinSessionRow, 'agents'>, mode: TermPreviewMode) {
+  if (mode === 'screen') return true;
+  return mode === 'message' ? !rowMessage(row) : !row.agents.length;
+}
+
+/** What a row shows under its name: a message, a few screen rows, or nothing. */
+export type RowPreview = { kind: 'message'; text: string } | { kind: 'screen'; lines: string[] };
+
+export function rowPreview(
+  row: Pick<BuiltinSessionRow, 'agents'>,
+  screen: TermPreview | undefined,
+  mode: TermPreviewMode,
+): RowPreview | null {
+  if (mode === 'off') return null;
+  const text = mode === 'message' ? rowMessage(row) : '';
+  if (text) return { kind: 'message', text };
+  const lines = screen?.lines ?? [];
+  return lines.length ? { kind: 'screen', lines } : null;
+}
+
+/**
+ * The sessions worth a screen read now: running ones other than the selected one that need
+ * their screen (`wantsScreen`), the newest first, at most `TERM_MANAGER_PREVIEW_MAX`. None
+ * while screen content is hidden.
  */
 export function previewTargets(
   rows: BuiltinSessionRow[],
   selected: string | null,
   hidden: boolean,
+  mode: TermPreviewMode = 'screen',
 ): string[] {
   if (hidden) return [];
   return rows
-    .filter((r) => !r.exit && r.id !== selected)
+    .filter((r) => !r.exit && r.id !== selected && wantsScreen(r, mode))
     .slice(0, TERM_MANAGER_PREVIEW_MAX)
     .map((r) => r.id);
 }

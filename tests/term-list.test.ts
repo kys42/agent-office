@@ -7,6 +7,7 @@ import type { ListResult, SessionStats } from '../desktop/term-host/protocol.js'
 import {
   builtinAction,
   builtinListing,
+  conversationSaid,
   managerPreviews,
   managerSelect,
   officeAgentsIn,
@@ -27,7 +28,10 @@ import {
   parsePreviewRequest,
   previewLines,
   previewTargets,
+  rowPreview,
   stepSelection,
+  TERM_MANAGER_MESSAGE_CHARS,
+  wantsScreen,
   TERM_MANAGER_ENDED_MAX,
   TERM_MANAGER_PREVIEW_COLS,
   TERM_MANAGER_PREVIEW_MAX,
@@ -224,6 +228,7 @@ test('conversations are matched to sessions through each provider lookup only', 
         title: 'T1',
         alias: '버터',
         updatedAt: 3,
+        events: [{ kind: 'assistant', text: '로그인 고쳤어요.' }],
       },
       { id: 's2', provider: 'codex', nativeId: 'x1', cwd: '/work/b/', title: 'T2', updatedAt: 2 },
       // Elsewhere, remote, or a provider without a lookup: never asked.
@@ -271,6 +276,7 @@ test('conversations are matched to sessions through each provider lookup only', 
       title: 'T1',
       project: { key: '/work/app', name: 'app' },
       updatedAt: 3,
+      said: '로그인 고쳤어요.',
     },
   ]);
   assert.deepEqual(found.get('ao-2'), [
@@ -464,6 +470,68 @@ test('previews: the running others only, a few at most, none while hidden', () =
   assert.ok(!targets.includes('r0'), 'the selected one has a live view instead');
   assert.ok(!targets.includes('x'), 'an ended one has no screen to read');
   assert.deepEqual(previewTargets(rows, 'r0', true), []);
+});
+
+test('a row with a conversation previews its latest message; others fall back to the screen', () => {
+  const agent = { id: 's1', name: '버터', provider: 'claude' };
+  const said = row({ id: 'm', agents: [{ ...agent, said: '고쳤어요. 테스트도 통과해요.' }] });
+  const quiet = row({ id: 'q', agents: [agent] });
+  const shell = row({ id: 'sh', agents: [] });
+  const screen = { lines: ['─────', '❯ 다시 해봐'], title: '' };
+  // message (the default): the message, never the screen chrome under it.
+  assert.deepEqual(rowPreview(said, screen, 'message'), {
+    kind: 'message',
+    text: '고쳤어요. 테스트도 통과해요.',
+  });
+  assert.deepEqual(rowPreview(shell, screen, 'message'), { kind: 'screen', lines: screen.lines });
+  // A conversation with nothing said yet still shows something.
+  assert.deepEqual(rowPreview(quiet, screen, 'message'), { kind: 'screen', lines: screen.lines });
+  assert.equal(rowPreview(shell, undefined, 'message'), null);
+  // screen: the screen for every row; off: nothing.
+  assert.deepEqual(rowPreview(said, screen, 'screen'), { kind: 'screen', lines: screen.lines });
+  assert.equal(rowPreview(said, screen, 'off'), null);
+  // Screens are read only for rows that need one (a name or a preview).
+  assert.equal(wantsScreen(said, 'message'), false);
+  assert.equal(wantsScreen(quiet, 'message'), true);
+  assert.equal(wantsScreen(shell, 'message'), true);
+  assert.equal(wantsScreen(said, 'screen'), true);
+  assert.equal(wantsScreen(quiet, 'off'), false);
+  assert.equal(wantsScreen(shell, 'off'), true);
+  assert.deepEqual(previewTargets([said, quiet, shell], null, false, 'message'), ['q', 'sh']);
+  assert.deepEqual(previewTargets([said, quiet, shell], null, false, 'screen'), ['m', 'q', 'sh']);
+  assert.deepEqual(previewTargets([said, quiet, shell], null, false, 'off'), ['sh']);
+  assert.deepEqual(previewTargets([said, quiet, shell], null, true, 'message'), []);
+});
+
+test("a conversation's latest message: its newest agent event, plain, else its activity", () => {
+  const base = { id: 's', provider: 'claude', nativeId: 'n', title: 'T', updatedAt: 1 };
+  assert.equal(
+    conversationSaid({
+      ...base,
+      events: [
+        { kind: 'assistant', text: 'old answer' },
+        { kind: 'user', text: '비번 바꿨어 다시 해봐' },
+        { kind: 'assistant', text: '**Done.** See `app.ts`.\n\n```ts\ncode\n```' },
+        { kind: 'tool', text: 'Bash' },
+      ],
+    }),
+    'Done. See app.ts.',
+  );
+  // The kept events have no agent message: its activity, only when that is one.
+  assert.equal(
+    conversationSaid({ ...base, events: [], activity: { kind: 'reply', text: 'answer' } }),
+    'answer',
+  );
+  assert.equal(
+    conversationSaid({ ...base, events: [], activity: { kind: 'request', text: 'mine' } }),
+    '',
+  );
+  assert.equal(conversationSaid(base), '');
+  const long = conversationSaid({
+    ...base,
+    events: [{ kind: 'assistant', text: 'x'.repeat(999) }],
+  });
+  assert.equal(long.length, TERM_MANAGER_MESSAGE_CHARS);
 });
 
 test('a preview is the last non-blank rows up to the cursor, cleaned and cut', () => {
