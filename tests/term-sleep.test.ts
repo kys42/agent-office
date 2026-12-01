@@ -832,3 +832,13 @@ test('the last look before the end: the option turned off during the lookups sta
   assert.deepEqual(await t.s.tick(), []);
   assert.deepEqual(t.killed, []);
 });
+
+test('지금 재우기: activity during its lookups leaves it awake, with the reason', async () => {
+  const t = sleeper({ onTrees: (x) => x.type('ao-1') });
+  await assert.rejects(
+    t.s.sleep('ao-1'),
+    (e: unknown) => e instanceof SleepError && e.code === 'active',
+  );
+  assert.deepEqual(t.killed, []);
+  assert.equal(t.s.has('ao-1'), false);
+});

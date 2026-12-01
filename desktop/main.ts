@@ -1283,7 +1283,7 @@ function setupBuiltinViews(
       ended: t.sleepGone,
       waking: t.waking,
       shown: t.sleepBusy,
-      active: t.sleepBusy,
+      active: t.sleepActive,
     }[error.code];
     return new Error(text);
   };

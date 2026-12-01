@@ -195,6 +195,10 @@ export function processTree(table: string, root: number): ProcessTree {
   return 'quiet';
 }
 
+/** A session's byte counters (output read, output forwarded, keys written) as one mark. */
+const counters = (s: Pick<SessionStats, 'bytesIn' | 'bytesOut' | 'bytesWritten'>) =>
+  `${s.bytesIn}:${s.bytesOut}:${s.bytesWritten}`;
+
 /** Why a session may not sleep now. */
 export type SleepBlock = 'ended' | 'unknown' | 'busy' | 'shown' | 'active';
 
@@ -600,6 +604,8 @@ export class TermSleeper {
       );
       if (!latest || latest.exit) return false;
       if (auto && !this.unchanged(stats, latest, candidate)) return false;
+      // 지금 재우기 skips the wait and the window, never activity since it looked: said so.
+      if (!auto && counters(latest) !== counters(stats)) throw new SleepError('active');
       return await this.record(stats, candidate, conversation);
     } finally {
       this.putting.delete(stats.id);
@@ -609,7 +615,6 @@ export class TermSleeper {
   /** The tick's last look: the same session, untouched, the option still allowing it. */
   private unchanged(before: SessionStats, latest: SessionStats, candidate: SleepCandidate) {
     const prefs = this.deps.prefs();
-    const counters = (s: SessionStats) => `${s.bytesIn}:${s.bytesOut}:${s.bytesWritten}`;
     return (
       prefs.enabled &&
       prefs.minutes > 0 &&
