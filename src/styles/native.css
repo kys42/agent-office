@@ -1204,6 +1204,12 @@ body.card-mode:not(.is-mac) .dock-card {
   background: var(--accent);
   box-shadow: none;
 }
+/* Hover keeps the accent fill (the plain action's surface hover would leave --accent-ink on a
+   matching surface): a touch darker, which only helps either ink. */
+.card-action.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.92);
+}
 .card-action.is-on {
   color: var(--accent);
 }
