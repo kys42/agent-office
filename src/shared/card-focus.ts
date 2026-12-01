@@ -51,10 +51,19 @@ export interface CardFocusState {
 /**
  * Whether a focus that did not take is tried once more: the person asked for the keys (`steal`),
  * the card is still on screen, and no window of the app became key (another of the app's
- * windows being key means the person moved there: left alone).
+ * windows being key means the person moved there: left alone). `left`: since asking, the card
+ * lost the focus or the app stopped being active — the focus took and the person went to another
+ * app, which is never taken back.
  */
-export function cardFocusRetry(state: CardFocusState, steal: boolean, quiet: boolean) {
-  return steal && !quiet && state.visible && !state.focused && state.focusedWindow === null;
+export function cardFocusRetry(
+  state: CardFocusState,
+  steal: boolean,
+  quiet: boolean,
+  left = false,
+) {
+  return (
+    steal && !quiet && !left && state.visible && !state.focused && state.focusedWindow === null
+  );
 }
 
 /**

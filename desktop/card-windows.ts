@@ -67,6 +67,8 @@ interface Entry {
   shownActive: boolean;
   /** Keys that reached the page (`before-input-event`), for the focus log. */
   keys: number;
+  /** Times the card lost the focus, so a focus retry never takes it back after the person left. */
+  blurs: number;
   /** The focus log's follow-up for the last press (keys counted after it). */
   focusCheck?: ReturnType<typeof setTimeout>;
   /** A restored card's saved spot, kept until the person moves or resizes it. */
@@ -123,7 +125,10 @@ export class CardWindows {
     watchSpaces();
     // Whether the app is active, for the focus log (macOS only).
     app.on('did-become-active', () => (appActive = true));
-    app.on('did-resign-active', () => (appActive = false));
+    app.on('did-resign-active', () => {
+      appActive = false;
+      appResigns++;
+    });
     this.position = readCardPosition(this.read('card-position.json'));
     this.sizes = new CardSizeMemory(
       readCardSize(this.read('card-size.json')) ?? CARD_SIZE,
@@ -354,11 +359,15 @@ export class CardWindows {
   ) {
     clearTimeout(e.focusCheck);
     const keys = e.keys;
+    const blurs = e.blurs;
+    const resigns = appResigns;
     e.focusCheck = setTimeout(() => {
       if (e.window.isDestroyed()) return;
       const state = this.focusState(e, activated, showedFirst);
       writeCardFocusLog(cardFocusLine(why, Date.now(), state));
-      if (cardFocusRetry(state, steal, quiet)) {
+      // The card took the focus and the person then went elsewhere: not a focus that failed.
+      const left = e.blurs !== blurs || appResigns !== resigns;
+      if (cardFocusRetry(state, steal, quiet, left)) {
         this.showActive(e);
         e.window.focus();
         e.window.webContents.focus();
@@ -527,6 +536,7 @@ export class CardWindows {
       origin,
       shownActive: false,
       keys: 0,
+      blurs: 0,
     };
     this.entries.add(e);
     if (pin === 'off') this.preview = e;
@@ -534,7 +544,10 @@ export class CardWindows {
     this.options.watch(window);
     // The preview floats (in a quiet run too, where every window is invisible and click-through).
     this.layer(window, pin);
-    window.on('blur', () => this.blurred(e));
+    window.on('blur', () => {
+      e.blurs++;
+      this.blurred(e);
+    });
     window.webContents.on('before-input-event', (_event, input) => {
       if (input.type === 'keyDown') e.keys++;
     });
@@ -773,6 +786,8 @@ export class CardWindows {
 
 /** macOS: the app is active (`did-become-active`); null before the first change. */
 let appActive: boolean | null = null;
+/** How often the app stopped being active, for telling a failed focus from the person leaving. */
+let appResigns = 0;
 
 /** The app's other windows, for whether activating it could move the screen to another Space. */
 function otherWindows(self: BrowserWindow): OtherAppWindow[] {

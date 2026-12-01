@@ -48,6 +48,10 @@ test('no retry once the card is key, another app window is, or nobody asked', ()
   assert.equal(cardFocusRetry({ ...state, visible: false }, true, false), false);
 });
 
+test('no retry when the focus took and the person then went to another app', () => {
+  assert.equal(cardFocusRetry(state, true, false, true), false);
+});
+
 test('a focus log line is one JSON line of window state only', () => {
   const line = cardFocusLine('press', Date.UTC(2026, 11, 1), state);
   assert.ok(line.endsWith('\n'));
