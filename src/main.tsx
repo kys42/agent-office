@@ -17,6 +17,7 @@ import { isWindows } from './lib/platform';
 import { startFrameClock } from './lib/frame-clock';
 import { bootReadingText } from './lib/useReadingText';
 import { bootGlass } from './lib/useGlass';
+import { bootAccent } from './lib/useAccent';
 import { bootPatCursor } from './lib/patCursor';
 import './styles/tokens.css';
 import './styles/shell.css';
@@ -37,6 +38,7 @@ import './styles/tmux.css';
 import './styles/launch-sheet.css';
 import './styles/mini-shell.css';
 import './styles/native.css';
+import './styles/accent.css';
 import './styles/windows.css';
 import './styles/office-list.css';
 class Boundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
@@ -63,6 +65,7 @@ function Crashed() {
 bootLocale();
 bootReadingText();
 bootGlass();
+bootAccent();
 bootPatCursor();
 document.body.classList.toggle('is-windows', !!window.office && isWindows);
 // The office's own frame rate for every looping animation (see frame-clock.ts).

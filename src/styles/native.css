@@ -287,7 +287,7 @@
   box-shadow: 0 0 0 0.5px var(--line-2);
 }
 .message-user .message-bubble {
-  color: #ffffff;
+  color: var(--accent-ink);
   background: var(--accent);
   border: 0;
   border-radius: 16px 16px 5px 16px;
@@ -296,16 +296,16 @@
 .message-user .message-text,
 .message-user .message-text a,
 .message-user .message-expand {
-  color: #ffffff;
+  color: var(--accent-ink);
 }
 .message-user .message-text code {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--accent-ink) 20%, transparent);
 }
 /* The app's soft-accent selection vanishes on the accent bubble: invert it there. */
 .message-user .message-bubble::selection,
 .message-user .message-bubble *::selection {
   color: var(--accent);
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--accent-ink) 90%, transparent);
 }
 .conversation-message.category-reply .message-bubble {
   box-shadow:
@@ -368,21 +368,21 @@
   border-radius: 7px;
 }
 .palette-item.active {
-  color: #ffffff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .palette-item.active small,
 .palette-item.active em,
 .palette-item.active kbd,
 .palette-item.active .palette-enter {
-  color: rgba(255, 255, 255, 0.85) !important;
+  color: color-mix(in srgb, var(--accent-ink) 85%, transparent) !important;
 }
 .palette-item.active kbd {
-  border-color: rgba(255, 255, 255, 0.5);
+  border-color: color-mix(in srgb, var(--accent-ink) 50%, transparent);
 }
 .palette-item.active .palette-icon {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.2);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent-ink) 20%, transparent);
   box-shadow: none;
 }
 .palette-icon {
@@ -629,7 +629,7 @@ body.dock-mode {
   height: 16px;
   border-radius: 50%;
   color: var(--accent);
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--accent-ink) 90%, transparent);
 }
 
 .artifact-merged .artifact-symbol {
@@ -1200,9 +1200,15 @@ body.card-mode:not(.is-mac) .dock-card {
 }
 .card-action.primary {
   font-weight: 600;
-  color: #ffffff;
+  color: var(--accent-ink);
   background: var(--accent);
   box-shadow: none;
+}
+/* Hover keeps the accent fill (the plain action's surface hover would leave --accent-ink on a
+   matching surface): a touch darker, which only helps either ink. */
+.card-action.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(0.92);
 }
 .card-action.is-on {
   color: var(--accent);
@@ -1657,7 +1663,7 @@ body.card-window.is-mac .inspector-card .card-head {
   right: -5px;
   padding: 0.5px;
   border-radius: 50%;
-  color: #fff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .mini-shell-btn.on-top-toggle.is-on {

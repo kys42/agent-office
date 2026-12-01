@@ -498,5 +498,6 @@ test('A card window copies through the app while unfocused, and my bubble shows 
     ];
   });
   expect(selection).not.toBe(bubble);
-  expect(selection).toBe('rgba(255, 255, 255, 0.9)');
+  // The bubble's ink (white with blue) at 90%, written as color-mix, so either serialization.
+  expect(selection).toMatch(/^(rgba\(255, 255, 255, 0\.9\)|color\(srgb 1 1 1 \/ 0\.9\))$/);
 });

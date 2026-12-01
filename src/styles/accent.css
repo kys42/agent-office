@@ -1,0 +1,112 @@
+/* The chrome's accent palettes (src/shared/accent.ts holds the values; tests/accent.test.ts
+   keeps this file in step). Blue, the default, is tokens.css as it was; every other choice is
+   laid over it by `data-accent` on the window's root, in the light page, the dark page and the
+   dock's HUD windows that are dark in both. A file, not an injected <style>: the mobile page's
+   CSP allows only 'self' stylesheets. */
+:root[data-accent='green'] {
+  --accent: #157034;
+  --accent-2: #0f5a28;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(21, 112, 52, 0.1);
+  --accent-line: rgba(21, 112, 52, 0.3);
+}
+:root[data-accent='green'] body.dock-mode {
+  --accent: #3dd068;
+  --accent-2: #7ee29a;
+  --accent-ink: #141416;
+  --accent-soft: rgba(61, 208, 104, 0.16);
+  --accent-line: rgba(61, 208, 104, 0.4);
+}
+:root[data-accent='purple'] {
+  --accent: #6d43c9;
+  --accent-2: #5833ad;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(109, 67, 201, 0.1);
+  --accent-line: rgba(109, 67, 201, 0.3);
+}
+:root[data-accent='purple'] body.dock-mode {
+  --accent: #c09cff;
+  --accent-2: #d6bfff;
+  --accent-ink: #141416;
+  --accent-soft: rgba(192, 156, 255, 0.16);
+  --accent-line: rgba(192, 156, 255, 0.4);
+}
+:root[data-accent='orange'] {
+  --accent: #a3410a;
+  --accent-2: #85340a;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(163, 65, 10, 0.1);
+  --accent-line: rgba(163, 65, 10, 0.3);
+}
+:root[data-accent='orange'] body.dock-mode {
+  --accent: #ff9f45;
+  --accent-2: #ffbf80;
+  --accent-ink: #141416;
+  --accent-soft: rgba(255, 159, 69, 0.16);
+  --accent-line: rgba(255, 159, 69, 0.4);
+}
+:root[data-accent='pink'] {
+  --accent: #b0286d;
+  --accent-2: #8f1f58;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(176, 40, 109, 0.1);
+  --accent-line: rgba(176, 40, 109, 0.3);
+}
+:root[data-accent='pink'] body.dock-mode {
+  --accent: #ff85b5;
+  --accent-2: #ffaccb;
+  --accent-ink: #141416;
+  --accent-soft: rgba(255, 133, 181, 0.16);
+  --accent-line: rgba(255, 133, 181, 0.4);
+}
+:root[data-accent='teal'] {
+  --accent: #0a6a75;
+  --accent-2: #075560;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(10, 106, 117, 0.1);
+  --accent-line: rgba(10, 106, 117, 0.3);
+}
+:root[data-accent='teal'] body.dock-mode {
+  --accent: #2ccfc4;
+  --accent-2: #7ae3dc;
+  --accent-ink: #141416;
+  --accent-soft: rgba(44, 207, 196, 0.16);
+  --accent-line: rgba(44, 207, 196, 0.4);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-accent='green'] {
+    --accent: #3dd068;
+    --accent-2: #7ee29a;
+    --accent-ink: #141416;
+    --accent-soft: rgba(61, 208, 104, 0.16);
+    --accent-line: rgba(61, 208, 104, 0.4);
+  }
+  :root[data-accent='purple'] {
+    --accent: #c09cff;
+    --accent-2: #d6bfff;
+    --accent-ink: #141416;
+    --accent-soft: rgba(192, 156, 255, 0.16);
+    --accent-line: rgba(192, 156, 255, 0.4);
+  }
+  :root[data-accent='orange'] {
+    --accent: #ff9f45;
+    --accent-2: #ffbf80;
+    --accent-ink: #141416;
+    --accent-soft: rgba(255, 159, 69, 0.16);
+    --accent-line: rgba(255, 159, 69, 0.4);
+  }
+  :root[data-accent='pink'] {
+    --accent: #ff85b5;
+    --accent-2: #ffaccb;
+    --accent-ink: #141416;
+    --accent-soft: rgba(255, 133, 181, 0.16);
+    --accent-line: rgba(255, 133, 181, 0.4);
+  }
+  :root[data-accent='teal'] {
+    --accent: #2ccfc4;
+    --accent-2: #7ae3dc;
+    --accent-ink: #141416;
+    --accent-soft: rgba(44, 207, 196, 0.16);
+    --accent-line: rgba(44, 207, 196, 0.4);
+  }
+}

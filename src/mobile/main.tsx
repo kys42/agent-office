@@ -23,7 +23,9 @@ import {
 import { requestSignal } from '../shared/request-signal';
 import { MOODS } from '../shared/types';
 import { m, setLocale, resolveLocale, getLocale } from '../shared/i18n';
+import { applyAccent } from '../lib/useAccent';
 import '../styles/tokens.css';
+import '../styles/accent.css';
 import './mobile.css';
 setLocale(resolveLocale('auto', navigator.languages));
 document.documentElement.lang = getLocale();
@@ -547,6 +549,7 @@ function App() {
       )
         return;
       setSnapshot(s);
+      applyAccent(s.accent);
       setAuthenticated(true);
       setError('');
       if (s.privacy) setSelected(null);

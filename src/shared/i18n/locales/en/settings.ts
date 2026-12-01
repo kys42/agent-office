@@ -224,6 +224,20 @@ export const settings = {
     preview: 'Preview',
     previewText: 'Done. I fixed 3 tests in the login flow — npm test passes.',
   },
+  accent: {
+    title: 'Accent colour',
+    label: 'Theme colour',
+    hint: 'Your chat bubbles, primary buttons, picked tabs and rows, focus rings and links. Applies to the work card popup, the big office, the dock, mini terminals and the mobile page. Status colours (working, done…) and the pixel office keep theirs.',
+    names: {
+      blue: 'Blue (default)',
+      green: 'Green',
+      purple: 'Purple',
+      orange: 'Orange',
+      pink: 'Pink',
+      teal: 'Teal',
+    },
+    previewText: 'Please fix the login tests.',
+  },
   glass: {
     title: 'Window glass',
     level: 'See-through',
