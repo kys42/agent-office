@@ -2,11 +2,9 @@
 
 [한국어](README.ko.md) · [Homepage](https://kys42.github.io/agent-branch-office/) · [Try the sample office](https://kys42.github.io/agent-branch-office/demo/?demo&lang=en)
 
-[![Fourteen pixel teammates work under a browser while Coco’s Claude Code session burns through its second hour.](website/assets/press/branch-office-en.png)](https://kys42.github.io/agent-branch-office/)
+[![App screenshot showing sample coding sessions grouped by project](website/assets/office-en.webp)](https://kys42.github.io/agent-branch-office/)
 
 **Your coding agents have a branch office. It’s on your desktop.** Claude Code, Codex and OpenClaw sessions share desks by project and Git branch. Keep browsing while they work. Click a coworker to read a question, send a reply or open its terminal.
-
-[Meet the fourteen coworkers](https://kys42.github.io/agent-branch-office/) · [Press kit, clips and post drafts](https://kys42.github.io/agent-branch-office/press/#en)
 
 ## Get the desktop preview
 

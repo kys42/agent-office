@@ -8,11 +8,11 @@
   <meta property="og:site_name" content="Agent Branch Office">
   <meta name="theme-color" content="#171218">
   <meta property="og:type" content="website"><meta property="og:title" content="Agent Branch Office — {{title.0}} {{title.1}}">
-  <meta property="og:description" content="{{description}}"><meta property="og:image" content="{{homepage}}assets/press/branch-office-{{langCode}}.png"><meta property="og:image:alt" content="{{crewAlt}}">
+  <meta property="og:description" content="{{description}}"><meta property="og:image" content="{{homepage}}assets/office-{{langCode}}.webp"><meta property="og:image:alt" content="{{officeShot}}">
   <meta property="og:url" content="{{canonical}}"><meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="{{canonical}}"><link rel="alternate" hreflang="en" href="{{homepage}}"><link rel="alternate" hreflang="ko" href="{{homepage}}ko/"><link rel="alternate" hreflang="x-default" href="{{homepage}}">
   <link rel="icon" href="{{root}}assets/abo.svg"><link rel="stylesheet" href="{{root}}{{styleStyle}}">
-  <link rel="stylesheet" href="{{root}}{{showcaseStyle}}"><link rel="stylesheet" href="{{root}}{{workstationStyle}}"><link rel="stylesheet" href="{{root}}{{floorStyle}}"><script type="module" src="{{root}}{{motionScript}}"></script><script type="module" src="{{root}}{{siteScript}}"></script>
+  <link rel="stylesheet" href="{{root}}{{showcaseStyle}}"><link rel="stylesheet" href="{{root}}{{workstationStyle}}"><script type="module" src="{{root}}{{siteScript}}"></script>
 </head>
 <body>
 <a class="skip" href="#main">{{skip}}</a>
@@ -23,7 +23,7 @@
 </div><main id="main"><div class="night"><section class="branch-hero wrap" aria-labelledby="hero-title">
 <div class="branch-lead"><div><p class="eyebrow"><span class="signal"></span>{{eyebrow}}</p><h1 id="hero-title">{{title.0}}<br><em>{{title.1}}</em></h1></div>
 <div><p class="lead">{{intro}}</p><div class="actions"><a class="btn primary" href="#desk-modes">{{get}} <span aria-hidden="true">↓</span></a><a class="film" data-film href="{{root}}assets/showcase/desktop-highlights-{{langCode}}.mp4"><span class="play" aria-hidden="true">▶</span>{{watch}}</a></div></div></div>
-{{floorHtml}}</section></div>
+<figure class="product-capture"><a href="{{demoUrl}}"><img src="{{root}}assets/office-{{langCode}}.webp" alt="{{officeShot}}" fetchpriority="high"></a><figcaption>{{officeCaption}}</figcaption></figure></section></div>
 {{chapterNav}}{{exhibits}}
 <section id="workspace" class="workspace"><div class="wrap"><div class="section-head">
 <div><p class="kicker"><i></i>{{section}}</p><h2>{{story.0}} <em>{{story.1}}</em></h2></div>
@@ -41,7 +41,7 @@
 <div class="system"><div><h3>Windows</h3><p>{{winSpec}}</p></div><a href="{{windowsUrl}}" class="btn outline" aria-label="Windows · {{win}}">{{win}} ↓</a><small>{{winHow}}</small></div>
 <a class="textlink" href="{{releaseUrl}}">{{release}} ↗</a></div></div></section>
 </main>
-<footer class="wrap foot"><a class="brand" href="#main">Agent Branch Office</a><div><a href="{{repo}}">GitHub ↗</a><a href="{{sourceUrl}}">{{requirements}}</a><a href="{{root}}press/#{{langCode}}">{{pressLabel}}</a><a href="{{repo}}/tree/main/docs">{{docs}}</a><a href="{{repo}}/blob/main/LICENSE.md">{{license}}</a></div></footer>
+<footer class="wrap foot"><a class="brand" href="#main">Agent Branch Office</a><div><a href="{{repo}}">GitHub ↗</a><a href="{{sourceUrl}}">{{requirements}}</a><a href="{{repo}}/tree/main/docs">{{docs}}</a><a href="{{repo}}/blob/main/LICENSE.md">{{license}}</a></div></footer>
 <dialog id="cinema" aria-labelledby="film-title"><div class="cinema-head"><strong id="film-title">{{filmTitle}}</strong><button type="button" aria-label="{{close}}">×</button></div><video controls playsinline preload="none" data-src="{{root}}assets/showcase/desktop-highlights-{{langCode}}.mp4" aria-describedby="film-desc"></video><p id="film-desc">{{filmDesc}}</p></dialog>
 <dialog id="playground" aria-labelledby="play-title"><div class="cinema-head"><strong id="play-title">{{playgroundTitle}}</strong><button type="button" aria-label="{{playgroundClose}}">×</button></div><p>{{playgroundHint}}</p><div class="native-desk"></div></dialog>
 <dialog id="image-view" aria-labelledby="zoom-title"><div class="cinema-head"><strong id="zoom-title"></strong><button type="button" aria-label="{{closeZoom}}">×</button></div><div class="zoom-canvas"><img alt=""></div></dialog>

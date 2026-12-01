@@ -27,26 +27,9 @@ try {
         lang + ' overflow at ' + width,
       );
     }
-    const seats = p.locator('.branch-seat');
-    assert.equal(await seats.count(), 14);
-    await seats.nth(6).click();
-    assert.equal(await p.locator('[data-pet-branch]').innerText(), 'feat/search');
-    assert.equal(await seats.nth(6).getAttribute('aria-pressed'), 'true');
-    await seats.nth(3).click();
-    assert.match(await p.locator('[data-pet-status]').innerText(), /2/);
-    const motion = p.locator('[data-motion]');
-    await motion.click();
-    assert.equal(await motion.getAttribute('aria-pressed'), 'true');
-    await motion.click();
-    for (const file of [
-      'branch-office-' + lang + '.png',
-      'overtime-' + lang + '.png',
-      'shift-' + lang + '.mp4',
-    ]) {
-      const asset = await p.request.head(new URL('assets/press/' + file, base).href);
-      assert.equal(asset.status(), 200, file);
-    }
-    assert.equal((await p.request.head(new URL('press/', base).href)).status(), 200);
+    const officeCapture = p.locator('.product-capture img');
+    await officeCapture.evaluate((image) => image.decode());
+    assert.ok((await officeCapture.getAttribute('src')).endsWith('office-' + lang + '.webp'));
     for (const group of await p.locator('[data-tabs]').all()) {
       const tabs = group.getByRole('tab');
       await tabs.first().focus();

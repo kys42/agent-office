@@ -2,11 +2,9 @@
 
 [English](README.md) · [홈페이지](https://kys42.github.io/agent-branch-office/ko/) · [샘플 사무실 입장](https://kys42.github.io/agent-branch-office/demo/?demo&lang=ko)
 
-[![브라우저 아래에 출근한 픽셀 동료 14명. 두 시간째 일하는 클로드 코드 코코에게 불꽃이 올라요.](website/assets/press/branch-office-ko.png)](https://kys42.github.io/agent-branch-office/ko/)
+[![프로젝트별로 세션을 모아 보여주는 앱 화면 · 샘플 데이터](website/assets/office-ko.webp)](https://kys42.github.io/agent-branch-office/ko/)
 
 **내 바탕화면에 AI 동료들이 지사를 열었습니다.** Claude Code, Codex, OpenClaw 세션이 프로젝트와 Git 브랜치별로 모여 앉아요. 나는 웹을 보고, 동료들은 화면 아래에서 일합니다. 말풍선이 뜨면 그 친구를 눌러 대화하거나 터미널을 열 수 있어요.
-
-[동료 14명 만나기](https://kys42.github.io/agent-branch-office/ko/) · [홍보용 이미지·영상·게시글 초안](https://kys42.github.io/agent-branch-office/press/#ko)
 
 ## 데스크톱 프리뷰 받기
 
