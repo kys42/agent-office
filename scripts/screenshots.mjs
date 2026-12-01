@@ -62,7 +62,19 @@ try {
     await page.keyboard.press('Escape');
 
     await page.locator('.zone-tabs [role="tab"]').nth(1).click();
-    await shot('lounge', region(110, 150));
+    // The lounge wall and the resting teammates, without the empty floor below them.
+    const lounge = await page.locator('.rest-lounge').boundingBox();
+    const used = await page.evaluate(() => {
+      const floor = document.querySelector('.lounge-floor');
+      const tall = floor.getBoundingClientRect().height * 0.8;
+      const rects = [...floor.querySelectorAll('*')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.height > 0 && r.height < tall);
+      return Math.max(...rects.map((r) => r.bottom));
+    });
+    await shot('lounge', {
+      clip: { ...lounge, height: Math.min(lounge.height, used + 28 - lounge.y) },
+    });
     await context.close();
 
     // The dock window (#mini): collapsed desk pet, the one-row office, and floor desks.
@@ -80,14 +92,21 @@ try {
     const still = { omitBackground: true, animations: 'disabled' };
     // The stage is mostly empty room for bubbles; crop to what is drawn: pet, badge, name pill.
     const pet = await dock.evaluate(() => {
-      const parts = [...document.querySelectorAll('.desk-pet > *')].map((el) =>
+      // The tally pill sits below the pet, outside .desk-pet.
+      const parts = [...document.querySelectorAll('.desk-pet > *, .dock-pet-pillbar')].map((el) =>
         el.getBoundingClientRect(),
       );
       const x = Math.min(...parts.map((r) => r.left));
       const y = Math.min(...parts.map((r) => r.top));
       const right = Math.max(...parts.map((r) => r.right));
       const bottom = Math.max(...parts.map((r) => r.bottom));
-      return { x: x - 24, y: y - 24, width: right - x + 48, height: bottom - y + 36 };
+      const top = y - 24;
+      return {
+        x: x - 24,
+        y: top,
+        width: right - x + 48,
+        height: Math.min(bottom + 12, window.innerHeight) - top,
+      };
     });
     await dock.screenshot({ path: `${dir}/desk-pet.png`, ...still, clip: pet });
     // The pet's 보기 menu unfolds the desks.
