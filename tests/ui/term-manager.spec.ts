@@ -512,3 +512,74 @@ test('with the built-in terminal off, an asleep row says so instead of waking', 
   await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).acts)).toEqual([]);
 });
+
+// Settings › 터미널 테마: the terminal and the list beside it take one theme together.
+const bg = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((e) => getComputedStyle(e).backgroundColor);
+const accentOf = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--accent').trim());
+
+test('by default the list beside the dark terminal is dark too, even on a light Mac', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await setup(page);
+  await expect(page.locator('.xterm-rows')).toContainText('restored-ao-1');
+  await expect(page.locator('html')).toHaveAttribute('data-term-theme', 'dark');
+  expect(await bg(page, '.term-manager-list')).toBe('rgb(35, 35, 37)');
+  expect(await bg(page, '.term-manager-view')).toBe('rgb(28, 28, 30)');
+  expect(await bg(page, '.term-manager-bar')).toBe('rgb(35, 35, 37)');
+  // The accent takes its dark tone in a dark terminal window (blue: #0a84ff).
+  expect(await accentOf(page)).toBe('#0a84ff');
+  await page.screenshot({ path: '.local/term-theme/manager-dark.png' });
+});
+
+for (const [theme, list, term] of [
+  ['light', 'rgb(245, 245, 247)', 'rgb(255, 255, 255)'],
+  ['solarized-dark', 'rgb(7, 54, 66)', 'rgb(0, 43, 54)'],
+  ['solarized-light', 'rgb(238, 232, 213)', 'rgb(253, 246, 227)'],
+] as const) {
+  test(`the ${theme} theme colours the terminal and its list together`, async ({ page }) => {
+    await page.addInitScript((theme) => localStorage.setItem('office:term-theme', theme), theme);
+    await setup(page);
+    await expect(page.locator('.xterm-rows')).toContainText('restored-ao-1');
+    expect(await bg(page, '.term-manager-list')).toBe(list);
+    expect(await bg(page, '.term-manager-view')).toBe(term);
+    // xterm draws its own background from the palette.
+    await expect.poll(() => bg(page, '.xterm-scrollable-element')).toBe(term);
+    await page.screenshot({ path: `.local/term-theme/manager-${theme}.png` });
+  });
+}
+
+test('system follows the appearance; a change from the settings window applies live', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded')) {
+      localStorage.setItem('office:term-theme', 'system');
+      localStorage.setItem('office:accent:v1', JSON.stringify('green'));
+      document.documentElement.dataset.accent = 'green';
+      sessionStorage.setItem('seeded', '1');
+    }
+  });
+  await setup(page);
+  await expect(page.locator('.xterm-rows')).toContainText('restored-ao-1');
+  await expect(page.locator('html')).toHaveAttribute('data-term-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).toHaveAttribute('data-term-theme', 'light');
+  await expect.poll(() => bg(page, '.xterm-scrollable-element')).toBe('rgb(255, 255, 255)');
+  // A light terminal window takes the accent's light tone (green: #157034).
+  expect(await accentOf(page)).toBe('#157034');
+  // Another window (Settings) saves a new theme: the storage event brings it here.
+  const other = await context.newPage();
+  await other.goto('/?lang=ko#terms');
+  await other.evaluate(() => localStorage.setItem('office:term-theme', 'solarized-dark'));
+  await expect(page.locator('html')).toHaveAttribute('data-term-theme', 'solarized-dark');
+  await expect.poll(() => bg(page, '.xterm-scrollable-element')).toBe('rgb(0, 43, 54)');
+  expect(await accentOf(page)).toBe('#3dd068');
+});

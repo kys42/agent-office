@@ -306,6 +306,7 @@ test('Settings › 터미널 holds the built-in terminal; sleeping idle sessions
     'builtin-terminal-open-in',
     'builtin-terminal-preview',
     'term-font-size',
+    'term-theme',
     'builtin-terminal-sleep',
     'builtin-terminal-list',
   ])
@@ -376,4 +377,38 @@ test('지금 재우기 is offered only with both the built-in terminal and sleep
   await setup(page, { sleep: true, enabled: false });
   await expect(row(page, 'ao-1')).toContainText('버터');
   await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
+});
+
+test('Settings › 터미널 테마 picks a theme for every terminal window, kept on this computer', async ({
+  page,
+}) => {
+  await setup(page);
+  const row = page.locator('[data-setting="term-theme"]');
+  const pick = row.getByRole('combobox', { name: '터미널 테마' });
+  await expect(pick).toHaveValue('dark');
+  await expect(pick.locator('option')).toHaveText([
+    '시스템 따라가기',
+    '어두운(기본)',
+    '밝은',
+    '솔라라이즈드 어두운',
+    '솔라라이즈드 밝은',
+  ]);
+  const swatch = row.getByRole('img', { name: '터미널 테마 미리 보기' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(28, 28, 30)');
+  await pick.selectOption('solarized-light');
+  await expect(swatch).toHaveCSS('background-color', 'rgb(253, 246, 227)');
+  expect(await page.evaluate(() => localStorage.getItem('office:term-theme'))).toBe(
+    'solarized-light',
+  );
+  // Not an office preference: nothing is sent to the service.
+  expect(await page.evaluate(() => (window as any).saved ?? [])).not.toContainEqual(
+    expect.objectContaining({ termTheme: expect.anything() }),
+  );
+  await row.screenshot({ path: '.local/term-theme/settings-row.png' });
+  // 시스템 따라가기: the swatch shows what the Mac's appearance draws, and follows it.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await pick.selectOption('system');
+  await expect(swatch).toHaveCSS('background-color', 'rgb(28, 28, 30)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });

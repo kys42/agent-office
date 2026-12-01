@@ -87,6 +87,13 @@ import { LOCALES, type LocalePreference } from '../shared/i18n';
 import { useI18n } from '../lib/i18n';
 import { isWindows } from '../lib/platform';
 import { setTermFontSize, useTermFontSize } from '../lib/termFont';
+import { setTermTheme, useActiveTermTheme, useTermTheme } from '../lib/termTheme';
+import {
+  TERM_PALETTES,
+  TERM_THEME_CHOICES,
+  termThemeChoice,
+  type TermThemeChoice,
+} from '../shared/term-theme';
 import { TERM_FONT } from '../shared/term-keys';
 import { TERM_PREVIEW_MODES } from '../shared/term-list';
 import { api, isDesktop } from '../lib/api';
@@ -264,6 +271,7 @@ export function Settings({
   const s = t.settings;
   const p = snapshot.preferences;
   const termFont = useTermFontSize();
+  const termThemeNow = useTermTheme();
   const view = viewPrefs(p);
   const text = textPrefs(p);
   const accent = accentColor(p);
@@ -744,6 +752,29 @@ export function Settings({
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+          {terminalSend !== undefined && !isWindows && (
+            <div className="setting-row term-theme-row" data-setting="term-theme">
+              <Palette size={18} />
+              <div>
+                <b>{s.termTheme}</b>
+                <p>{s.termThemeHint}</p>
+              </div>
+              <div className="term-theme-pick">
+                <TermThemeSwatch choice={termThemeNow} label={s.termThemePreview} />
+                <select
+                  aria-label={s.termTheme}
+                  value={termThemeNow}
+                  onChange={(e) => setTermTheme(termThemeChoice(e.target.value))}
+                >
+                  {TERM_THEME_CHOICES.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {s.termThemes[choice]}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
           {terminalSend !== undefined && !isWindows && (
@@ -1763,5 +1794,30 @@ function GlassSetting({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * A few cells of the chosen terminal theme: its background, text, prompt colours and the panel
+ * beside it, so the choice reads without opening a terminal. `system` shows what it draws now.
+ */
+function TermThemeSwatch({ choice, label }: { choice: TermThemeChoice; label: string }) {
+  const drawn = useActiveTermTheme();
+  const p = TERM_PALETTES[choice === 'system' ? drawn : choice];
+  const x = p.xterm;
+  return (
+    <span
+      className="term-theme-swatch"
+      role="img"
+      aria-label={label}
+      data-term-swatch={choice}
+      style={{ background: x.background, borderColor: p.chrome.bg1 }}
+    >
+      <i style={{ background: p.chrome.bg1 }} />
+      <b style={{ color: x.green }}>$</b>
+      <b style={{ color: x.foreground }}>ls</b>
+      <b style={{ color: x.blue }}>src</b>
+      <b style={{ color: x.red }}>!</b>
+    </span>
   );
 }

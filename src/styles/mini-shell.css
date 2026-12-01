@@ -1,22 +1,23 @@
 /* Mini terminal: its own frameless window (ShellWindow.tsx, desktop/shell-windows.ts), the
-   terminal filling it. The terminal itself stays dark in both themes, like a real terminal; the
-   bar follows the app and moves the window. */
+   terminal filling it. The terminal and its chrome (bar, the manager's list, find bar, menus)
+   take one theme together, Settings › 터미널 테마 (term-theme.css sets the --term-* and app
+   tokens on body.shell-mode); the fallbacks below are the dark one. The bar moves the window. */
 body.shell-mode {
   overflow: hidden;
-  background: #1c1c1e;
+  background: var(--term-bg, #1c1c1e);
 }
 .shell-window {
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #1c1c1e;
+  background: var(--term-bg, #1c1c1e);
 }
 .shell-window-error {
   margin: auto;
   padding: 16px;
   font-size: 12px;
-  color: #e5e5ea;
+  color: var(--term-fg, #e5e5ea);
   text-align: center;
 }
 .mini-shell {
@@ -25,7 +26,7 @@ body.shell-mode {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  background: #1c1c1e;
+  background: var(--term-bg, #1c1c1e);
 }
 .mini-shell-bar {
   display: flex;
@@ -84,7 +85,7 @@ body.shell-mode {
   justify-content: center;
 }
 .mini-shell-btn.danger:hover:not(:disabled) {
-  color: #d70015;
+  color: var(--term-danger, #d70015);
 }
 /* The built-in terminal's 숨기기: the safe, everyday way out (the session keeps running), framed
    so it never reads as the red 종료 beside it. */
@@ -175,23 +176,23 @@ body.shell-mode {
   padding: 0 16px;
   font-size: 12px;
   text-align: center;
-  color: #e5e5ea;
-  background: #1c1c1ecc;
+  color: var(--term-fg, #e5e5ea);
+  background: var(--term-veil, #1c1c1ecc);
 }
 .mini-shell-state .mini-shell-btn {
-  color: #e5e5ea;
-  border-color: #fff4;
+  color: var(--term-fg, #e5e5ea);
+  border-color: var(--line-3, #fff4);
 }
 .mini-shell .mini-shell-note,
 .term-manager > .mini-shell-note {
   padding: 3px 10px;
   font-size: 11px;
-  color: #aeaeb2;
-  background: #1c1c1e;
-  border-top: 1px solid #fff1;
+  color: var(--term-muted, #aeaeb2);
+  background: var(--term-bg, #1c1c1e);
+  border-top: 1px solid var(--line, #fff1);
 }
-/* Both terminal windows (TermChrome.tsx): ⌘F find bar, text-size note and right-click menu.
-   They sit on the dark terminal in both themes. */
+/* Both terminal windows (TermChrome.tsx): ⌘F find bar, text-size note and right-click menu,
+   in the terminal theme's colours. */
 .term-find {
   position: absolute;
   top: 6px;
@@ -202,11 +203,11 @@ body.shell-mode {
   gap: 2px;
   max-width: calc(100% - 20px);
   padding: 3px 4px 3px 8px;
-  border: 1px solid #fff2;
+  border: 1px solid var(--term-pop-line, #fff2);
   border-radius: 8px;
-  background: #2c2c2e;
+  background: var(--term-pop, #2c2c2e);
   box-shadow: 0 4px 14px #0006;
-  color: #e5e5ea;
+  color: var(--term-fg, #e5e5ea);
   font-size: 12px;
 }
 .term-find input {
@@ -222,7 +223,7 @@ body.shell-mode {
 }
 .term-find-count {
   min-width: 34px;
-  color: #aeaeb2;
+  color: var(--term-muted, #aeaeb2);
   font-size: 11px;
   text-align: right;
   white-space: nowrap;
@@ -243,7 +244,7 @@ body.shell-mode {
 }
 .term-find button:hover,
 .term-menu button:hover:not(:disabled) {
-  background: #fff1;
+  background: var(--term-hover, #fff1);
 }
 .term-font-note {
   position: absolute;
@@ -266,11 +267,11 @@ body.shell-mode {
   flex-direction: column;
   min-width: 150px;
   padding: 4px;
-  border: 1px solid #fff2;
+  border: 1px solid var(--term-pop-line, #fff2);
   border-radius: 8px;
-  background: #2c2c2e;
+  background: var(--term-pop, #2c2c2e);
   box-shadow: 0 6px 20px #0008;
-  color: #e5e5ea;
+  color: var(--term-fg, #e5e5ea);
   font-size: 12px;
 }
 .term-menu button {
@@ -279,7 +280,7 @@ body.shell-mode {
   text-align: left;
 }
 .term-menu button:disabled {
-  color: #fff5;
+  color: var(--text-4, #fff5);
   cursor: default;
 }
 
@@ -422,7 +423,7 @@ li[data-state='asleep'] .term-asleep-badge {
   gap: 3px;
   padding: 0 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-4);
   color: var(--text-2);
 }
 .term-manager-program {
@@ -465,8 +466,8 @@ li[data-state='asleep'] .term-asleep-badge {
   line-height: 1.35;
   white-space: pre;
   text-overflow: ellipsis;
-  color: #c7c7cc;
-  background: #1c1c1e;
+  color: var(--term-fg, #c7c7cc);
+  background: var(--term-bg, #1c1c1e);
   border-radius: 4px;
 }
 /* The agent's latest message: prose, a few lines, cut with an ellipsis. */
@@ -506,14 +507,14 @@ li[data-state='asleep'] .term-asleep-badge {
 }
 .term-manager-hint.center {
   margin: auto;
-  color: #8e8e93;
+  color: var(--term-muted, #8e8e93);
 }
 .term-manager-view {
   display: flex;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #1c1c1e;
+  background: var(--term-bg, #1c1c1e);
 }
 @media (max-width: 640px) {
   .term-manager-list {
