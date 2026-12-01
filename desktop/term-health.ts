@@ -71,6 +71,13 @@ export class TermHealth {
     };
   }
 
+  /** The app stopped the daemon on purpose: a crash or loss said before is settled. */
+  settle() {
+    this.memory = { ...this.memory, down: false, silent: 0 };
+    if (this.latest.state === 'disconnected')
+      this.latest = { ...this.latest, state: 'off', live: 0 };
+  }
+
   /** The app is about to stop the daemon itself: its end is no news. */
   expectStop(ms = EXPECTED_STOP_MS) {
     this.expectedUntil = this.now() + ms;

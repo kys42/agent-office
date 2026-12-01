@@ -920,3 +920,14 @@ test('a handover (#458) records where it showed and ends it; work is refused unl
     (e: unknown) => e instanceof SleepError && e.code === 'unknown',
   );
 });
+
+test('a handover looks at the quiet again: input since its plan keeps the session', async () => {
+  const t = sleeper();
+  // First seen now (the tracker counts that as activity): not quiet for a minute yet.
+  await assert.rejects(
+    t.s.handOver('ao-1', {}, false, 60_000),
+    (e: unknown) => e instanceof SleepError && e.code === 'active',
+  );
+  t.advance(2 * MIN);
+  assert.equal(await t.s.handOver('ao-1', {}, false, 60_000), true);
+});

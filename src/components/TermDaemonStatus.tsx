@@ -81,7 +81,9 @@ export function TermDaemonStatus({
   const progress = running
     ? s.running
     : waiting
-      ? s.waiting(health.handover.plan?.wait.length || 1)
+      ? health.handover.plan?.wait.length
+        ? s.waiting(health.handover.plan.wait.length)
+        : s.waitingSome
       : '';
 
   if (variant === 'banner') {

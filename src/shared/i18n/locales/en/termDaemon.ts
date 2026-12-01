@@ -37,6 +37,7 @@ export const termDaemon = {
   cancelWait: 'Stop waiting',
   waiting: (n: number) =>
     `Waiting for ${n} ${n === 1 ? 'session' : 'sessions'} to finish their work, then it updates by itself.`,
+  waitingSome: 'Waiting for sessions to finish their work, then it updates by itself.',
   running: 'Updating the terminal host…',
   banner: 'The terminal host is an earlier version',
   bannerDetail:
@@ -80,6 +81,7 @@ export const termDaemon = {
     `${n} ${n === 1 ? 'session' : 'sessions'} could not resume and stay listed as asleep.`,
   updateFailed: 'Could not stop the terminal host. Try again, or quit it from Activity Monitor.',
   nothing: 'The terminal host is up to date.',
+  changed: 'Sessions changed meanwhile, so the update stopped. Update again to see them.',
   // Notifications (no screen content: they show even while it is hidden).
   notifyOutdated: 'The terminal host is an earlier version · Update',
   notifyOutdatedBody: 'Open Settings › Terminal, or the terminal manager, to update it.',

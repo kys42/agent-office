@@ -323,10 +323,16 @@ test('forced, the work that can be resumed is resumed too, and the old daemon st
     candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
     candidate({ id: 'ao-3', program: 'zsh', command: '/bin/zsh', conversations: [] }),
   ]);
-  const result = await new DaemonHandover(deps).run({ force: true });
+  // Without the person naming them, nothing ends.
+  assert.equal((await new DaemonHandover(deps).run({ force: true })).state, 'blocked');
+  assert.deepEqual(calls, []);
+  const result = await new DaemonHandover(deps).run({
+    force: true,
+    consented: new Set(['ao-2', 'ao-3']),
+  });
   assert.equal(result.state, 'done');
   assert.equal(result.lost, 1);
-  assert.deepEqual(calls, ['handOver:ao-1:force', 'handOver:ao-2:force', 'shutdown']);
+  assert.deepEqual(calls, ['handOver:ao-1', 'handOver:ao-2:force', 'shutdown']);
 });
 
 test('a session that changed since the plan stops the handover before the daemon does', async () => {
@@ -525,11 +531,7 @@ test('update when quiet waits; forced asks twice, then moves everything', async 
   const now = await forced.control.update(forced.ask);
   assert.equal(now.done, true);
   assert.deepEqual(forced.asked, ['Update the terminal host', 'Update now?']);
-  assert.deepEqual(forced.calls.slice(0, 3), [
-    'handOver:ao-1:force',
-    'handOver:ao-2:force',
-    'shutdown',
-  ]);
+  assert.deepEqual(forced.calls.slice(0, 3), ['handOver:ao-1', 'handOver:ao-2:force', 'shutdown']);
 });
 
 test('a launch into Documents with an earlier daemon hands over first (auto, nothing asked)', async () => {
@@ -684,4 +686,66 @@ test('only an app that is gone or replaced is handed over by itself (never betwe
   await health.tick();
   assert.deepEqual(notices, ['outdated']);
   assert.deepEqual(calls, []);
+});
+
+test('forced, only the sessions the dialogs named end: one that appeared meanwhile blocks it', async () => {
+  const work = candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] });
+  const fresh = candidate({ id: 'ao-7', conversations: [{ ...conversation, status: 'work' }] });
+  const { deps, calls } = handoverDeps([candidate(), work, fresh]);
+  const result = await new DaemonHandover(deps).run({ force: true, consented: new Set(['ao-2']) });
+  assert.equal(result.state, 'blocked');
+  assert.deepEqual(calls, []);
+});
+
+test('a session started after the moves stops the handover before the daemon stops', async () => {
+  let looks = 0;
+  const { deps, calls } = handoverDeps([], {
+    look: async () =>
+      ++looks === 1 ? [candidate()] : [candidate({ id: 'ao-1' }), candidate({ id: 'ao-8' })],
+  });
+  const handover = new DaemonHandover(deps);
+  const result = await handover.run();
+  assert.equal(result.state, 'blocked');
+  assert.deepEqual(calls, ['handOver:ao-1']);
+});
+
+test('a launch waits while a handover runs', async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const { deps } = handoverDeps([candidate()], {
+    shutdown: async () => {
+      await gate;
+      return true;
+    },
+  });
+  const handover = new DaemonHandover(deps);
+  const running = handover.run();
+  let launched = false;
+  const launch = handover.settled().then(() => (launched = true));
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(launched, false);
+  open();
+  await running;
+  await launch;
+  assert.equal(launched, true);
+});
+
+test('a restart the person confirmed settles a crash said before', () => {
+  const { deps } = handoverDeps([]);
+  const health = new TermHealth({
+    listing: async () => null,
+    staleness: () => [],
+    mode: () => 'ask',
+    autoAllowed: () => true,
+    handover: new DaemonHandover(deps),
+    notify: () => {},
+    updated: () => {},
+    now: () => NOW,
+  });
+  health.observe(listing({ execPath: '/x' }, 1));
+  health.observe(null);
+  assert.equal(health.health.state, 'disconnected');
+  health.settle();
+  health.observe(null);
+  assert.equal(health.health.state, 'off');
 });

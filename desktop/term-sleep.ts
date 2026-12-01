@@ -510,13 +510,14 @@ export class TermSleeper {
   /**
    * Ends a session to resume it in a new daemon (#458): recorded as asleep with `handover`, then
    * ended. Without `force` the same checks as 지금 재우기 (at work or waiting, or activity since
-   * it looked, refuse it); with `force` (the person agreed to interrupt it) only a session that
-   * cannot be resumed is refused.
+   * it looked, refuse it), and it must have been quiet for `quietMs` as seen now; with `force`
+   * (the person agreed to interrupt it) only a session that cannot be resumed is refused.
    */
   async handOver(
     session: string,
     view: NonNullable<SleptSession['handover']>,
     force = false,
+    quietMs = 0,
   ): Promise<boolean> {
     const found = (await this.candidates(session))[0];
     if (!found) throw new SleepError('gone');
@@ -524,6 +525,8 @@ export class TermSleeper {
     if (!force) {
       const block = sleepBlock(found.candidate, this.now(), 0, true);
       if (block) throw new SleepError(block);
+      // Typed into or printed since the plan: as quiet as the plan asked, looked at again now.
+      if (this.now() - found.candidate.lastActivity < quietMs) throw new SleepError('active');
     }
     return this.put(found.stats, found.candidate, false, { handover: view }, force);
   }

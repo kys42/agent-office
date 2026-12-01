@@ -34,6 +34,7 @@ export const termDaemon: Messages['termDaemon'] = {
   restartTitle: '터미널 데몬을 멈추고 새로 띄워요 (세션은 업데이트처럼 옮겨요)',
   cancelWait: '기다리지 않기',
   waiting: (n) => `세션 ${n}개가 일을 마치면 알아서 업데이트해요.`,
+  waitingSome: '일하는 세션이 끝나면 알아서 업데이트해요.',
   running: '터미널 데몬을 업데이트하는 중…',
   banner: '터미널 데몬이 이전 버전이에요',
   bannerDetail:
@@ -74,6 +75,7 @@ export const termDaemon: Messages['termDaemon'] = {
   updateFailed:
     '터미널 데몬을 멈추지 못했어요. 다시 시도하거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',
   nothing: '터미널 데몬이 이미 최신이에요.',
+  changed: '그사이 세션이 바뀌어 업데이트를 멈췄어요. 다시 업데이트하면 바뀐 목록을 보여 드려요.',
   notifyOutdated: '터미널 데몬이 이전 버전이에요 · 업데이트',
   notifyOutdatedBody: '설정 › 터미널이나 터미널 관리 창에서 업데이트할 수 있어요.',
   notifyOutdatedAuto: '모든 세션이 조용해지면 알아서 업데이트해요.',

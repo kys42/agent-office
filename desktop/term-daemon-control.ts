@@ -62,7 +62,7 @@ export interface ControlDeps {
   notify(notice: { key: string; title: string; body: string; click?: () => void }): void;
   /** Settings › 터미널. */
   openSettings(): void;
-  /** Shows a session where "go to terminal" shows it. */
+  /** Shows a session, ended ones too (the terminal manager): a failure's notification. */
   show(session: string): Promise<unknown>;
   /** Opens a URL of the system (the Files and Folders pane). */
   openSystem(url: string): Promise<void>;
@@ -145,8 +145,11 @@ export class DaemonControl {
   /** Stops the old daemon: asked first, ended by its process when it does not answer. */
   private async stop(): Promise<boolean> {
     this.health.expectStop();
-    if (await this.deps.builtin.shutdown().catch(() => false)) return true;
-    return this.deps.terminate();
+    const gone =
+      (await this.deps.builtin.shutdown().catch(() => false)) || (await this.deps.terminate());
+    // Stopped on purpose: no longer "disconnected" (a crash said before is settled).
+    if (gone) this.health.settle();
+    return gone;
   }
 
   /**
@@ -253,7 +256,11 @@ export class DaemonControl {
         return { done: false, note: t.waiting(plan.wait.length) };
       }
       if (choice === 'lose') consented = new Set(plan.lose.map((s) => s.id));
-      else force = true;
+      else {
+        // Forced: exactly the sessions the dialogs named, nothing that appears meanwhile.
+        force = true;
+        consented = new Set([...plan.wait, ...plan.lose].map((s) => s.id));
+      }
     }
     const result = await this.handover.run({
       force,
@@ -261,7 +268,9 @@ export class DaemonControl {
       quietMs: HANDOVER_ASKED_QUIET_MS,
     });
     if (result.state === 'blocked') {
-      // It changed meanwhile (a session started working): it goes ahead once that is done.
+      // Sessions changed meanwhile (one started or began working): forced, it is asked again;
+      // otherwise it goes ahead once that is done.
+      if (force) return { done: false, note: t.changed };
       this.handover.waitForQuiet(consented);
       this.syncTray();
       return { done: false, note: t.waiting(Math.max(1, result.plan.wait.length)) };
@@ -389,7 +398,9 @@ export class DaemonControl {
    * to leave the launch.
    */
   async preflight(target: LaunchTarget, ask: Ask | null): Promise<void> {
-    if (this.deps.platform !== 'darwin' || this.handover.busy) return;
+    // Nothing starts while a handover runs: it would start in the daemon about to stop.
+    await this.handover.settled();
+    if (this.deps.platform !== 'darwin') return;
     const folder = protectedFolder(target.cwd, this.deps.home);
     if (!folder) return;
     const health = await this.health.look().catch(() => null);

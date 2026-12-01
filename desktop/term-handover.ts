@@ -73,11 +73,15 @@ export interface HandoverDeps {
   name(c: SleepCandidate): string;
   /** Where a session shows now: its own window, the manager's selection. */
   view(session: string): NonNullable<SleptSession['handover']>;
-  /** Records it (as asleep, with `handover`) and ends it (`TermSleeper.handOver`). */
+  /**
+   * Records it (as asleep, with `handover`) and ends it (`TermSleeper.handOver`): unless
+   * `force`, only when still quiet for `quietMs` and not at work.
+   */
   handOver(
     session: string,
     view: NonNullable<SleptSession['handover']>,
     force: boolean,
+    quietMs: number,
   ): Promise<boolean>;
   /** Stops the old daemon (ending whatever still runs there); answers whether it is gone. */
   shutdown(): Promise<boolean>;
@@ -85,8 +89,12 @@ export interface HandoverDeps {
   records(): SleptSession[];
   /** Resumes one in the new daemon; answers the new session's id (null: not seen yet). */
   wake(id: string): Promise<string | null>;
-  /** Shows a woken session where the old one showed. */
-  reattach(session: string, view: NonNullable<SleptSession['handover']>): Promise<void>;
+  /** Shows a woken session where the old one (`previous`) showed, in place of it. */
+  reattach(
+    session: string,
+    view: NonNullable<SleptSession['handover']>,
+    previous: string,
+  ): Promise<void>;
   now(): number;
 }
 
@@ -115,6 +123,7 @@ export interface WakeResult {
  */
 export class DaemonHandover {
   private running = false;
+  private settling: Promise<void> = Promise.resolve();
   private waiting: { consented: Set<string> } | null = null;
   private lastError = '';
 
@@ -160,9 +169,12 @@ export class DaemonHandover {
   }
 
   /**
-   * Hands over now. `force`: the person agreed to end whatever cannot move (and to interrupt
-   * the work of those that can be resumed: they are resumed too). Without it, a plan that waits
-   * or loses (beyond `consented`) is `blocked` and nothing is ended.
+   * Hands over now. `consented`: sessions the person agreed to end (named in a dialog). With
+   * `force`, the person also agreed to interrupt the work of those listed in `consented` (the
+   * ones that can be resumed are resumed). A session in the fresh plan that the person never saw
+   * (it started or changed meanwhile) is never ended: the run is `blocked` and nothing ends.
+   * Right before the old daemon stops, its live sessions are listed once more: anything there
+   * that was neither moved nor agreed to (a launch that slipped in) stops it too.
    */
   async run(
     options: { force?: boolean; consented?: ReadonlySet<string>; quietMs?: number } = {},
@@ -170,32 +182,52 @@ export class DaemonHandover {
     const empty: HandoverPlan = { move: [], wait: [], lose: [] };
     if (this.running) return { state: 'blocked', plan: empty, moved: 0, lost: 0 };
     this.running = true;
+    let release!: () => void;
+    this.settling = new Promise<void>((resolve) => (release = resolve));
     try {
-      const plan = (await this.plan(options.quietMs)) ?? empty;
+      const quietMs = options.quietMs ?? HANDOVER_ASKED_QUIET_MS;
+      const plan = (await this.plan(quietMs)) ?? empty;
       const consented = options.consented ?? new Set<string>();
-      if (!options.force && !planAllowed(plan, consented))
-        return { state: 'blocked', plan, moved: 0, lost: 0 };
-      // Forced: work that can be resumed is resumed too (interrupted, not lost).
+      const agreed = (id: string) => consented.has(id);
+      // Forced or not, only what the person saw may end: waiting work only when forced and named.
+      const allowed = options.force
+        ? [...plan.wait, ...plan.lose].every((s) => agreed(s.id))
+        : planAllowed(plan, consented);
+      if (!allowed) return { state: 'blocked', plan, moved: 0, lost: 0 };
+      // Forced: named work that can be resumed is resumed too (interrupted, not lost).
       const moving = [
-        ...plan.move,
-        ...(options.force ? plan.wait.filter((s) => s.why !== 'off') : []),
+        ...plan.move.map((s) => ({ s, force: false })),
+        ...(options.force ? plan.wait.map((s) => ({ s, force: true })) : []),
       ];
+      const ended = new Set<string>();
       let moved = 0;
       let lost = plan.lose.length;
-      for (const s of moving) {
+      for (const { s, force } of moving) {
         try {
-          if (await this.deps.handOver(s.id, this.deps.view(s.id), !!options.force)) moved++;
-          else if (!options.force) throw new SleepError('active');
+          if (await this.deps.handOver(s.id, this.deps.view(s.id), force, quietMs)) {
+            moved++;
+            ended.add(s.id);
+          } else if (!force) throw new SleepError('active');
           else lost++;
         } catch (error) {
           // Changed since the plan (it became busy, it printed): never ended without asking.
-          if (!options.force) {
+          if (!force) {
             this.lastError = (error as Error).message;
             this.waiting ??= { consented: new Set(consented) };
             return { state: 'blocked', plan, moved, lost: 0, error: this.lastError };
           }
           lost++;
         }
+      }
+      // The last look: every live session left is one the person agreed to end.
+      const left = await this.deps.look().catch(() => undefined);
+      if (
+        left === undefined ||
+        (left ?? []).some((c) => c.live && !ended.has(c.id) && !agreed(c.id))
+      ) {
+        this.lastError = 'changed';
+        this.waiting ??= { consented: new Set(consented) };
+        return { state: 'blocked', plan, moved, lost: 0, error: this.lastError };
       }
       if (!(await this.deps.shutdown())) {
         this.lastError = 'shutdown';
@@ -206,7 +238,13 @@ export class DaemonHandover {
       return { state: 'done', plan, moved, lost };
     } finally {
       this.running = false;
+      release();
     }
+  }
+
+  /** Resolves once no handover runs (a launch waits for it: nothing starts mid-handover). */
+  settled(): Promise<void> {
+    return this.running ? this.settling : Promise.resolve();
   }
 
   /** The waiting handover, when nothing waits any more (a look now and then); else null. */
@@ -225,7 +263,7 @@ export class DaemonHandover {
         const next = await this.deps.wake(record.id);
         result.woke++;
         if (next && record.handover && (record.handover.window || record.handover.manager))
-          await this.deps.reattach(next, record.handover).catch(() => undefined);
+          await this.deps.reattach(next, record.handover, record.id).catch(() => undefined);
       } catch (error) {
         result.failed++;
         result.errors.push((error as Error).message);

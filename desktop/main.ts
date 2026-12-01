@@ -1408,19 +1408,25 @@ function setupBuiltinViews(
         window: termWindows.has(id),
         manager: termManager.selected?.session === id,
       }),
-      handOver: (id, view, force) => sleeper.handOver(id, view, force),
+      handOver: (id, view, force, quietMs) => sleeper.handOver(id, view, force, quietMs),
       records: () => sleeper.asleep().filter((r) => r.handover),
       wake: (id) => sleeper.wake(id),
-      reattach: async (id, view) => {
+      // In place of the old one: its window (now on an ended session) is replaced by the new
+      // session's, and the manager switches to it; both when both showed it.
+      reattach: async (id, view, previous) => {
         if (delivery.latest?.preferences?.privacy) return;
+        if (view.window) {
+          termWindows.close(previous);
+          await showWindow(id).catch(() => undefined);
+        }
         if (view.manager) await showManager(id);
-        else if (view.window) await showWindow(id);
       },
     },
     prefs: () => delivery.latest?.preferences ?? null,
     notify: (notice) => notifier?.app(notice),
     openSettings: () => showSettings('builtin'),
-    show: (id) => builtin.show!(id),
+    // The manager shows ended sessions too (an own window needs a live one).
+    show: (id) => showManager(id),
     openSystem: (url) => shell.openExternal(url),
     tray: (item) => setTrayDaemon(item),
     terminate: (): Promise<boolean> => terminateDaemon(builtin, daemonCtl.status().pid),
