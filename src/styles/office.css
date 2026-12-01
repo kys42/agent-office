@@ -1113,8 +1113,9 @@
   color: #2a1a06;
   background: var(--accent);
 }
-/* A chosen accent brings its own ink: the brown above was picked for the default blue. */
-:root[data-accent] .desk-name small em {
+/* A chosen accent brings its own ink: the brown above was picked for the default blue. A picked
+   desk keeps its own brown badge (below). */
+:root[data-accent] .desk-name:not(.selected) small em {
   color: var(--accent-ink);
 }
 /* An agent-team member at a desk of its own (its lead is not in the office). */
