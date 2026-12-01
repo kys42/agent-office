@@ -99,6 +99,11 @@ export function useTermChrome(): {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [fontNote, setFontNote] = useState(0);
   const findInput = useRef<HTMLInputElement>(null);
+  /** The query highlighted right now ('' when the find bar is closed), for a theme change. */
+  const highlighted = useRef('');
+  useEffect(() => {
+    highlighted.current = finding ? query : '';
+  }, [finding, query]);
 
   const bind = useCallback((term: XTerm, refit: () => void) => {
     const search = new SearchAddon();
@@ -120,7 +125,16 @@ export function useTermChrome(): {
     };
     const offFont = onTermFontSize(applyFont);
     const offTheme = onTermTheme(() => {
-      term.options.theme = { ...activeTermPalette().xterm };
+      const palette = activeTermPalette();
+      term.options.theme = { ...palette.xterm };
+      // The find highlights keep the colours they were made with: redraw them for this tone.
+      const text = highlighted.current;
+      if (!text) return;
+      search.clearDecorations();
+      search.findNext(text, {
+        decorations: SEARCH_DECORATIONS[palette.tone],
+        incremental: true,
+      });
     });
     // The Hangul face arrived after this terminal opened: measure again with it.
     let bound = true;
