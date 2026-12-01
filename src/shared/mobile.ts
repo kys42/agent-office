@@ -1,4 +1,4 @@
-import type { Mood, Provider, OfficeEvent } from './types';
+import type { AccentColor, Mood, Provider, OfficeEvent } from './types';
 export interface MobileSettings {
   enabled: boolean;
   address: string;
@@ -33,6 +33,8 @@ export interface MobileSnapshot {
   sendEnabled: boolean;
   at: number;
   lastSync: number | null;
+  /** The office's accent (Settings › 강조 색); missing from an older office: blue. */
+  accent?: AccentColor;
 }
 export interface MobileDetail {
   id: string;

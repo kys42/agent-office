@@ -26,6 +26,7 @@ const SECTION_CATEGORY = {
   views: 'appearance',
   motion: 'appearance',
   text: 'appearance',
+  accent: 'appearance',
   dock: 'appearance',
   panels: 'appearance',
   glass: 'appearance',

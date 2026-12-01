@@ -219,7 +219,7 @@ body.is-mac .sidebar-top .brand {
   display: grid;
   place-items: center;
   border-radius: 5px;
-  color: #ffffff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .icon-waiting {

@@ -588,6 +588,11 @@ export interface Preferences {
   /** Font of reading text (#246); pixel lettering keeps its own. Missing: `system`. */
   readingFont?: ReadingFont;
   /**
+   * The accent of every window's chrome: the person's chat bubbles, primary buttons, picked
+   * rows, focus rings and links. Missing: `blue`, the look from before.
+   */
+  accentColor?: AccentColor;
+  /**
    * How see-through the work card popup and the big office's side columns are, in percent
    * (0 solid … GLASS_MAX). Missing or null: each platform's own look from before.
    */
@@ -649,6 +654,8 @@ export type ViewMode = keyof ViewSettings;
 export type TextSize = 'small' | 'normal' | 'large' | 'larger';
 /** `system`: the app's stack from before (system font, then Pretendard). */
 export type ReadingFont = 'system' | 'pretendard' | 'mono';
+/** The chrome's accent colour (see accent.ts). */
+export type AccentColor = 'blue' | 'green' | 'purple' | 'orange' | 'pink' | 'teal';
 /** `always`: solid. `subdued`: faint until hovered. `hover`: hidden until the pointer nears it. */
 export type DockPillVisibility = 'always' | 'subdued' | 'hover';
 /** Which news raises an OS notification, and whether it plays a sound. */

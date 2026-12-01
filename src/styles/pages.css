@@ -419,7 +419,7 @@ body.reader-mode {
   background: var(--bg-3);
 }
 .bookmark-note-edit button.primary {
-  color: #fff;
+  color: var(--accent-ink);
   background: var(--accent);
 }
 .bookmark-actions {
@@ -1844,4 +1844,50 @@ body.is-windows .settings-window-bar {
 .builtin-terms-btn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+/* Settings › Look › Accent colour: round swatches, each in its own tone for this appearance. */
+.accent-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.accent-swatch {
+  --swatch: var(--swatch-light);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  cursor: pointer;
+}
+.accent-swatch span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.accent-swatch[aria-checked='true'] {
+  box-shadow: inset 0 0 0 2px var(--swatch);
+}
+@media (prefers-color-scheme: dark) {
+  .accent-swatch {
+    --swatch: var(--swatch-dark);
+  }
+}
+.accent-preview-bubble {
+  justify-self: end;
+  width: fit-content;
+  margin: 6px 0 0 auto !important;
+  padding: 6px 11px;
+  border-radius: 14px 14px 4px 14px;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+body.dock-mode .accent-swatch {
+  --swatch: var(--swatch-dark);
 }

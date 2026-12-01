@@ -1865,7 +1865,7 @@ body:has(.reduce-motion) .dock-plus {
 }
 .dock-plus-rooms button[aria-pressed='true'] b {
   color: var(--accent-ink);
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
 }
 .dock-plus-search {
   display: flex;

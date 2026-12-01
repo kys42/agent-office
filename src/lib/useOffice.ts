@@ -18,6 +18,7 @@ import { mergePetCustomization, normalizePetCustomization } from '../shared/pets
 import { mergeDeskCustomization, normalizeDeskCustomization } from '../shared/desks';
 import { isPageHidden, onPageVisibility } from './visibility';
 import { useReadingText } from './useReadingText';
+import { useAccent } from './useAccent';
 import { onReached } from './reached';
 import { useGlass } from './useGlass';
 import { setMotionReduced } from './frame-clock';
@@ -244,6 +245,7 @@ export function useOffice(
   // …and the saved reading-text size and font (#246).
   useReadingText(snapshot?.preferences, !!snapshot, demo);
   useGlass(snapshot?.preferences, !!snapshot, demo);
+  useAccent(snapshot?.preferences, !!snapshot, demo);
   // …and the office tick holds still with "less motion" (frame-clock.ts).
   const reducedMotion = !!snapshot?.preferences.reducedMotion;
   useEffect(() => setMotionReduced(reducedMotion), [reducedMotion]);

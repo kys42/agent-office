@@ -24,6 +24,7 @@ import type {
 } from '../../src/shared/mobile.js';
 import { sessionName } from '../../src/shared/office.js';
 import { isVeiled } from '../../src/shared/veil.js';
+import { accentColor } from '../../src/shared/accent.js';
 
 export interface MobileBackend {
   snapshot(): Promise<Snapshot>;
@@ -421,6 +422,7 @@ export class MobileServer {
           sendEnabled: !s.preferences.privacy && sendEnabled,
           at: Date.now(),
           lastSync: s.lastSync,
+          accent: accentColor(s.preferences),
         } satisfies MobileSnapshot;
       } else if (route === '/mobile/api/detail') {
         const input = detailSchema.parse(value);

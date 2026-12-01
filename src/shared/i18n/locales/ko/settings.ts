@@ -211,6 +211,20 @@ export const settings: Messages['settings'] = {
     preview: '미리 보기',
     previewText: '끝났어요. 로그인 흐름의 테스트 3개를 고쳤고 npm test가 통과해요.',
   },
+  accent: {
+    title: '강조 색',
+    label: '테마 색',
+    hint: '내 말풍선, 주요 버튼, 고른 탭·목록, 포커스 테두리, 링크의 색이에요. 업무 카드 팝업, 큰 사무실, 독, 미니 터미널, 모바일 화면에 함께 적용돼요. 상태 색(작업 중·완료 등)과 픽셀 사무실은 그대로예요.',
+    names: {
+      blue: '파랑(기본)',
+      green: '초록',
+      purple: '보라',
+      orange: '주황',
+      pink: '분홍',
+      teal: '청록',
+    },
+    previewText: '로그인 테스트 고쳐 줘.',
+  },
   glass: {
     title: '창 유리',
     level: '투명도',

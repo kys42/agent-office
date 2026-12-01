@@ -102,6 +102,7 @@ import {
   viewPrefs,
 } from '../shared/view-prefs';
 import { READING_FONT_CHOICES, TEXT_SIZE_CHOICES, textPrefs } from '../shared/text-prefs';
+import { ACCENT_CHOICES, ACCENT_PALETTES, accentColor } from '../shared/accent';
 import {
   SETTINGS_CATEGORIES,
   settingsAnchor,
@@ -262,6 +263,7 @@ export function Settings({
   const termFont = useTermFontSize();
   const view = viewPrefs(p);
   const text = textPrefs(p);
+  const accent = accentColor(p);
   const read = cardReadSettings(p);
   const dwell = read.dwellMs / 1000;
   const retainMinutes = Math.round(view.helperUnfinishedMs / 60_000);
@@ -1050,6 +1052,50 @@ export function Settings({
             onChange={() => onPrefs({ reducedMotion: !p.reducedMotion })}
           />
         </div>
+      </section>
+      {/* The chrome's accent: each swatch shows its own colour for the window's appearance, and
+          the preview bubble follows the saved choice live, like every window. */}
+      <section className="settings-section" data-guide-section="accent" tabIndex={-1}>
+        <h2>{s.accent.title}</h2>
+        <div className="setting-row text-choice-row">
+          <Palette size={18} />
+          <div>
+            <b>{s.accent.label}</b>
+            <p>{s.accent.hint}</p>
+          </div>
+          <div className="accent-swatches" role="radiogroup" aria-label={s.accent.label}>
+            {ACCENT_CHOICES.map((choice) => {
+              const tones = ACCENT_PALETTES[choice];
+              return (
+                <button
+                  type="button"
+                  role="radio"
+                  key={choice}
+                  className="accent-swatch"
+                  aria-checked={accent === choice}
+                  aria-label={s.accent.names[choice]}
+                  title={s.accent.names[choice]}
+                  data-accent-choice={choice}
+                  style={
+                    {
+                      '--swatch-light': tones.light.accent,
+                      '--swatch-dark': tones.dark.accent,
+                    } as React.CSSProperties
+                  }
+                  onClick={() => onPrefs({ accentColor: choice })}
+                >
+                  <span aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <figure className="text-preview accent-preview">
+          <figcaption>
+            {s.text.preview} · {s.accent.names[accent]}
+          </figcaption>
+          <p className="accent-preview-bubble">{s.accent.previewText}</p>
+        </figure>
       </section>
       {/* #246: reading text only; the preview line follows the choice live, like every window. */}
       <section className="settings-section" data-guide-section="text" tabIndex={-1}>
