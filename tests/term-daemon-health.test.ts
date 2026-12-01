@@ -580,6 +580,8 @@ test('on ask, a launch into a protected folder asks: cancel leaves the launch', 
 test('a stuck daemon is found by the pid it reported or by its socket, never anything else', () => {
   const table = [
     '  10 agent-office-term-host',
+    '  14 agent-office-term-host --socket /Users/me/Library/Application Support/Agent Office/term-host/v2.sock',
+    '  15 agent-office-term-host --socket /e/v2.sock',
     '  11 /x/Agent Office --expose-gc /x/term-host.cjs --dir /d --socket /d/v2.sock',
     '  12 vim --socket /d/v2.sock',
     '  13 /x/Agent Office /x/term-host.cjs --dir /e --socket /e/v2.sock',
@@ -589,6 +591,13 @@ test('a stuck daemon is found by the pid it reported or by its socket, never any
   // A reported pid that is no terminal host now (reused): the socket decides.
   assert.deepEqual(daemonPids(table, '/d/v2.sock', 12), [11]);
   assert.deepEqual(daemonPids(table, '/nope.sock'), []);
+  // Its title keeps the socket (spaces and all): found without a pid it reported.
+  assert.deepEqual(
+    daemonPids(table, '/Users/me/Library/Application Support/Agent Office/term-host/v2.sock'),
+    [14],
+  );
+  // A reported pid now serving another socket is not ours.
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 15), [11]);
 });
 
 // ---- Launch failures -----------------------------------------------------------------------

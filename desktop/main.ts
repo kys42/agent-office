@@ -2173,6 +2173,11 @@ function setupIPC() {
     };
     const key = `${provider}:${record.nativeId}`;
     if (waking.has(key)) throw new Error(m().shell.term.waking);
+    // Moved by a handover (#458): its old session ended with the old daemon, so a reservation of
+    // its own recent built-in start is no duplicate (one anywhere else still is).
+    const reserved = { provider, nativeId: record.nativeId, cwd: record.cwd };
+    if (record.handover && orcaLaunch.pending.where(reserved) === 'builtin')
+      orcaLaunch.pending.clear(reserved);
     let started: string | null = null;
     let seen: DuplicateCheck | null = null;
     waking.set(key, (id) => void (started = id));

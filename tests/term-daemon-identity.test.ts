@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
   TermHostClient,
@@ -18,6 +19,7 @@ import {
 import { termHostPaths } from '../desktop/term-host/endpoint';
 import { realPath } from '../desktop/term-host/identity';
 import { TermBuiltin } from '../desktop/term-builtin';
+import { daemonPids } from '../desktop/term-daemon-control';
 import { classifyLaunchFailure, quickExit } from '../src/shared/term-failure';
 
 function nodePtyMissing() {
@@ -81,6 +83,9 @@ test(
       assert.ok(told.exec && told.exec.ino > 0 && told.exec.size > 0);
       const list = (await v1.listing(true))!;
       pids.push(list.daemon.pid);
+      // Its process title keeps its socket: found by its endpoint even without the pid it told.
+      const table = execFileSync('/bin/ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+      assert.deepEqual(daemonPids(table, paths.socket), [list.daemon.pid]);
       assert.equal(list.daemon.version, '1.0.0');
       assert.equal(list.daemon.build, told.build);
       // Its own app finds it current; an app of version 2 finds it of an earlier install.

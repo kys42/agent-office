@@ -90,7 +90,9 @@ function scheduleCollect() {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  process.title = 'agent-office-term-host';
+  // The title replaces the arguments `ps` shows: it keeps the socket, so the app can find this
+  // daemon by its endpoint when it stops answering (term-daemon-control.ts `daemonPids`).
+  process.title = `agent-office-term-host --socket ${args.socket}`;
   // Detached: no terminal will hang up on us, and a stray HUP must not end every session.
   process.on('SIGHUP', () => {});
   const paths = {

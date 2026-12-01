@@ -90,13 +90,15 @@ export function daemonPids(table: string, socket: string, known?: number): numbe
     if (match) rows.push({ pid: Number(match[1]), command: match[2] });
   }
   const host = (command: string) => /term-host/.test(command);
+  // Its title (or, from source, its arguments) names its socket: `… --socket <path>`.
+  const ours = (command: string) => `${command} `.includes(` --socket ${socket} `);
+  const named = (command: string) => / --socket /.test(command);
   if (known) {
     const row = rows.find((r) => r.pid === known);
-    if (row && host(row.command)) return [known];
+    // The pid it reported, unless that process now serves another socket (or is no daemon).
+    if (row && host(row.command) && (!named(row.command) || ours(row.command))) return [known];
   }
-  return rows
-    .filter((r) => host(r.command) && (r.command + ' ').includes(` --socket ${socket} `))
-    .map((r) => r.pid);
+  return rows.filter((r) => host(r.command) && ours(r.command)).map((r) => r.pid);
 }
 
 /** The System Settings pane where folder access is granted (macOS). */
