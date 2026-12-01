@@ -1967,8 +1967,8 @@ function setupIPC() {
       cwd: record.cwd,
       name: from.alias || record.alias,
       title: from.title ?? record.title,
-      // As it ran before it slept (its own skip flag), not today's setting.
-      skipPermissions: record.skipPermissions ?? skipPermissions(),
+      // As it ran before it slept (its own skip flag), never today's setting; unknown: prompts.
+      skipPermissions: record.skipPermissions === true,
       from,
     };
     const key = `${provider}:${record.nativeId}`;

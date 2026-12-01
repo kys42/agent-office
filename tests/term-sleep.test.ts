@@ -6,6 +6,7 @@ import { builtinAction, builtinListing, type TermListDeps } from '../desktop/ter
 import {
   ActivityTracker,
   asleepRow,
+  helperCommand,
   processTree,
   resumableConversation,
   SLEEP_GRACE_MS,
@@ -609,7 +610,7 @@ test('the process tree: MCP servers and caffeinate are the agent’s own, anythi
         agent,
         ' 201   100 node /Users/me/.npm/_npx/aside/bin/aside mcp',
         ' 202   100 npx -y @modelcontextprotocol/server-filesystem /tmp',
-        ' 203   202 node /x/server-filesystem/dist/index.js',
+        ' 203   202 node /Users/me/.npm/_npx/ab12/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',
         ' 204   100 uvx mcp-server-git',
         ' 205   100 caffeinate -i -t 300',
       ]),
@@ -665,7 +666,7 @@ test('the permission mode it ran in is kept for its wake', async () => {
   assert.equal(t.s.asleep()[0].skipPermissions, true);
   const plain = sleeper();
   await plain.s.sleep('ao-1');
-  assert.equal(plain.s.asleep()[0].skipPermissions, undefined);
+  assert.equal(plain.s.asleep()[0].skipPermissions, false, 'always an explicit answer');
 });
 
 test('a record whose session still runs long after it was written is forgotten', async () => {
@@ -694,4 +695,35 @@ test('a wake whose start was not seen answers its note to the page', async () =>
   };
   assert.equal(await builtinAction(app, 'nap', 'wake'), 'may have started');
   assert.equal(await builtinAction({ ...app, wake: async () => undefined }, 'nap', 'open'), true);
+});
+
+test('a helper is told by what it runs, never by its arguments or folders', () => {
+  for (const helper of [
+    'caffeinate -i -t 300',
+    '/opt/homebrew/bin/mcp-server-git --repository /work',
+    'node /Users/me/.npm/_npx/ab12/node_modules/@modelcontextprotocol/server-memory/dist/index.js',
+    'npx -y @modelcontextprotocol/server-filesystem /tmp',
+    'uvx mcp-server-fetch',
+    'node /Users/me/.npm/_npx/9f/node_modules/aside/bin/aside mcp',
+    '/usr/local/bin/aside mcp',
+    'python3 -m fastmcp run server.py',
+    '/x/github-mcp-server stdio',
+  ])
+    assert.equal(helperCommand(helper), true, helper);
+  for (const work of [
+    '/bin/sh -c npm run build --prefix /work/mcp-server',
+    '/bin/zsh -c mcp',
+    'node /work/mcp-tools/scripts/dev.js',
+    'npm run dev -- --mcp',
+    'node /work/app/node_modules/vite/bin/vite.js --config mcp.config.ts',
+    'python3 manage.py runserver',
+  ])
+    assert.equal(helperCommand(work), false, work);
+  // A helper's own children are judged too: work started under an MCP server keeps it awake.
+  const table = [
+    ' 100     1 /usr/local/bin/claude',
+    ' 201   100 npx -y @modelcontextprotocol/server-filesystem /tmp',
+    ' 202   201 /bin/sh -c npm run build',
+  ].join('\n');
+  assert.equal(processTree(table, 100), 'busy');
 });

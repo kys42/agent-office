@@ -80,17 +80,57 @@ export interface SleepPrefs {
 /** What runs under a session's agent process. */
 export type ProcessTree = 'quiet' | 'busy' | 'unknown';
 
+/** Shells: never a helper, whatever they run (`sh -c npm run build --prefix …/mcp-server`). */
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'tcsh', 'csh']);
+/** Runtimes and package runners whose first non-option word is what they run. */
+const RUNNERS = new Set(['node', 'bun', 'bunx', 'deno', 'npx', 'pnpx', 'uvx', 'python', 'python3']);
+/** An MCP server's own name: `mcp-server-git`, `github-mcp-server`, `@x/mcp`, `fastmcp`. */
+const MCP_NAME = /(^|[-_.])(fast)?mcp([-_.]|$)/i;
+const base = (word: string) => word.split('/').pop() ?? '';
+
 /**
- * Children an agent runs as part of itself, by command line: MCP servers (`… mcp …`,
- * `…-mcp-server`, `mcp-…`, `@modelcontextprotocol/…`), and `caffeinate` (Claude keeps the Mac awake while it works).
- * Their own descendants count with them (`npx` → `node`, `uvx` → `python`).
+ * The package a script path belongs to (`…/node_modules/@scope/name/dist/index.js` →
+ * `@scope/name`), or the word itself when it names a package (`@scope/name@1`, `name`).
  */
-const HELPER = [
-  /(^|[\s/@_.:-])mcp($|[\s/@_.:-])/i,
-  /modelcontextprotocol/i,
-  /(^|\/)caffeinate(\s|$)/,
-];
-export const helperCommand = (command: string) => HELPER.some((re) => re.test(command));
+function packageOf(word: string): string {
+  const at = word.lastIndexOf('node_modules/');
+  if (at >= 0) {
+    const [scope, name] = word.slice(at + 'node_modules/'.length).split('/');
+    return scope?.startsWith('@') && name ? `${scope}/${name}` : (scope ?? '');
+  }
+  if (word.includes('/') && !word.startsWith('@')) return base(word);
+  return word.replace(/(.)@[^/]*$/, '$1');
+}
+
+/**
+ * A child an agent runs as part of itself, judged by what it executes (never by its other
+ * arguments or folders): `caffeinate` (Claude keeps the Mac awake while it works), or an MCP
+ * server: an executable or package named as one (`mcp-server-git`, `@modelcontextprotocol/…`),
+ * run directly or by a runtime / package runner (`node …/node_modules/<pkg>/…`, `npx -y <pkg>`,
+ * `uvx <pkg>`), or a CLI's own `mcp` subcommand (`aside mcp`). Shells never are.
+ */
+export function helperCommand(command: string): boolean {
+  const words = command.trim().split(/\s+/);
+  const exe = base(words[0] ?? '');
+  if (!exe || SHELLS.has(exe)) return false;
+  if (exe === 'caffeinate') return true;
+  let at = 0;
+  if (RUNNERS.has(exe.replace(/\d+(\.\d+)*$/, ''))) {
+    at = words.findIndex((w, i) => i > 0 && !w.startsWith('-') && w !== 'run');
+    if (at < 0) return false;
+  }
+  const entry = words[at];
+  const pkg = packageOf(entry);
+  if (
+    pkg.startsWith('@modelcontextprotocol/') ||
+    MCP_NAME.test(base(pkg)) ||
+    MCP_NAME.test(pkg.split('/')[0].replace(/^@/, ''))
+  )
+    return true;
+  // Its own `mcp` subcommand: the first word after what it runs.
+  const sub = words.slice(at + 1).find((w) => !w.startsWith('-'));
+  return sub === 'mcp' || sub === 'mcp-server';
+}
 
 /**
  * What runs under `root` in a `ps -axo pid=,ppid=,command=` table: `quiet` when every
@@ -113,13 +153,13 @@ export function processTree(table: string, root: number): ProcessTree {
     children.set(ppid, list);
   }
   if (!seen) return 'unknown';
-  // The agent's own children are judged (through its own binary, when a wrapper started it);
-  // whatever a helper starts is that helper's.
+  // Every descendant is judged, a helper's too: each must be the agent's own binary (a wrapper's
+  // real one) or a helper. Too deep a tree is work.
   const judge = (pid: number, depth: number): boolean =>
     (children.get(pid) ?? []).every((child) => {
-      if (helperCommand(child.command)) return true;
       const exe = child.command.split(/\s+/)[0] ?? '';
-      return depth < 3 && anyAgentCli(exe) && judge(child.pid, depth + 1);
+      const own = helperCommand(child.command) || anyAgentCli(exe);
+      return own && depth < 6 && judge(child.pid, depth + 1);
     });
   return judge(root, 0) ? 'quiet' : 'busy';
 }
@@ -233,7 +273,10 @@ export interface SleptSession {
   alias?: string;
   title?: string;
   project?: TermProject;
-  /** It ran without permission prompts (its agent's skip flag): a wake starts it the same way. */
+  /**
+   * It ran without permission prompts (its agent's skip flag): a wake starts it the same way.
+   * Always written; a record from before it was kept (missing) wakes with prompts.
+   */
   skipPermissions?: boolean;
 }
 
@@ -534,7 +577,7 @@ export class TermSleeper {
       ...(conversation.alias && { alias: conversation.alias }),
       ...(conversation.title && { title: conversation.title }),
       ...(conversation.project && { project: conversation.project }),
-      ...(agentSkips(conversation.provider, stats.argv) && { skipPermissions: true }),
+      skipPermissions: agentSkips(conversation.provider, stats.argv),
     });
     let killed = false;
     try {
