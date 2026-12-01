@@ -90,6 +90,33 @@ test('New previews leave pinned headers reachable without changing the saved loc
   assert.notDeepEqual(third, next);
 });
 
+test('A popup opened from the dock stays above it, even when stepping aside from pinned cards', () => {
+  // Two desks side by side on the dock: the first colleague's card was pinned where it opened.
+  const screen = { x: 0, y: 25, width: 1512, height: 920 };
+  const first = { x: 700, y: 870, width: 30, height: 40 };
+  const second = { ...first, x: 720 };
+  const pinned = popupBounds(first, screen, CARD_SIZE, null);
+  const above = (r: { y: number; height: number }) => r.y + r.height <= second.y - 10;
+  assert.ok(above(pinned));
+  let occupied = [pinned];
+  for (let i = 0; i < 4; i++) {
+    const next = popupBounds(second, screen, CARD_SIZE, null, occupied);
+    // Never down over the desk row (it used to step 40px down and right: #443).
+    assert.ok(above(next), JSON.stringify(next));
+    assert.ok(next.y >= screen.y && next.x >= screen.x);
+    assert.ok(next.x + next.width <= screen.x + screen.width);
+    // Every pinned header stays reachable.
+    for (const r of occupied)
+      assert.ok(Math.abs(r.x - next.x) >= 24 || Math.abs(r.y - next.y) >= 24, JSON.stringify(next));
+    occupied = [...occupied, next];
+  }
+  // A card too tall for the room above the dock is made shorter, never pushed onto it.
+  const tall = { width: 480, height: 2000 };
+  const short = popupBounds(second, screen, tall, null, [pinned]);
+  assert.ok(above(short));
+  assert.ok(short.height < tall.height && short.y >= screen.y);
+});
+
 test('The card pin button cycles off → pinned → on top → off, each with its own action', () => {
   const seen: CardPin[] = [];
   let pin: CardPin = 'off';
@@ -116,6 +143,10 @@ test('A card panel activates the app only when no other window could pull it to 
     assert.equal(cardActivatesApp(pin, []), true, pin);
     // The big office (or a plain pinned card) shown, maybe on another Space: stay on this one.
     assert.equal(cardActivatesApp(pin, [dock, office]), false, pin);
+    assert.equal(cardActivatesApp(pin, [dock, { ...office, here: false }]), false, pin);
+    // Shown on the Space on screen (as at start, beside the pinned cards brought back): activating
+    // moves nothing, so a card brought back takes the keys like one just opened.
+    assert.equal(cardActivatesApp(pin, [dock, { ...office, here: true }]), true, pin);
     // Those are the macOS panels: made non-activating when created.
     const panel = cardWindowStyle('darwin', cardOwnWindow(pin), 'popover', false);
     assert.equal(panel.type, 'panel');

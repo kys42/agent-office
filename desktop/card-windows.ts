@@ -28,6 +28,7 @@ import { floatLayer } from '../src/shared/popup-window.js';
 import { m } from '../src/shared/i18n/index.js';
 import { CardSizeMemory } from './card-size.js';
 import { quiet } from './quiet.js';
+import { onThisSpace, watchSpaces } from './spaces.js';
 import { cardWindowStyle, dropAppMenu, type CardMaterial } from './window-style.js';
 
 export type { CardMaterial };
@@ -99,6 +100,8 @@ export class CardWindows {
       material?: () => CardMaterial;
     },
   ) {
+    // Whether the big office is on the Space on screen, for activating the app (`focus`).
+    watchSpaces();
     this.position = readCardPosition(this.read('card-position.json'));
     this.sizes = new CardSizeMemory(
       readCardSize(this.read('card-size.json')) ?? CARD_SIZE,
@@ -681,5 +684,6 @@ function otherWindows(self: BrowserWindow): OtherAppWindow[] {
       visible: w.isVisible(),
       minimized: w.isMinimized(),
       allSpaces: w.isVisibleOnAllWorkspaces(),
+      here: onThisSpace(w),
     }));
 }
