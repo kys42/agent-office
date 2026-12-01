@@ -9,9 +9,11 @@ import {
   TERM_HOST_PROTOCOL,
   encodeData,
   encodeJson,
+  type DaemonIdentity,
   type ErrorCode,
   type EventMessage,
   type Frame,
+  type HelloResult,
   type ListResult,
   type ResponseMessage,
   type SessionSpec,
@@ -85,6 +87,8 @@ export interface HostDeps {
   onIdle?: () => void;
   /** A session's screen was freed (the daemon may collect garbage soon after). */
   onScreenFreed?: () => void;
+  /** Who this daemon is (its binary, script and app version), told in `hello` and `list`. */
+  identity?: DaemonIdentity;
   log?: (line: string) => void;
 }
 
@@ -274,7 +278,12 @@ export class TermHost implements SessionEvents {
       t: 'res',
       id,
       ok: true,
-      result: { protocol: TERM_HOST_PROTOCOL, pid: process.pid, startedAt: this.startedAt },
+      result: {
+        ...this.deps.identity,
+        protocol: TERM_HOST_PROTOCOL,
+        pid: process.pid,
+        startedAt: this.startedAt,
+      } satisfies HelloResult,
     });
   }
 
@@ -502,7 +511,12 @@ export class TermHost implements SessionEvents {
     const sessions = [...this.sessions.values()].map((s) => s.stats());
     const memory = process.memoryUsage();
     return {
-      daemon: { pid: process.pid, protocol: TERM_HOST_PROTOCOL, startedAt: this.startedAt },
+      daemon: {
+        ...this.deps.identity,
+        pid: process.pid,
+        protocol: TERM_HOST_PROTOCOL,
+        startedAt: this.startedAt,
+      },
       sessions,
       total: {
         sessions: sessions.length,

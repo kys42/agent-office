@@ -16,6 +16,7 @@ import {
   type AttachResult,
   type ErrorCode,
   type ExitInfo,
+  type HelloResult,
   type ListResult,
   type Request,
   type ScreenRead,
@@ -86,7 +87,7 @@ export class TermHostClient {
   }
 
   hello(token: string, client = 'agent-office') {
-    return this.request<{ protocol: number; pid: number; startedAt: number }>({
+    return this.request<HelloResult>({
       op: 'hello',
       protocol: TERM_HOST_PROTOCOL,
       token,
@@ -276,6 +277,8 @@ export interface DaemonCommand {
   execPath: string;
   args: string[];
   env?: NodeJS.ProcessEnv;
+  /** The daemon's script, when known: the app compares its hash with a running daemon's. */
+  script?: string;
 }
 
 /**
@@ -283,10 +286,21 @@ export interface DaemonCommand {
  * folder as main.cjs. A small young generation keeps idle churn from growing RSS (Orca measured
  * ~120 MB without it); `--expose-gc` lets the daemon collect right after freeing a screen.
  */
-export function bundledDaemon(dir = typeof __dirname === 'string' ? __dirname : ''): DaemonCommand {
+export function bundledDaemon(
+  dir = typeof __dirname === 'string' ? __dirname : '',
+  version?: string,
+): DaemonCommand {
+  const script = path.join(dir, 'term-host.cjs');
   return {
     execPath: process.execPath,
-    args: ['--max-semi-space-size=4', '--expose-gc', path.join(dir, 'term-host.cjs')],
+    args: [
+      '--max-semi-space-size=4',
+      '--expose-gc',
+      script,
+      // Told back by the daemon (with its binary and script hash): an update can be noticed.
+      ...(version ? ['--app-version', version] : []),
+    ],
+    script,
   };
 }
 

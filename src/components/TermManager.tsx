@@ -5,6 +5,7 @@ import { useI18n, useSharedLocale } from '../lib/i18n';
 import { isMac } from '../lib/platform';
 import { shortPath } from '../lib/format';
 import { OnTopButton, usePopupOnTop } from './WindowPin';
+import { TermDaemonStatus } from './TermDaemonStatus';
 import {
   BUILTIN_LIST_REFRESH_MS,
   formatBytes,
@@ -327,6 +328,7 @@ export function TermManagerWindow() {
           <X size={13} />
         </button>
       </header>
+      <TermDaemonStatus health={listing?.health} variant="banner" onDone={() => void refresh()} />
       <div className="term-manager-body">
         <nav className="term-manager-list" aria-label={s.list}>
           {hidden && <p className="term-manager-hint">{s.hidden}</p>}
@@ -408,6 +410,11 @@ export function TermManagerWindow() {
                             ) : (
                               <span className="term-manager-state">
                                 {ended ? s.ended : row.windowOpen ? s.windowOpen : s.background}
+                              </span>
+                            )}
+                            {ended && row.failed && (
+                              <span className="term-failed-badge" data-failed={row.failed}>
+                                {t.termDaemon.failure.badge}
                               </span>
                             )}
                             {!asleep && row.rss !== undefined && (

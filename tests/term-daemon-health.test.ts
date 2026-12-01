@@ -1,0 +1,687 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { staleReasons } from '../desktop/term-host/identity.js';
+import type { ListResult } from '../desktop/term-host/protocol.js';
+import {
+  DaemonHandover,
+  planAllowed,
+  planClean,
+  planHandover,
+  type HandoverDeps,
+} from '../desktop/term-handover.js';
+import { TermHealth } from '../desktop/term-health.js';
+import {
+  DaemonControl,
+  daemonPids,
+  type Ask,
+  type ControlDeps,
+} from '../desktop/term-daemon-control.js';
+import { SleepError, type SleepCandidate, type SleptSession } from '../desktop/term-sleep.js';
+import {
+  daemonUpdateMode,
+  freshHealthMemory,
+  healthNotices,
+  parseDaemonAction,
+  type HealthLook,
+  type HealthMemory,
+  updatesByItself,
+} from '../src/shared/term-daemon.js';
+import {
+  classifyLaunchFailure,
+  failureHint,
+  hiddenFailure,
+  lastLines,
+  protectedFolder,
+  quickExit,
+} from '../src/shared/term-failure.js';
+import { setLocale } from '../src/shared/i18n/index.js';
+
+/** The terminal daemon's health (#458): identity, notices, handover plan and run, failures. */
+
+const NOW = 50_000_000;
+const HOME = '/Users/me';
+setLocale('en');
+
+// ---- Identity ------------------------------------------------------------------------------
+
+const exec = { ino: 7, size: 100, mtimeMs: 1_000 };
+const expected = {
+  execPath: '/Applications/Agent Office.app/Contents/MacOS/Agent Office',
+  build: 'abc',
+  version: '1.0.0',
+};
+
+test('a daemon from before identity reporting is outdated', () => {
+  assert.deepEqual(staleReasons({}, expected, null), ['unreported']);
+});
+
+test('the daemon this app would start is current', () => {
+  assert.deepEqual(
+    staleReasons(
+      { execPath: expected.execPath, exec, build: 'abc', version: '1.0.0' },
+      expected,
+      exec,
+    ),
+    [],
+  );
+});
+
+test('another executable, a missing or replaced one, another build or version is outdated', () => {
+  const same = { execPath: expected.execPath, exec, build: 'abc', version: '1.0.0' };
+  assert.deepEqual(
+    staleReasons(
+      { ...same, execPath: '/tmp/Agent Office.prev30.app/Contents/MacOS/Agent Office' },
+      expected,
+      exec,
+    ),
+    ['moved'],
+  );
+  // The bundle was moved aside: nothing at the path it reported.
+  assert.deepEqual(staleReasons(same, expected, null), ['missing']);
+  // Reinstalled in place: the same path holds another file (the incident: a new signature).
+  assert.deepEqual(staleReasons(same, expected, { ...exec, ino: 8 }), ['replaced']);
+  assert.deepEqual(staleReasons(same, expected, { ...exec, mtimeMs: 2_000 }), ['replaced']);
+  assert.deepEqual(staleReasons({ ...same, build: 'old' }, expected, exec), ['build']);
+  assert.deepEqual(staleReasons({ ...same, version: '0.9.0' }, expected, exec), ['version']);
+  // Links resolve before the paths are compared.
+  assert.deepEqual(
+    staleReasons({ ...same, execPath: '/Applications/link' }, expected, exec, (f) =>
+      f === '/Applications/link' ? expected.execPath : f,
+    ),
+    [],
+  );
+});
+
+// ---- Notices -------------------------------------------------------------------------------
+
+const run = (looks: (HealthLook & { expected?: boolean })[]) => {
+  let memory: HealthMemory = freshHealthMemory();
+  const said: string[][] = [];
+  for (const look of looks) {
+    const next = healthNotices(memory, look, look.expected);
+    memory = next.memory;
+    said.push(next.notices);
+  }
+  return said;
+};
+
+test('an earlier install’s daemon is said once per daemon', () => {
+  assert.deepEqual(
+    run([
+      { state: 'outdated', pid: 10, live: 1 },
+      { state: 'outdated', pid: 10, live: 1 },
+      { state: 'outdated', pid: 11, live: 0 },
+    ]),
+    [['outdated'], [], ['outdated']],
+  );
+});
+
+test('an end while sessions ran is a crash, the app’s own stop is not, and recovery is said', () => {
+  assert.deepEqual(
+    run([
+      { state: 'current', pid: 1, live: 2 },
+      { state: 'off', live: 0 },
+      { state: 'off', live: 0 },
+      { state: 'current', pid: 2, live: 1 },
+    ]),
+    [[], ['crashed'], [], ['recovered']],
+  );
+  assert.deepEqual(
+    run([
+      { state: 'outdated', pid: 1, live: 2 },
+      { state: 'off', live: 0, expected: true },
+    ]),
+    [['outdated'], []],
+  );
+  // An idle daemon exiting by itself (no live session) is no news.
+  assert.deepEqual(
+    run([
+      { state: 'current', pid: 1, live: 0 },
+      { state: 'off', live: 0 },
+    ]),
+    [[], []],
+  );
+});
+
+test('no answer is said after three looks, then recovery', () => {
+  assert.deepEqual(
+    run([
+      { state: 'current', pid: 1, live: 1 },
+      { state: 'disconnected', live: 0 },
+      { state: 'disconnected', live: 0 },
+      { state: 'disconnected', live: 0 },
+      { state: 'disconnected', live: 0 },
+      { state: 'current', pid: 1, live: 1 },
+    ]),
+    [[], [], [], ['lost'], [], ['recovered']],
+  );
+});
+
+test('modes and actions are checked', () => {
+  assert.equal(daemonUpdateMode(undefined), 'auto');
+  assert.equal(daemonUpdateMode('ask'), 'ask');
+  assert.equal(daemonUpdateMode('bogus'), 'auto');
+  assert.equal(parseDaemonAction('update'), 'update');
+  assert.throws(() => parseDaemonAction('shutdown'));
+});
+
+// ---- Handover plan -------------------------------------------------------------------------
+
+const conversation = {
+  id: 's1',
+  provider: 'claude',
+  nativeId: '0f8a3c1e-1111-4222-8333-944455556666',
+  status: 'ready',
+  updatedAt: NOW - 600_000,
+  name: '버터',
+};
+const candidate = (over: Partial<SleepCandidate> = {}): SleepCandidate => ({
+  id: 'ao-1',
+  live: true,
+  program: 'claude',
+  command: '/usr/local/bin/claude',
+  tree: 'quiet',
+  attached: 1,
+  shown: true,
+  lastActivity: NOW - 600_000,
+  conversations: [conversation],
+  ...over,
+});
+const names = (c: SleepCandidate) => c.conversations[0]?.name ?? c.program;
+
+test('a handover moves quiet resumable sessions, waits for work, and lists what cannot move', () => {
+  const plan = planHandover(
+    [
+      // Shown in a window: it moves all the same (the window follows it).
+      candidate(),
+      candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
+      candidate({ id: 'ao-3', tree: 'busy' }),
+      candidate({ id: 'ao-4', lastActivity: NOW - 1_000 }),
+      candidate({ id: 'ao-5', program: 'zsh', command: '/bin/zsh', conversations: [] }),
+      candidate({ id: 'ao-6', live: false }),
+    ],
+    { now: NOW, quietMs: 60_000, canResume: true, name: names },
+  );
+  assert.deepEqual(
+    plan.move.map((s) => s.id),
+    ['ao-1'],
+  );
+  assert.deepEqual(
+    plan.wait.map((s) => [s.id, s.why]),
+    [
+      ['ao-2', 'busy'],
+      ['ao-3', 'busy'],
+      ['ao-4', 'active'],
+    ],
+  );
+  assert.deepEqual(
+    plan.lose.map((s) => [s.id, s.why, s.name]),
+    [['ao-5', 'unknown', 'zsh']],
+  );
+  assert.equal(planClean(plan), false);
+  assert.equal(planAllowed(plan, new Set(['ao-5'])), false);
+});
+
+test('with the built-in launch off nothing can come back', () => {
+  const plan = planHandover([candidate()], {
+    now: NOW,
+    quietMs: 60_000,
+    canResume: false,
+    name: names,
+  });
+  assert.deepEqual(
+    plan.lose.map((s) => s.why),
+    ['off'],
+  );
+});
+
+test('consent covers only the sessions it named', () => {
+  const plan = { move: [], wait: [], lose: [{ id: 'a', name: '' }] };
+  assert.equal(planAllowed(plan, new Set(['a'])), true);
+  assert.equal(planAllowed(plan, new Set(['b'])), false);
+  assert.equal(planClean({ move: [{ id: 'x', name: '' }], wait: [], lose: [] }), true);
+});
+
+// ---- Handover run --------------------------------------------------------------------------
+
+function handoverDeps(candidates: SleepCandidate[], over: Partial<HandoverDeps> = {}) {
+  const calls: string[] = [];
+  const records: SleptSession[] = [];
+  const deps: HandoverDeps = {
+    look: async () => candidates,
+    canResume: () => true,
+    name: names,
+    view: (id) => ({ window: id === 'ao-1', manager: false }),
+    handOver: async (id, view, force) => {
+      calls.push(`handOver:${id}${force ? ':force' : ''}`);
+      records.push({
+        id,
+        provider: 'claude',
+        nativeId: conversation.nativeId,
+        cwd: '/w',
+        program: 'claude',
+        startedAt: 0,
+        at: NOW,
+        officeId: 's1',
+        name: '버터',
+        handover: view,
+      });
+      return true;
+    },
+    shutdown: async () => {
+      calls.push('shutdown');
+      return true;
+    },
+    records: () => records,
+    wake: async (id) => {
+      calls.push(`wake:${id}`);
+      records.splice(
+        records.findIndex((r) => r.id === id),
+        1,
+      );
+      return `new-${id}`;
+    },
+    reattach: async (id, view) =>
+      void calls.push(`reattach:${id}:${view.window ? 'window' : 'manager'}`),
+    now: () => NOW,
+    ...over,
+  };
+  return { deps, calls, records };
+}
+
+test('a clean handover moves, stops the old daemon, then wakes and reattaches', async () => {
+  const { deps, calls } = handoverDeps([candidate(), candidate({ id: 'ao-2', shown: false })]);
+  const handover = new DaemonHandover(deps);
+  const result = await handover.run();
+  assert.equal(result.state, 'done');
+  assert.equal(result.moved, 2);
+  assert.deepEqual(calls, ['handOver:ao-1', 'handOver:ao-2', 'shutdown']);
+  const woke = await handover.wakeAll();
+  assert.deepEqual(woke, { woke: 2, failed: 0, errors: [] });
+  assert.deepEqual(calls.slice(3), ['wake:ao-1', 'reattach:new-ao-1:window', 'wake:ao-2']);
+});
+
+test('a handover never ends work without the person: blocked, nothing ended', async () => {
+  const { deps, calls } = handoverDeps([
+    candidate(),
+    candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
+  ]);
+  const handover = new DaemonHandover(deps);
+  const result = await handover.run();
+  assert.equal(result.state, 'blocked');
+  assert.deepEqual(calls, []);
+  // Waiting: it goes ahead by itself once nothing waits.
+  handover.waitForQuiet();
+  assert.equal(handover.pending, true);
+  assert.equal(await handover.tick(), null);
+  assert.deepEqual(calls, []);
+});
+
+test('forced, the work that can be resumed is resumed too, and the old daemon stops', async () => {
+  const { deps, calls } = handoverDeps([
+    candidate(),
+    candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
+    candidate({ id: 'ao-3', program: 'zsh', command: '/bin/zsh', conversations: [] }),
+  ]);
+  const result = await new DaemonHandover(deps).run({ force: true });
+  assert.equal(result.state, 'done');
+  assert.equal(result.lost, 1);
+  assert.deepEqual(calls, ['handOver:ao-1:force', 'handOver:ao-2:force', 'shutdown']);
+});
+
+test('a session that changed since the plan stops the handover before the daemon does', async () => {
+  const { deps, calls } = handoverDeps([candidate(), candidate({ id: 'ao-2' })], {
+    handOver: async (id) => {
+      calls.push(`handOver:${id}`);
+      if (id === 'ao-2') throw new SleepError('active', 'active just now');
+      return true;
+    },
+  });
+  const handover = new DaemonHandover(deps);
+  const result = await handover.run();
+  assert.equal(result.state, 'blocked');
+  assert.equal(result.moved, 1);
+  assert.ok(!calls.includes('shutdown'));
+  assert.equal(handover.pending, true);
+});
+
+test('a waiting handover goes ahead once its sessions are free', async () => {
+  let busy = true;
+  const list = () => [
+    candidate(),
+    candidate({
+      id: 'ao-2',
+      conversations: [{ ...conversation, status: busy ? 'work' : 'ready' }],
+    }),
+  ];
+  const { deps, calls } = handoverDeps([], { look: async () => list() });
+  const handover = new DaemonHandover(deps);
+  handover.waitForQuiet();
+  assert.equal(await handover.tick(), null);
+  busy = false;
+  const result = await handover.tick();
+  assert.equal(result?.state, 'done');
+  assert.deepEqual(calls, ['handOver:ao-1', 'handOver:ao-2', 'shutdown']);
+  assert.equal(handover.pending, false);
+});
+
+// ---- The watch -----------------------------------------------------------------------------
+
+const listing = (over: Partial<ListResult['daemon']> = {}, live = 1): ListResult => ({
+  daemon: { pid: 42, protocol: 2, startedAt: NOW - 3_600_000, ...over },
+  sessions: Array.from({ length: live }, (_, i) => ({
+    id: `ao-${i + 1}`,
+    pid: 100 + i,
+    argv: ['claude'],
+    cwd: '/w',
+    cols: 80,
+    rows: 24,
+    createdAt: NOW - 600_000,
+    scrollbackLines: 0,
+    approxBytes: 0,
+    bytesIn: 0,
+    bytesOut: 0,
+    bytesWritten: 0,
+    droppedBytes: 0,
+    attached: 0,
+  })),
+  total: {
+    sessions: live,
+    live,
+    clients: 1,
+    scrollbackLines: 0,
+    approxBytes: 0,
+    bytesIn: 0,
+    bytesOut: 0,
+    rss: 0,
+    heapUsed: 0,
+    arrayBuffers: 0,
+  },
+});
+
+test('the watch says an earlier daemon and hands it over by itself only on auto', async () => {
+  for (const mode of ['auto', 'ask'] as const) {
+    const { deps, calls } = handoverDeps([candidate()]);
+    const notices: string[] = [];
+    const updated: number[] = [];
+    const health = new TermHealth({
+      listing: async () => listing(),
+      staleness: (d) => (d.execPath ? [] : ['unreported']),
+      mode: () => mode,
+      autoAllowed: () => true,
+      handover: new DaemonHandover(deps),
+      notify: (n) => notices.push(n),
+      updated: (r) => updated.push(r.woke),
+      now: () => NOW,
+    });
+    await health.tick();
+    assert.deepEqual(notices, ['outdated']);
+    assert.equal(health.health.state, 'outdated');
+    assert.deepEqual(health.health.reasons, ['unreported']);
+    if (mode === 'auto') {
+      assert.deepEqual(calls, [
+        'handOver:ao-1',
+        'shutdown',
+        'wake:ao-1',
+        'reattach:new-ao-1:window',
+      ]);
+      assert.deepEqual(updated, [1]);
+    } else assert.deepEqual(calls, []);
+  }
+});
+
+test('a lookup elsewhere feeds the watch without a look of its own', () => {
+  const { deps } = handoverDeps([]);
+  const notices: string[] = [];
+  const health = new TermHealth({
+    listing: async () => {
+      throw new Error('never asked');
+    },
+    staleness: () => [],
+    mode: () => 'ask',
+    autoAllowed: () => true,
+    handover: new DaemonHandover(deps),
+    notify: (n) => notices.push(n),
+    updated: () => {},
+    now: () => NOW,
+  });
+  health.observe(listing({ execPath: '/x' }, 2));
+  assert.equal(health.health.state, 'current');
+  assert.equal(health.health.live, 2);
+  health.observe(null);
+  assert.deepEqual(notices, ['crashed']);
+  // Ended while sessions ran: disconnected until one answers again.
+  assert.equal(health.health.state, 'disconnected');
+  health.observe(listing({ execPath: '/x' }, 0));
+  assert.deepEqual(notices, ['crashed', 'recovered']);
+});
+
+// ---- Control: update, preflight ------------------------------------------------------------
+
+function control(
+  over: { list?: ListResult | null; candidates?: SleepCandidate[]; mode?: 'auto' | 'ask' } = {},
+) {
+  const { deps: h, calls, records } = handoverDeps(over.candidates ?? [candidate()]);
+  const notified: string[] = [];
+  const asked: string[] = [];
+  const deps: ControlDeps = {
+    builtin: {
+      listing: async () => (over.list === undefined ? listing() : over.list),
+      staleness: (d) => (d.execPath ? [] : ['unreported']),
+      lastScreen: async () => null,
+      shutdown: async () => {
+        calls.push('shutdown');
+        return true;
+      },
+    },
+    handover: h,
+    prefs: () => ({ builtinTerminal: true, builtinTerminalDaemonUpdate: over.mode ?? 'auto' }),
+    notify: (n) => notified.push(n.title),
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => false,
+    home: HOME,
+    platform: 'darwin',
+    now: () => NOW,
+  };
+  const answers: number[] = [];
+  const ask: Ask = async (o) => {
+    asked.push(o.title);
+    return answers.shift() ?? 0;
+  };
+  return { control: new DaemonControl(deps), calls, records, notified, asked, answers, ask };
+}
+
+test('update asks when work waits: cancelled, nothing ends', async () => {
+  const c = control({
+    candidates: [
+      candidate(),
+      candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
+    ],
+  });
+  const result = await c.control.update(c.ask);
+  assert.equal(result.done, false);
+  assert.deepEqual(c.asked, ['Update the terminal host']);
+  assert.deepEqual(c.calls, []);
+});
+
+test('update when quiet waits; forced asks twice, then moves everything', async () => {
+  const work = [
+    candidate(),
+    candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] }),
+  ];
+  const waiting = control({ candidates: work });
+  waiting.answers.push(1);
+  const later = await waiting.control.update(waiting.ask);
+  assert.equal(later.done, false);
+  assert.match(later.note, /Waiting for 1 session/);
+  assert.equal(waiting.control.handover.pending, true);
+  assert.deepEqual(waiting.calls, []);
+
+  const forced = control({ candidates: work });
+  forced.answers.push(2, 1);
+  const now = await forced.control.update(forced.ask);
+  assert.equal(now.done, true);
+  assert.deepEqual(forced.asked, ['Update the terminal host', 'Update now?']);
+  assert.deepEqual(forced.calls.slice(0, 3), [
+    'handOver:ao-1:force',
+    'handOver:ao-2:force',
+    'shutdown',
+  ]);
+});
+
+test('a launch into Documents with an earlier daemon hands over first (auto, nothing asked)', async () => {
+  const c = control();
+  await c.control.preflight(
+    { kind: 'new', provider: 'claude', cwd: `${HOME}/Documents/app` } as never,
+    c.ask,
+  );
+  assert.deepEqual(c.asked, []);
+  assert.deepEqual(c.calls.slice(0, 2), ['handOver:ao-1', 'shutdown']);
+});
+
+test('a launch elsewhere, or with a current daemon, is not held', async () => {
+  const c = control();
+  await c.control.preflight(
+    { kind: 'new', provider: 'claude', cwd: `${HOME}/work/app` } as never,
+    c.ask,
+  );
+  const current = control({ list: listing({ execPath: '/x' }) });
+  await current.control.preflight(
+    { kind: 'new', provider: 'claude', cwd: `${HOME}/Documents/app` } as never,
+    current.ask,
+  );
+  assert.deepEqual([...c.calls, ...current.calls], []);
+});
+
+test('on ask, a launch into a protected folder asks: cancel leaves the launch', async () => {
+  const c = control({ mode: 'ask' });
+  await assert.rejects(
+    c.control.preflight(
+      { kind: 'new', provider: 'claude', cwd: `${HOME}/Desktop/x` } as never,
+      c.ask,
+    ),
+    /Not started/,
+  );
+  assert.deepEqual(c.asked, ['The terminal host is an earlier version']);
+  // Start anyway.
+  c.answers.push(1);
+  await c.control.preflight(
+    { kind: 'new', provider: 'claude', cwd: `${HOME}/Desktop/x` } as never,
+    c.ask,
+  );
+  assert.deepEqual(c.calls, []);
+});
+
+test('a stuck daemon is found by the pid it reported or by its socket, never anything else', () => {
+  const table = [
+    '  10 agent-office-term-host',
+    '  11 /x/Agent Office --expose-gc /x/term-host.cjs --dir /d --socket /d/v2.sock',
+    '  12 vim --socket /d/v2.sock',
+    '  13 /x/Agent Office /x/term-host.cjs --dir /e --socket /e/v2.sock',
+  ].join('\n');
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 10), [10]);
+  assert.deepEqual(daemonPids(table, '/d/v2.sock'), [11]);
+  // A reported pid that is no terminal host now (reused): the socket decides.
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 12), [11]);
+  assert.deepEqual(daemonPids(table, '/nope.sock'), []);
+});
+
+// ---- Launch failures -----------------------------------------------------------------------
+
+const failure = (
+  lines: string[],
+  over: Partial<Parameters<typeof classifyLaunchFailure>[0]> = {},
+) =>
+  classifyLaunchFailure({
+    session: 'ao-9',
+    lines,
+    code: 1,
+    signal: null,
+    seconds: 0.4,
+    cwd: `${HOME}/Documents/proj`,
+    program: 'claude',
+    home: HOME,
+    daemonOutdated: false,
+    mac: true,
+    ...over,
+  });
+
+test('the incident: EINTR in Documents with an earlier daemon offers the daemon update', () => {
+  const f = failure(
+    ["Can't read the current directory (EINTR). Start Claude Code from a different directory."],
+    { daemonOutdated: true },
+  );
+  assert.equal(f.kind, 'folder-access');
+  assert.equal(f.folder, 'documents');
+  assert.deepEqual(f.actions, ['daemon-update']);
+  assert.equal(failureHint(f), 'outdated');
+});
+
+test('folder access with a current daemon points at Files and Folders on macOS', () => {
+  const f = failure(['Error: EPERM: operation not permitted, uv_cwd']);
+  assert.equal(f.kind, 'folder-access');
+  assert.deepEqual(f.actions, ['privacy-settings']);
+  assert.equal(failureHint(f), 'privacy');
+  assert.deepEqual(failure(['EPERM'], { mac: false }).actions, []);
+  assert.equal(failureHint(failure(['EPERM'], { mac: false })), 'folder');
+});
+
+test('a missing program, and anything else, are told apart', () => {
+  assert.equal(failure(['zsh: command not found: claude'], { code: 127 }).kind, 'not-found');
+  assert.equal(failure([], { code: 127 }).kind, 'not-found');
+  const generic = failure(['Error: invalid API key'], { cwd: '/tmp/x' });
+  assert.equal(generic.kind, 'generic');
+  assert.deepEqual(generic.actions, []);
+  assert.equal(failureHint(generic), 'generic');
+  // No clue in its output, but a protected folder and an earlier daemon: the update is offered.
+  const hinted = failure(['bye'], { daemonOutdated: true });
+  assert.equal(hinted.kind, 'generic');
+  assert.deepEqual(hinted.actions, ['daemon-update']);
+  assert.equal(failureHint(hinted), 'outdated');
+});
+
+test('protected folders, quick exits and the lines kept', () => {
+  assert.equal(protectedFolder(`${HOME}/Documents`, HOME), 'documents');
+  assert.equal(protectedFolder(`${HOME}/Desktop/a`, HOME), 'desktop');
+  assert.equal(protectedFolder(`${HOME}/Downloads/a`, HOME), 'downloads');
+  assert.equal(
+    protectedFolder(`${HOME}/Library/Mobile Documents/com~apple~CloudDocs/x`, HOME),
+    'icloud',
+  );
+  assert.equal(protectedFolder('/Volumes/USB/x', HOME), 'volume');
+  assert.equal(protectedFolder(`${HOME}/DocumentsX`, HOME), null);
+  assert.equal(protectedFolder(`${HOME}/work`, HOME), null);
+  assert.equal(quickExit({ startedAt: 0, exit: { at: 2_000 } }), true);
+  assert.equal(quickExit({ startedAt: 0, exit: { at: 60_000 } }), false);
+  assert.equal(quickExit({ startedAt: 0 }), false);
+  assert.deepEqual(lastLines(['', 'a', '', 'b', '', '']), ['a', '', 'b']);
+  assert.equal(lastLines(Array.from({ length: 40 }, (_, i) => `${i}`)).length, 12);
+  const hidden = hiddenFailure(failure(['secret']));
+  assert.deepEqual([hidden.lines, hidden.cwd, hidden.program, hidden.hidden], [[], '', '', true]);
+});
+
+test('only an app that is gone or replaced is handed over by itself (never between two copies)', async () => {
+  assert.equal(updatesByItself(['unreported']), true);
+  assert.equal(updatesByItself(['missing', 'moved']), true);
+  assert.equal(updatesByItself(['replaced']), true);
+  assert.equal(updatesByItself(['moved']), false);
+  assert.equal(updatesByItself(['build', 'version']), false);
+  const { deps, calls } = handoverDeps([candidate()]);
+  const notices: string[] = [];
+  const health = new TermHealth({
+    listing: async () => listing({ execPath: '/Other/Agent Office' }),
+    staleness: () => ['moved'],
+    mode: () => 'auto',
+    autoAllowed: () => true,
+    handover: new DaemonHandover(deps),
+    notify: (n) => notices.push(n),
+    updated: () => {},
+    now: () => NOW,
+  });
+  await health.tick();
+  assert.deepEqual(notices, ['outdated']);
+  assert.deepEqual(calls, []);
+});

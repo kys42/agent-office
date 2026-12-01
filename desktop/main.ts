@@ -55,6 +55,10 @@ import {
   type SleptSession,
 } from './term-sleep.js';
 import { parseTermCommand, validTermInput } from '../src/shared/term-view.js';
+import { DaemonControl, HEALTH_TICK_MS, daemonPids, type Ask } from './term-daemon-control.js';
+import { parseDaemonAction } from '../src/shared/term-daemon.js';
+import { quickExit } from '../src/shared/term-failure.js';
+import { buildDetails } from '../src/shared/app-health.js';
 import { ReaderWindows } from './reader-windows.js';
 import {
   parseReaderTarget,
@@ -417,8 +421,70 @@ else {
     screen.on('display-metrics-changed', reseat);
   });
 }
+/** The app version with its build's commit (release.json), told to a daemon this app starts. */
+function daemonVersion() {
+  let commit: string | null = null;
+  try {
+    const file = path.join(process.resourcesPath ?? '', 'release.json');
+    commit = buildDetails(JSON.parse(readFileSync(file, 'utf8'))).commit;
+  } catch {
+    /* Development builds have no release metadata. */
+  }
+  return commit ? `${app.getVersion()}+${commit.slice(0, 12)}` : app.getVersion();
+}
+/**
+ * Ends a terminal daemon that no longer answers (#458, a restart the person confirmed): the
+ * process serving this app's socket (by the pid it last reported, or its `--socket` argument),
+ * SIGTERM, then SIGKILL. Only a process that is a terminal host is ever signalled.
+ */
+async function terminateDaemon(builtin: TermBuiltin, knownPid?: number): Promise<boolean> {
+  const table = await runCommand('/bin/ps', ['-axo', 'pid=,command='], {
+    maxBuffer: 16_000_000,
+  }).catch(() => '');
+  const pids = daemonPids(table, builtin.socketPath, knownPid);
+  if (!pids.length) return false;
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const gone = async (ms: number) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!pids.some(alive)) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return !pids.some(alive);
+  };
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
+  }
+  if (await gone(6_000)) return true;
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
+  }
+  return gone(2_000);
+}
 /** Opens the terminal manager (set once the built-in terminal views exist). */
 let openTermManager: (() => Promise<unknown>) | undefined;
+/** The tray's line while the terminal daemon needs the person (#458): an earlier version, no answer. */
+let trayDaemon: { label: string; click: () => void } | null = null;
+function setTrayDaemon(item: { label: string; click: () => void } | null) {
+  if (trayDaemon?.label === item?.label) return;
+  trayDaemon = item;
+  buildTray();
+}
 /** The tray's 터미널 관리 창 item is live only with the experimental setting on, and while content shows. */
 const termTrayOn = (prefs = delivery.latest?.preferences) =>
   builtinSupported() && prefs?.builtinTerminal === true && !prefs?.privacy;
@@ -428,9 +494,15 @@ function buildTray(prefs = delivery.latest?.preferences) {
   if (!tray || tray.isDestroyed()) return;
   const t = m().desktop.tray;
   trayTermShown = termTrayOn(prefs);
-  tray.setToolTip(t.tooltip);
+  tray.setToolTip(trayDaemon ? `${t.tooltip} · ${trayDaemon.label}` : t.tooltip);
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...(trayDaemon
+        ? [
+            { label: `⚠︎ ${trayDaemon.label}`, click: trayDaemon.click },
+            { type: 'separator' as const },
+          ]
+        : []),
       { label: t.open, click: () => showMain() },
       { label: t.pet, click: () => showDock('pet') },
       { label: t.row, click: () => showDock('row') },
@@ -1070,7 +1142,7 @@ const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocato
 function setupBuiltinViews(
   builtin: TermBuiltin,
   resumeAsleep: (record: SleptSession) => Promise<string | null>,
-) {
+): DaemonControl | undefined {
   const views = new TermViews({ connect: () => builtin.connectView() });
   app.on('before-quit', () => views.dispose());
   if (!builtinSupported()) return;
@@ -1316,6 +1388,108 @@ function setupBuiltinViews(
     },
   });
   /**
+   * The daemon's health and handing it over (#458, desktop/term-daemon-control.ts): an earlier
+   * install's daemon is said (banners, a notification, the tray) and moved to a new one, by
+   * itself when nothing would be asked, else through main's dialogs; a session that ended right
+   * after it started is explained.
+   */
+  const daemonCtl = new DaemonControl({
+    builtin,
+    handover: {
+      look: async () => ((await builtin.listing(true, false)) ? sleeper.look() : null),
+      canResume: () => delivery.latest?.preferences?.builtinTerminal === true,
+      // Names only while screen content shows (the dialogs then say "Session 1, 2").
+      name: (c) => {
+        if (delivery.latest?.preferences?.privacy) return '';
+        const a = c.conversations[0];
+        return a ? a.alias || a.name || a.title || c.program : c.program;
+      },
+      view: (id) => ({
+        window: termWindows.has(id),
+        manager: termManager.selected?.session === id,
+      }),
+      handOver: (id, view, force) => sleeper.handOver(id, view, force),
+      records: () => sleeper.asleep().filter((r) => r.handover),
+      wake: (id) => sleeper.wake(id),
+      reattach: async (id, view) => {
+        if (delivery.latest?.preferences?.privacy) return;
+        if (view.manager) await showManager(id);
+        else if (view.window) await showWindow(id);
+      },
+    },
+    prefs: () => delivery.latest?.preferences ?? null,
+    notify: (notice) => notifier?.app(notice),
+    openSettings: () => showSettings('builtin'),
+    show: (id) => builtin.show!(id),
+    openSystem: (url) => shell.openExternal(url),
+    tray: (item) => setTrayDaemon(item),
+    terminate: (): Promise<boolean> => terminateDaemon(builtin, daemonCtl.status().pid),
+    home: os.homedir(),
+    platform: process.platform,
+  });
+  builtin.observer = (list) => daemonCtl.observe(list);
+  // A first look shortly after start (an earlier install's daemon is found then), then only
+  // while there is something to watch (an idle daemon is left alone to exit).
+  const daemonStart = setTimeout(() => {
+    void daemonCtl
+      .tick()
+      .then(() => daemonCtl.resumeLeftovers())
+      .catch(() => undefined);
+  }, 5_000);
+  const daemonTimer = setInterval(
+    () => void daemonCtl.tick().catch(() => undefined),
+    HEALTH_TICK_MS,
+  );
+  daemonTimer.unref?.();
+  app.on('before-quit', () => {
+    clearTimeout(daemonStart);
+    clearInterval(daemonTimer);
+  });
+  /** Main's dialog, over the window that asked (or on its own). */
+  const askFrom =
+    (sender?: Electron.WebContents): Ask =>
+    async (options) => {
+      const window = sender ? BrowserWindow.fromWebContents(sender) : null;
+      const answer = window
+        ? await dialog.showMessageBox(window, options)
+        : await dialog.showMessageBox(options);
+      return answer.response;
+    };
+  /**
+   * The daemon's state and actions, for Settings, the manager and a terminal window (its failure
+   * card): `health`, `act` (update, restart, cancel, the Files and Folders pane) and `failure`
+   * (why the window's own session ended right after it started).
+   */
+  ipcMain.handle('office:term-daemon', async (e, op: unknown, arg: unknown) => {
+    const fromTerm =
+      (termWindows.owns(e.sender) || termManager.owns(e.sender)) &&
+      e.senderFrame === e.sender.mainFrame;
+    if (!fromTerm) trusted(e);
+    switch (op) {
+      case 'health':
+        return daemonCtl.details();
+      case 'act': {
+        let action;
+        try {
+          action = parseDaemonAction(arg);
+        } catch {
+          throw new Error(m().desktop.badRequest);
+        }
+        return daemonCtl.act(action, askFrom(e.sender));
+      }
+      case 'failure': {
+        if (!fromTerm) throw new Error(m().desktop.untrustedWindow);
+        // The window's own session, or the one the manager shows.
+        const session = termManager.owns(e.sender)
+          ? termManager.selected?.session
+          : termWindows.target(e.sender).session;
+        return session ? daemonCtl.failure(session) : null;
+      }
+      default:
+        throw new Error(m().desktop.badRequest);
+    }
+  });
+  /**
    * Settings › 내장 터미널: the daemon's sessions (desktop/term-list.ts) and the actions on one.
    * Only the office's own windows ask; nothing here starts a daemon.
    */
@@ -1354,6 +1528,11 @@ function setupBuiltinViews(
       sleeping: () => sleepOffered(),
       wakeable: () => delivery.latest?.preferences?.builtinTerminal === true,
     });
+    // The daemon's state (banners, Settings' status line), and rows that ended right after they
+    // started (a failure the card explains).
+    result.health = daemonCtl.status();
+    for (const row of result.sessions)
+      if (row.exit && quickExit(row)) row.failed = daemonCtl.known(row.id)?.kind ?? 'generic';
     // An asleep conversation running again in a live session (resumed some other way) is
     // forgotten: its row would only offer to start it twice.
     if (!result.hidden)
@@ -1510,6 +1689,7 @@ function setupBuiltinViews(
     }
     if (validTermInput(viewId, data)) views.write(e.sender.id, viewId as string, data);
   });
+  return daemonCtl;
 }
 /**
  * The bookmark reader's windows (docs/development/POPUP-CARDS.md · 옆에 뜨는 팝업 창): a window
@@ -1905,11 +2085,13 @@ function setupIPC() {
    */
   const builtinTerminals = new TermBuiltin({
     dataDir: process.env.AGENT_OFFICE_DATA_DIR ?? app.getPath('userData'),
+    // Told to a daemon this app starts and compared with a running one (#458).
+    version: daemonVersion(),
   });
   useBuiltinTerminals(builtinTerminals);
   // Its sessions keep running in the daemon: only this app's connection ends.
   app.on('before-quit', () => builtinTerminals.close());
-  setupBuiltinViews(builtinTerminals, (record) => resumeAsleep(record));
+  const daemonControl = setupBuiltinViews(builtinTerminals, (record) => resumeAsleep(record));
   /** Every launch of this app (#318): one core, one queue, one pending record. */
   const launchCore = new LaunchCore({
     destinations: {
@@ -1922,9 +2104,20 @@ function setupIPC() {
         binary: defaultResumeDeps.binary,
         version: cliVersion,
         directory: defaultResumeDeps.directory,
+        // An earlier install's daemon cannot read protected folders: handed over first (#458).
+        preflight: async (target) =>
+          daemonControl?.preflight(
+            target,
+            target.background
+              ? null
+              : async (options) => (await dialog.showMessageBox(options)).response,
+          ),
+        diagnose: async (id) => (await daemonControl?.launchMessage(id)) ?? null,
         // A new session's window opens unless the person chose to start it hidden. A wake from
         // sleep shows its session itself (where it was asked from).
         opened: (id, target) => {
+          // Ended right after it started: said, and its window or the manager says why.
+          daemonControl?.watchLaunch(id);
           const wake = waking.get(`${target.provider}:${target.nativeId ?? ''}`);
           if (wake) return wake(id);
           if (delivery.latest?.preferences?.builtinTerminalWindow !== false)

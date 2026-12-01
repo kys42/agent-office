@@ -8,7 +8,22 @@ import {
   type DaemonCommand,
 } from './term-host/client.js';
 import { termHostPaths } from './term-host/endpoint.js';
-import type { ListResult, ScreenRead, SessionSpec, SessionStats } from './term-host/protocol.js';
+import {
+  fileIdentity,
+  realPath,
+  scriptBuild,
+  staleReasons,
+  type ExpectedDaemon,
+  type StaleReason,
+} from './term-host/identity.js';
+import type {
+  DaemonIdentity,
+  ListResult,
+  ScreenRead,
+  SessionSpec,
+  SessionStats,
+} from './term-host/protocol.js';
+import { restoreText } from './term-host/screen-text.js';
 
 /**
  * The built-in terminal as the rest of the main process sees it (#401): the terminal host
@@ -53,6 +68,8 @@ export interface TermBuiltinOptions {
   platform?: string;
   /** How a launch starts the daemon (the packaged one when left out). */
   daemon?: DaemonCommand;
+  /** The app's version, given to a daemon this app starts (and compared with a running one). */
+  version?: string;
   /** Tests: the connection and the clock. */
   connect?: (options: ConnectOptions) => Promise<TermHostClient>;
   socketExists?: (socket: string) => boolean;
@@ -72,15 +89,23 @@ export const builtinSupported = (platform: string = process.platform) =>
 export class TermBuiltin implements BuiltinTerminals {
   /** Set by main once it can open a terminal window (see `BuiltinTerminals.show`). */
   show?: (sessionId: string) => Promise<string>;
+  /** Told every fresh list (null: no daemon) or failure to get one (#458, the health watch). */
+  observer?: (list: ListResult | null | Error) => void;
   private client: Promise<TermHostClient> | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private cached: { at: number; value: Promise<ListResult | null> } | null = null;
   private readonly socket: string;
   private readonly now: () => number;
+  private expectedDaemon: { key: string; value: ExpectedDaemon } | null = null;
 
   constructor(private readonly options: TermBuiltinOptions) {
     this.socket = termHostPaths(options.dataDir).socket;
     this.now = options.now ?? Date.now;
+  }
+
+  /** The daemon's socket (its process names it: `--socket <path>`). */
+  get socketPath() {
+    return this.socket;
   }
 
   get supported() {
@@ -96,12 +121,20 @@ export class TermBuiltin implements BuiltinTerminals {
    * The daemon's whole list (ended sessions it still keeps, its totals and memory); null when no
    * daemon runs. Shares the lookups' one-second answer; never starts a daemon.
    */
-  listing(fresh = false): Promise<ListResult | null> {
+  listing(fresh = false, observed = true): Promise<ListResult | null> {
     if (!this.supported) return Promise.resolve(null);
     const cacheMs = this.options.cacheMs ?? 1000;
     const hit = this.cached;
     if (!fresh && hit && this.now() - hit.at < cacheMs) return hit.value;
     const value = this.listLive();
+    // Whoever watches the daemon's health learns from every fresh answer (no look of its own).
+    if (observed && this.observer) {
+      const observer = this.observer;
+      value.then(
+        (list) => observer(list),
+        (error) => observer(error instanceof Error ? error : new Error(String(error))),
+      );
+    }
     this.cached = { at: this.now(), value };
     // A failure is remembered as long as an answer (lookups come often), then asked again.
     value.catch(() => undefined);
@@ -145,6 +178,94 @@ export class TermBuiltin implements BuiltinTerminals {
       return (await this.timed(client, client.kill(sessionId))).killed;
     } finally {
       this.cached = null;
+    }
+  }
+
+  /** The daemon this app starts (its executable, script and version). */
+  private get daemonCommand(): DaemonCommand {
+    return this.options.daemon ?? bundledDaemon(undefined, this.options.version);
+  }
+
+  /**
+   * The daemon this app would start now, as a running one is compared with it. Its script's hash
+   * is read again only when the file changed (a rebuild in development, an app replaced in place).
+   */
+  expected(): ExpectedDaemon {
+    const command = this.daemonCommand;
+    const file = command.script ? fileIdentity(command.script) : null;
+    const key = file ? `${file.ino}:${file.size}:${file.mtimeMs}` : '';
+    if (!this.expectedDaemon || this.expectedDaemon.key !== key) {
+      const build = scriptBuild(command.script);
+      this.expectedDaemon = {
+        key,
+        value: {
+          execPath: realPath(command.execPath),
+          ...(build && { build }),
+          ...(this.options.version && { version: this.options.version }),
+        },
+      };
+    }
+    return this.expectedDaemon.value;
+  }
+
+  /**
+   * Why the daemon that told us `reported` is not the one this app would start (empty: it is):
+   * an earlier install's daemon may start sessions that cannot read protected folders (#458).
+   */
+  staleness(reported: DaemonIdentity): StaleReason[] {
+    return staleReasons(
+      reported,
+      this.expected(),
+      reported.execPath ? fileIdentity(reported.execPath) : null,
+      realPath,
+    );
+  }
+
+  /**
+   * The text of an ended session's last screen, as the daemon keeps it for a few minutes (null:
+   * not kept, or still running). Never starts a daemon. For the launch-failure card.
+   */
+  async lastScreen(sessionId: string): Promise<{ lines: string[]; stats: SessionStats } | null> {
+    const list = await this.listing(true);
+    const ended = list?.sessions.find((s) => s.id === sessionId && s.exit);
+    if (!ended) return null;
+    const client = await this.connection(false);
+    // An ended session answers its last screen and attaches nothing (host.ts).
+    const result = await this.timed(client, client.attach(sessionId, { scrollback: 200 }));
+    if (!result.exit) {
+      // Not ended after all: let go of it at once.
+      void client.detach(sessionId).catch(() => undefined);
+      return null;
+    }
+    return { lines: await restoreText(result), stats: result.session };
+  }
+
+  /**
+   * Stops the daemon that runs (it ends every session still there) and waits until it is gone,
+   * up to `ms`. Never starts one; answers whether it is gone.
+   */
+  async shutdown(ms = 10_000): Promise<boolean> {
+    let client: TermHostClient;
+    try {
+      client = await this.connection(false);
+    } catch (error) {
+      if (error instanceof TermHostError && error.absent) return true;
+      throw error;
+    }
+    // The answer may not come: the daemon closes connections as it exits.
+    await this.timed(client, client.shutdown()).catch(() => undefined);
+    this.close();
+    this.cached = null;
+    const end = this.now() + ms;
+    for (;;) {
+      // Not told to the health watch: this end is the app's own.
+      const gone = await this.listing(true, false).then(
+        (list) => list === null,
+        () => false,
+      );
+      if (gone) return true;
+      if (this.now() >= end) return false;
+      await new Promise((r) => setTimeout(r, 200));
     }
   }
 
@@ -193,7 +314,7 @@ export class TermBuiltin implements BuiltinTerminals {
     const connect = this.options.connect ?? connectTermHost;
     const next = connect({
       dataDir: this.options.dataDir,
-      ...(start && { daemon: this.options.daemon ?? bundledDaemon() }),
+      ...(start && { daemon: this.daemonCommand }),
       timeoutMs: start ? 10_000 : (this.options.requestMs ?? 2_000),
       clientName: 'agent-office',
     });

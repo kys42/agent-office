@@ -1,0 +1,496 @@
+import path from 'node:path';
+import { m } from '../src/shared/i18n/index.js';
+import {
+  daemonUpdateMode,
+  type DaemonAction,
+  type DaemonHealth,
+  type DaemonUpdateMode,
+  type HandoverPlan,
+  type HandoverSession,
+  type HealthNotice,
+  updatesByItself,
+} from '../src/shared/term-daemon.js';
+import {
+  classifyLaunchFailure,
+  failureHint,
+  hiddenFailure,
+  protectedFolder,
+  quickExit,
+  type LaunchFailure,
+} from '../src/shared/term-failure.js';
+import type { LaunchTarget } from './launch/core.js';
+import type { TermBuiltin } from './term-builtin.js';
+import { TermHealth } from './term-health.js';
+import {
+  DaemonHandover,
+  HANDOVER_ASKED_QUIET_MS,
+  planClean,
+  type HandoverDeps,
+  type WakeResult,
+} from './term-handover.js';
+import type { ListResult } from './term-host/protocol.js';
+
+/**
+ * The built-in terminal's daemon as main runs it (#458): its health watched, handed over to a
+ * new daemon when it is of an earlier install (by itself, or asked through main's dialogs), a
+ * launch into a protected folder checked first, and a session that ended right after it started
+ * explained. Everything that touches Electron (dialogs, notifications, windows) comes in through
+ * `ControlDeps`, so the decisions stay testable; the pages only draw what this answers.
+ */
+
+/** A native dialog: the index of the button pressed. */
+export type Ask = (options: {
+  type: 'warning' | 'question' | 'info';
+  title: string;
+  message: string;
+  detail?: string;
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+}) => Promise<number>;
+
+export interface ControlDeps {
+  builtin: Pick<TermBuiltin, 'listing' | 'staleness' | 'lastScreen' | 'shutdown'>;
+  handover: Omit<HandoverDeps, 'shutdown' | 'now'>;
+  prefs(): {
+    builtinTerminal?: boolean;
+    builtinTerminalDaemonUpdate?: DaemonUpdateMode;
+    privacy?: boolean;
+    paused?: boolean;
+  } | null;
+  /** A notification (no screen content). */
+  notify(notice: { key: string; title: string; body: string; click?: () => void }): void;
+  /** Settings › 터미널. */
+  openSettings(): void;
+  /** Shows a session where "go to terminal" shows it. */
+  show(session: string): Promise<unknown>;
+  /** Opens a URL of the system (the Files and Folders pane). */
+  openSystem(url: string): Promise<void>;
+  /** The tray says it (null: nothing to say). */
+  tray(item: { label: string; click: () => void } | null): void;
+  /**
+   * Ends a daemon that does not stop when asked (it no longer answers): found by its socket in
+   * the process table, signalled, and waited for. Answers whether it is gone.
+   */
+  terminate(): Promise<boolean>;
+  home: string;
+  platform: string;
+  now?: () => number;
+}
+
+/**
+ * Pure: the terminal host processes serving `socket` in a `ps -axo pid=,command=` table: the pid
+ * it reported last when that row is a terminal host, else every terminal host whose command
+ * names this socket (`--socket <path>`). Never anything that is not a terminal host.
+ */
+export function daemonPids(table: string, socket: string, known?: number): number[] {
+  const rows: { pid: number; command: string }[] = [];
+  for (const line of table.split('\n')) {
+    const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (match) rows.push({ pid: Number(match[1]), command: match[2] });
+  }
+  const host = (command: string) => /term-host/.test(command);
+  if (known) {
+    const row = rows.find((r) => r.pid === known);
+    if (row && host(row.command)) return [known];
+  }
+  return rows
+    .filter((r) => host(r.command) && (r.command + ' ').includes(` --socket ${socket} `))
+    .map((r) => r.pid);
+}
+
+/** The System Settings pane where folder access is granted (macOS). */
+export const FILES_AND_FOLDERS =
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders';
+
+/** How often the daemon is looked at (only while there is something to watch, see `tick`). */
+export const HEALTH_TICK_MS = 60_000;
+/** After a launch, when it is checked for having ended at once. */
+export const LAUNCH_CHECKS_MS = [3_000, 10_000];
+
+export class DaemonControl {
+  readonly handover: DaemonHandover;
+  readonly health: TermHealth;
+  private readonly failures = new Map<string, LaunchFailure>();
+  private readonly now: () => number;
+  private looked = false;
+
+  constructor(private readonly deps: ControlDeps) {
+    this.now = deps.now ?? Date.now;
+    this.handover = new DaemonHandover({
+      ...deps.handover,
+      shutdown: () => this.stop(),
+      now: this.now,
+    });
+    this.health = new TermHealth({
+      // Its own looks are not observed again (`observe` takes the others).
+      listing: () => deps.builtin.listing(true, false),
+      staleness: (d) => deps.builtin.staleness(d),
+      mode: () => this.mode(),
+      autoAllowed: () => {
+        const p = deps.prefs();
+        return p?.builtinTerminal === true && !p?.paused;
+      },
+      handover: this.handover,
+      notify: (notice, health) => this.notice(notice, health),
+      updated: (result) => this.updated(result),
+      now: this.now,
+    });
+  }
+
+  private mode(): DaemonUpdateMode {
+    return daemonUpdateMode(this.deps.prefs()?.builtinTerminalDaemonUpdate);
+  }
+
+  /** Stops the old daemon: asked first, ended by its process when it does not answer. */
+  private async stop(): Promise<boolean> {
+    this.health.expectStop();
+    if (await this.deps.builtin.shutdown().catch(() => false)) return true;
+    return this.deps.terminate();
+  }
+
+  /**
+   * The periodic look. A look connects to the daemon, and a daemon exits only after a while
+   * with no client: so an idle one (no live session, nothing to do) is left alone to exit, and
+   * the app's own lookups keep the state fresh meanwhile (`observe`).
+   */
+  async tick(): Promise<void> {
+    const h = this.health.health;
+    const watch =
+      !this.looked ||
+      h.live > 0 ||
+      h.state === 'disconnected' ||
+      this.handover.pending ||
+      (h.state === 'outdated' && this.mode() === 'auto' && updatesByItself(h.reasons));
+    if (!watch) return;
+    this.looked = true;
+    await this.health.tick();
+    this.syncTray();
+  }
+
+  /**
+   * At start: a moved session left asleep by a handover the app did not finish (it quit) is
+   * woken once the daemon is not an earlier install's.
+   */
+  async resumeLeftovers(): Promise<void> {
+    if (!this.deps.handover.records().length || this.handover.busy) return;
+    const h = await this.health.look();
+    if (h.state === 'outdated' || h.state === 'disconnected') return;
+    await this.health.finish();
+  }
+
+  /** The state as the pages draw it (Settings, the manager's banner). */
+  status(): DaemonHealth {
+    return this.health.health;
+  }
+
+  /** The state with what a handover would do now (the update dialog, Settings' details). */
+  async details(): Promise<DaemonHealth> {
+    const h = await this.health.look();
+    this.syncTray();
+    return { ...h, handover: await this.handover.status() };
+  }
+
+  /** What the person asked of the daemon. Answers a note to show, or ''. */
+  async act(action: DaemonAction, ask: Ask): Promise<string> {
+    switch (action) {
+      case 'privacy-settings':
+        if (this.deps.platform === 'darwin') await this.deps.openSystem(FILES_AND_FOLDERS);
+        return '';
+      case 'cancel': {
+        this.handover.cancel();
+        // Some moved already: they come back where they were.
+        if (this.deps.handover.records().length) void this.handover.wakeAll();
+        return '';
+      }
+      case 'update':
+      case 'restart': {
+        const result = await this.update(ask, { restart: action === 'restart' });
+        return result.note;
+      }
+    }
+  }
+
+  /**
+   * Hands over to a new daemon, asking when not everything can move. `deferWake`: the moved
+   * sessions are woken after the caller is done (a launch asked: launches share one queue).
+   */
+  async update(
+    ask: Ask,
+    options: { restart?: boolean; deferWake?: boolean } = {},
+  ): Promise<{ done: boolean; note: string }> {
+    const t = m().termDaemon;
+    if (this.handover.busy) return { done: false, note: t.running };
+    const health = await this.health.look();
+    const plan = await this.handover.plan(HANDOVER_ASKED_QUIET_MS).catch(() => null);
+    if (!plan) {
+      // No daemon answers: nothing to move. A stuck one is ended (after asking) on a restart.
+      if (health.state !== 'disconnected' || !options.restart) return { done: false, note: '' };
+      const answer = await ask({
+        type: 'warning',
+        title: t.forceTitle,
+        message: t.bannerLost,
+        detail: t.forceDetail,
+        buttons: [t.confirmCancel, t.restart],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (answer !== 1) return { done: false, note: '' };
+      const gone = await this.stop();
+      await this.health.look().catch(() => undefined);
+      this.syncTray();
+      return { done: gone, note: gone ? t.updated(0) : t.updateFailed };
+    }
+    if (!options.restart && health.state === 'current') return { done: false, note: t.nothing };
+    let force = false;
+    let consented = new Set<string>();
+    if (!planClean(plan)) {
+      const choice = await this.confirm(plan, ask);
+      if (choice === 'cancel') return { done: false, note: '' };
+      if (choice === 'when-quiet') {
+        this.handover.waitForQuiet(plan.lose.map((s) => s.id));
+        this.syncTray();
+        return { done: false, note: t.waiting(plan.wait.length) };
+      }
+      if (choice === 'lose') consented = new Set(plan.lose.map((s) => s.id));
+      else force = true;
+    }
+    const result = await this.handover.run({
+      force,
+      consented,
+      quietMs: HANDOVER_ASKED_QUIET_MS,
+    });
+    if (result.state === 'blocked') {
+      // It changed meanwhile (a session started working): it goes ahead once that is done.
+      this.handover.waitForQuiet(consented);
+      this.syncTray();
+      return { done: false, note: t.waiting(Math.max(1, result.plan.wait.length)) };
+    }
+    if (result.state === 'failed') return { done: false, note: t.updateFailed };
+    if (options.deferWake) {
+      setTimeout(() => void this.health.finish().catch(() => undefined), 0);
+      return { done: true, note: '' };
+    }
+    const woke = await this.health.finish();
+    return { done: true, note: this.wakeNote(woke) };
+  }
+
+  /** The dialogs when not everything can move: when quiet, forced (asked twice), or not. */
+  private async confirm(
+    plan: HandoverPlan,
+    ask: Ask,
+  ): Promise<'cancel' | 'when-quiet' | 'lose' | 'force'> {
+    const t = m().termDaemon;
+    const names = (list: HandoverSession[]) =>
+      list.map((s, i) => `• ${s.name || `${t.unnamed} ${i + 1}`} (${t.why[s.why ?? 'unknown']})`);
+    const detail = [
+      ...(plan.move.length ? [t.confirmMove(plan.move.length), ''] : []),
+      ...(plan.wait.length ? [t.confirmWait, ...names(plan.wait), ''] : []),
+      ...(plan.lose.length ? [t.confirmLose, ...names(plan.lose)] : []),
+    ]
+      .join('\n')
+      .trim();
+    if (!plan.wait.length) {
+      // Only sessions that cannot come back: ending them is the one question.
+      const answer = await ask({
+        type: 'warning',
+        title: t.confirmTitle,
+        message: t.confirmMessage,
+        detail,
+        buttons: [t.confirmCancel, t.loseOnlyButton],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      return answer === 1 ? 'lose' : 'cancel';
+    }
+    const answer = await ask({
+      type: 'question',
+      title: t.confirmTitle,
+      message: t.confirmMessage,
+      detail,
+      buttons: [t.confirmCancel, t.confirmWhenQuiet, t.confirmForce],
+      defaultId: 1,
+      cancelId: 0,
+    });
+    if (answer === 1) return 'when-quiet';
+    if (answer !== 2) return 'cancel';
+    // Forced: everything that ends now, listed, asked once more.
+    const ending = [...plan.wait, ...plan.lose];
+    const sure = await ask({
+      type: 'warning',
+      title: t.forceTitle,
+      message: t.forceMessage,
+      detail: [...names(ending), '', t.forceDetail].join('\n'),
+      buttons: [t.confirmCancel, t.forceButton],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    return sure === 1 ? 'force' : 'cancel';
+  }
+
+  private wakeNote(woke: WakeResult) {
+    const t = m().termDaemon;
+    return [t.updated(woke.woke), woke.failed ? t.wakeFailed(woke.failed) : '']
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  private updated(result: WakeResult) {
+    const t = m().termDaemon;
+    this.deps.notify({
+      key: `updated:${this.now()}`,
+      title: t.title,
+      body: this.wakeNote(result),
+    });
+    this.syncTray();
+  }
+
+  private notice(notice: HealthNotice, health: DaemonHealth) {
+    const t = m().termDaemon;
+    const open = () => this.deps.openSettings();
+    const said = {
+      outdated: {
+        title: t.notifyOutdated,
+        body: this.mode() === 'auto' ? t.notifyOutdatedAuto : t.notifyOutdatedBody,
+      },
+      crashed: { title: t.notifyCrashed, body: t.notifyCrashedBody },
+      lost: { title: t.notifyLost, body: t.notifyLostBody },
+      recovered: { title: t.notifyRecovered, body: t.notifyRecoveredBody },
+    }[notice];
+    this.deps.notify({
+      key: notice === 'outdated' ? `outdated:${health.pid ?? 0}` : `${notice}:${this.now()}`,
+      ...said,
+      click: open,
+    });
+    this.syncTray();
+  }
+
+  /** The tray's item while the daemon needs the person (an earlier version, no answer). */
+  private syncTray() {
+    const t = m().termDaemon;
+    const h = this.health.health;
+    if (h.state === 'outdated')
+      this.deps.tray({ label: t.notifyOutdated, click: () => this.deps.openSettings() });
+    else if (h.state === 'disconnected')
+      this.deps.tray({ label: t.bannerLost, click: () => this.deps.openSettings() });
+    else this.deps.tray(null);
+  }
+
+  /** Lookups elsewhere saw the daemon's list (or no answer): no extra connection for the watch. */
+  observe(list: ListResult | null | Error) {
+    this.health.observe(list);
+    this.syncTray();
+  }
+
+  /**
+   * Right before a built-in session is created: a protected folder (Documents, Desktop, …) with
+   * an earlier install's daemon cannot be read, so the daemon is handed over first (by itself
+   * when the setting allows and nothing would be asked; otherwise the person chooses). Throws
+   * to leave the launch.
+   */
+  async preflight(target: LaunchTarget, ask: Ask | null): Promise<void> {
+    if (this.deps.platform !== 'darwin' || this.handover.busy) return;
+    const folder = protectedFolder(target.cwd, this.deps.home);
+    if (!folder) return;
+    const health = await this.health.look().catch(() => null);
+    if (health?.state !== 'outdated') return;
+    const t = m().termDaemon;
+    const plan = await this.handover.plan(HANDOVER_ASKED_QUIET_MS).catch(() => null);
+    if (plan && planClean(plan) && this.mode() === 'auto' && updatesByItself(health.reasons)) {
+      const result = await this.update(ask ?? (async () => 0), { deferWake: true });
+      if (result.done) return;
+    }
+    // A remote office's launch never asks anything on this computer: it goes ahead.
+    if (!ask || target.background) return;
+    const answer = await ask({
+      type: 'warning',
+      title: t.preflightTitle,
+      message: t.preflightMessage(t.failure.folder[folder]),
+      detail: t.preflightDetail,
+      buttons: [t.confirmCancel, t.preflightAnyway, t.preflightUpdate],
+      defaultId: 2,
+      cancelId: 0,
+    });
+    if (answer === 1) return;
+    if (answer !== 2) throw new Error(t.preflightCancelled);
+    const result = await this.update(ask, { deferWake: true });
+    if (!result.done) throw new Error(result.note || t.preflightCancelled);
+  }
+
+  /**
+   * Why a session that ended right after it started ended (null: it did not, or its last screen
+   * is not kept any more). Kept once found: the card and the launch say the same.
+   */
+  async diagnose(session: string): Promise<LaunchFailure | null> {
+    const known = this.failures.get(session);
+    if (known) return known;
+    const last = await this.deps.builtin.lastScreen(session).catch(() => null);
+    const exit = last?.stats.exit;
+    if (!last || !exit || !quickExit({ startedAt: last.stats.createdAt, exit })) return null;
+    const list = await this.deps.builtin.listing(false).catch(() => null);
+    const failure = classifyLaunchFailure({
+      session,
+      lines: last.lines,
+      code: exit.code,
+      signal: exit.signal,
+      seconds: Math.max(0, exit.at - last.stats.createdAt) / 1000,
+      cwd: last.stats.cwd,
+      program: path.basename(last.stats.argv[0] ?? ''),
+      home: this.deps.home,
+      daemonOutdated: !!list && this.deps.builtin.staleness(list.daemon).length > 0,
+      mac: this.deps.platform === 'darwin',
+    });
+    this.failures.set(session, failure);
+    for (const id of this.failures.keys()) {
+      if (this.failures.size <= 50) break;
+      this.failures.delete(id);
+    }
+    return failure;
+  }
+
+  /** The card for a page: nothing of the screen while its content is hidden. */
+  async failure(session: string): Promise<LaunchFailure | null> {
+    const failure = await this.diagnose(session);
+    if (!failure) return null;
+    return this.deps.prefs()?.privacy ? hiddenFailure(failure) : failure;
+  }
+
+  /** A failure already found for this session (a list row's badge), without reading anything. */
+  known(session: string): LaunchFailure | undefined {
+    return this.failures.get(session);
+  }
+
+  /** The launch's own error for a quick exit. */
+  async launchMessage(session: string): Promise<string | null> {
+    const failure = await this.diagnose(session);
+    if (!failure) return null;
+    const t = m().termDaemon.failure;
+    return t.launch(t.kind[failure.kind], t.hint[failureHint(failure)]);
+  }
+
+  /**
+   * After a launch shows its session: a look a little later, and a notification if it ended at
+   * once (the window or the manager then shows why).
+   */
+  watchLaunch(session: string) {
+    for (const ms of LAUNCH_CHECKS_MS) {
+      const timer = setTimeout(() => void this.checkLaunch(session), ms);
+      timer.unref?.();
+    }
+  }
+
+  private async checkLaunch(session: string) {
+    const list = await this.deps.builtin.listing(true).catch(() => null);
+    const s = list?.sessions.find((x) => x.id === session);
+    if (!s?.exit || !quickExit({ startedAt: s.createdAt, exit: s.exit })) return;
+    const failure = await this.diagnose(session);
+    if (!failure) return;
+    const t = m().termDaemon.failure;
+    this.deps.notify({
+      key: `failed:${session}`,
+      title: t.notify(t.kind[failure.kind]),
+      body: t.notifyBody,
+      click: () => void this.deps.show(session).catch(() => undefined),
+    });
+  }
+}

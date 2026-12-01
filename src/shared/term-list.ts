@@ -67,6 +67,11 @@ export interface BuiltinSessionRow {
    * Such a row has no process (`pid` 0, no `rss`) and no window.
    */
   asleep?: { at: number };
+  /**
+   * Ended right after it started (#458): why, as far as main has read its last screen
+   * (`generic` until then). The terminal's failure card says more.
+   */
+  failed?: import('./term-failure').LaunchFailureKind;
 }
 
 export interface BuiltinDaemonSummary {
@@ -93,6 +98,8 @@ export interface BuiltinListing {
   /** Asleep sessions cannot be woken now: the built-in terminal setting is off. */
   wakeOff?: boolean;
   error?: string;
+  /** The daemon's state as main last saw it (#458): banners and Settings' status line. */
+  health?: import('./term-daemon').DaemonHealth;
 }
 
 /**

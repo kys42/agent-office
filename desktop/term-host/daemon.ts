@@ -1,6 +1,7 @@
 /**
  * Terminal host daemon entry (bundled as dist-desktop/term-host.cjs). The app starts it detached
- * with `ELECTRON_RUN_AS_NODE=1 <app executable> term-host.cjs --dir <dir> --socket <path>`; it
+ * with `ELECTRON_RUN_AS_NODE=1 <app executable> term-host.cjs --dir <dir> --socket <path>`
+ * (and `--app-version <version>`, reported back with its binary and script, identity.ts); it
  * outlives the app, keeps PTYs and their headless screens, and exits on its own once it has had
  * no session and no client for a while. See docs/development/TERM-HOST.md.
  */
@@ -17,6 +18,7 @@ import {
   readOrCreateToken,
   type SocketIdentity,
 } from './endpoint.js';
+import { selfIdentity } from './identity.js';
 import type { SpawnPty } from './session.js';
 
 /** Exit codes, for the log: another daemon serves this user; the endpoint could not be taken. */
@@ -54,7 +56,13 @@ function parseArgs(argv: string[]) {
     const n = number(flag);
     if (n !== undefined) limits[key] = n;
   }
-  return { dir, socket, limits };
+  const version = value('app-version');
+  return {
+    dir,
+    socket,
+    limits,
+    version: version && /^[\w.+-]{1,64}$/.test(version) ? version : undefined,
+  };
 }
 
 /** node-pty, resolved from this bundle (or, run from source, next to this file). */
@@ -113,6 +121,8 @@ async function main() {
     ownsEndpoint: () => published && ownsSocket(paths.socket, identity),
     onIdle: () => exit(0),
     onScreenFreed: scheduleCollect,
+    // Who we are, for the app to tell a daemon of an earlier install (identity.ts).
+    identity: selfIdentity(process.execPath, process.argv[1], args.version),
     log,
   });
   const server = createServer((socket) => host.handleConnection(socket));

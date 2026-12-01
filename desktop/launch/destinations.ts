@@ -242,6 +242,16 @@ export interface BuiltinDestinationDeps {
    * stop at a prompt, such as trusting the folder, that only the screen shows).
    */
   opened?: (sessionId: string, target: LaunchTarget) => void;
+  /**
+   * Right before the session is created (#458): may hand the daemon over first (an earlier
+   * install's daemon cannot read protected folders), or throw to cancel with the reason.
+   */
+  preflight?: (target: LaunchTarget) => Promise<void>;
+  /**
+   * Why a session that ended right after it started ended, in the person's words (its last
+   * screen, classified; null when it cannot be told).
+   */
+  diagnose?: (sessionId: string) => Promise<string | null>;
 }
 
 /** What a built-in terminal launch starts: its session, and the command shown to confirm it. */
@@ -359,6 +369,7 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
     async start(t, context) {
       const plan = context.probe.detail as BuiltinPlan;
       context.authorized?.();
+      await deps.preflight?.(t);
       let id: string;
       try {
         id = (await deps.terminals.create(plan.spec)).id;
@@ -378,8 +389,11 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
       // failed. A look that fails proves nothing either way.
       await (deps.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(START_CHECK_MS);
       const now = await deps.terminals.sessions(true).catch(() => undefined);
-      if (now !== undefined && !now?.sessions.some((s) => s.id === id))
-        throw new Error(m().launch.builtinExited);
+      if (now !== undefined && !now?.sessions.some((s) => s.id === id)) {
+        // What it printed says why (a folder it could not read, a program not found).
+        const why = await deps.diagnose?.(id).catch(() => null);
+        throw new Error(why || m().launch.builtinExited);
+      }
       // A remote office's launch never brings anything to the front of this computer.
       if (!t.background) deps.opened?.(id, t);
       return { state: 'launched', message: m().launch.builtinLaunched, command: plan.command };

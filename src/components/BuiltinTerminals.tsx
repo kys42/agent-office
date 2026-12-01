@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { TermDaemonStatus } from './TermDaemonStatus';
 import { useI18n } from '../lib/i18n';
 import { ago, shortPath } from '../lib/format';
 import {
@@ -139,6 +140,8 @@ export function BuiltinTerminals({
           <RotateCw size={13} />
         </button>
       </div>
+      <TermDaemonStatus health={listing?.health} variant="banner" onDone={() => void refresh()} />
+      <TermDaemonStatus health={listing?.health} variant="row" onDone={() => void refresh()} />
       {(daemon || !!listing?.sessions.length) && (
         <>
           <p className="builtin-terms-hint">{hidden ? s.hidden : s.hint}</p>
@@ -228,6 +231,12 @@ export function BuiltinTerminals({
                             )}
                             {!ended && !asleep && <span>{s.pid(row.pid)}</span>}
                             {!linked && !hidden && !ended && <span>{s.unknown}</span>}
+                            {ended && row.failed && (
+                              <span className="term-failed-badge" data-failed={row.failed}>
+                                {t.termDaemon.failure.badge} ·{' '}
+                                {t.termDaemon.failure.kind[row.failed]}
+                              </span>
+                            )}
                           </span>
                         </div>
                         <div className="builtin-terms-actions">

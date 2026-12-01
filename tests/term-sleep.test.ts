@@ -888,3 +888,35 @@ test('the last look reapplies both quiets to the wait as set now', async () => {
   assert.deepEqual(await t.s.tick(), []);
   assert.deepEqual(t.killed, []);
 });
+
+test('a handover (#458) records where it showed and ends it; work is refused unless forced', async () => {
+  const t = sleeper();
+  // Shown in a window: a handover moves it all the same (the window follows it).
+  t.show(['ao-1']);
+  assert.equal(await t.s.handOver('ao-1', { window: true }), true);
+  assert.deepEqual(t.killed, ['ao-1']);
+  assert.deepEqual(t.s.asleep()[0].handover, { window: true });
+  const busy = sleeper({ status: 'work' });
+  await assert.rejects(
+    busy.s.handOver('ao-1', {}),
+    (e: unknown) => e instanceof SleepError && e.code === 'busy',
+  );
+  assert.deepEqual(busy.killed, []);
+  // Forced (the person agreed to interrupt it): resumed later all the same.
+  assert.equal(await busy.s.handOver('ao-1', {}, true), true);
+  assert.deepEqual(busy.killed, ['ao-1']);
+  assert.deepEqual(busy.s.asleep()[0].handover, {});
+  // Activity since it looked: refused, never ended.
+  const typing = sleeper({ onTrees: (x) => x.type('ao-1') });
+  await assert.rejects(
+    typing.s.handOver('ao-1', {}),
+    (e: unknown) => e instanceof SleepError && e.code === 'active',
+  );
+  assert.deepEqual(typing.killed, []);
+  // A shell cannot come back: refused even forced.
+  const shell = sleeper({ sessions: [stats({ id: 'ao-1', argv: ['/bin/zsh'] })] });
+  await assert.rejects(
+    shell.s.handOver('ao-1', {}, true),
+    (e: unknown) => e instanceof SleepError && e.code === 'unknown',
+  );
+});

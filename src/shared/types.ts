@@ -592,6 +592,12 @@ export interface Preferences {
   builtinTerminalSleep?: boolean;
   /** Minutes of quiet before a built-in session sleeps (`BUILTIN_SLEEP_MINUTES`). Missing: 30. */
   builtinTerminalSleepMinutes?: import('./term-list').BuiltinSleepMinutes;
+  /**
+   * Desktop (#458): when the built-in terminal's daemon is of an earlier install, `auto` hands
+   * its sessions over to a new one by itself once every one is quiet and can be resumed (and
+   * says so, waiting, otherwise); `ask` only says so. Missing: auto.
+   */
+  builtinTerminalDaemonUpdate?: import('./term-daemon').DaemonUpdateMode;
   /** Size of reading text (#246) in every window. Missing: `normal`. */
   textSize?: TextSize;
   /** Font of reading text (#246); pixel lettering keeps its own. Missing: `system`. */
@@ -1294,6 +1300,18 @@ export interface OfficeAPI {
     ) => Promise<boolean | string>;
     /** Main chose a session for it (a jump while it was open). */
     onSelect: (cb: (session: string) => void) => () => void;
+  };
+
+  /**
+   * Desktop (macOS/Linux): the built-in terminal's daemon (#458). `health`: its state and what
+   * an update would do now; `act`: update, restart, stop waiting, or open the Files and Folders
+   * pane (main asks before anything ends; answers a note to show or ''); `failure` (a terminal
+   * window or the manager only): why its session ended right after it started, or null.
+   */
+  termDaemon?: {
+    health: () => Promise<import('./term-daemon').DaemonHealth>;
+    act: (action: import('./term-daemon').DaemonAction) => Promise<string>;
+    failure: () => Promise<import('./term-failure').LaunchFailure | null>;
   };
 
   /** Desktop only: where each session can take a follow-up, if that can be verified. */

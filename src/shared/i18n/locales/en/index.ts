@@ -29,6 +29,7 @@ import { terminal } from './terminal';
 import { prompts } from './prompts';
 import { launchSheet } from './launchSheet';
 import { launch } from './launch';
+import { termDaemon } from './termDaemon';
 
 /** English is the source catalog: every other language must match its shape. */
 export const en = {
@@ -63,6 +64,7 @@ export const en = {
   guide,
   launchSheet,
   launch,
+  termDaemon,
 };
 
 export type Messages = typeof en;

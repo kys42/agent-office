@@ -7,6 +7,8 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { isMac } from '../lib/platform';
 import { OnTopButton, usePopupOnTop } from './WindowPin';
+import { TermFailureCard } from './TermFailureCard';
+import type { LaunchFailure } from '../shared/term-failure';
 import { termOptions, useTermChrome } from './TermChrome';
 import {
   clampCols,
@@ -295,6 +297,21 @@ export default function TermPanel({
     return () => clearTimeout(timer);
   }, [note]);
 
+  // Ended right after it started (#458): why, from main (its last screen, classified).
+  const [failure, setFailure] = useState<LaunchFailure | null>(null);
+  useEffect(() => {
+    setFailure(null);
+    if (status !== 'ended' || !api.termDaemon) return;
+    let alive = true;
+    void api.termDaemon
+      .failure()
+      .then((f) => alive && setFailure(f && f.session === target.session ? f : null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [status, target.session]);
+
   // Hiding closes the window only: the view detaches and the session keeps running in the
   // daemon (Settings › 내장 터미널 lists it). ⌘W is the macOS window menu's own Close.
   const hide = () => void term.window('close').catch(() => window.close());
@@ -364,6 +381,7 @@ export default function TermPanel({
             <span>{error}</span>
           </div>
         )}
+        {status === 'ended' && failure && <TermFailureCard failure={failure} />}
       </div>
       {(note || status === 'ended' || status === 'away') && (
         <footer className="mini-shell-note" role="status">
