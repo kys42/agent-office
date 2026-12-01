@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   TermHostClient,
   defaultConnectDeps,
@@ -164,6 +164,65 @@ test(
       v2.close();
     } finally {
       for (const pid of pids) if (alive(pid)) process.kill(pid, 'SIGKILL');
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  },
+);
+
+/** The app's Electron run as Node, and the bundled daemon, when both are here (macOS). */
+function electronDaemon() {
+  if (process.platform !== 'darwin') return 'macOS only';
+  if (nodePtyMissing()) return 'node-pty unavailable';
+  try {
+    const electron = createRequire(import.meta.url)('electron') as unknown as string;
+    const entry = path.resolve('dist-desktop/term-host.cjs');
+    if (!existsSync(electron) || !existsSync(entry)) return 'needs Electron and a build';
+    return false;
+  } catch {
+    return 'needs Electron';
+  }
+}
+
+test(
+  'run as Node by Electron (as the app runs it), the daemon’s title keeps its socket in ps',
+  { skip: electronDaemon(), timeout: 60_000 },
+  async () => {
+    const dataDir = await mkdtemp(path.join(os.tmpdir(), 'th-electron-'));
+    const electron = createRequire(import.meta.url)('electron') as unknown as string;
+    const entry = path.resolve('dist-desktop/term-host.cjs');
+    let pid = 0;
+    try {
+      const builtin = new TermBuiltin({
+        dataDir,
+        daemon: {
+          execPath: electron,
+          args: ['--max-semi-space-size=4', '--expose-gc', entry, '--app-version', '1.0.0'],
+          script: entry,
+        },
+        version: '1.0.0',
+        requestMs: 5_000,
+      });
+      await builtin.create({
+        id: 'keep',
+        argv: ['/bin/sh', '-c', 'exec cat'],
+        cwd: dataDir,
+        env: { PATH: '/usr/bin:/bin' },
+        cols: 80,
+        rows: 24,
+      });
+      const list = (await builtin.listing(true))!;
+      pid = list.daemon.pid;
+      assert.equal(realPath(list.daemon.execPath!), realPath(electron));
+      assert.deepEqual(builtin.staleness(list.daemon), []);
+      const table = execFileSync('/bin/ps', ['-axo', 'pid=,command='], { encoding: 'utf8' });
+      const socket = termHostPaths(dataDir).socket;
+      // By its title alone (no pid told), and by the pid it told.
+      assert.deepEqual(daemonPids(table, socket), [pid]);
+      assert.deepEqual(daemonPids(table, socket, pid), [pid]);
+      assert.equal(await builtin.shutdown(), true);
+      builtin.close();
+    } finally {
+      if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
       await rm(dataDir, { recursive: true, force: true });
     }
   },

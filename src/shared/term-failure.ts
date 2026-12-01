@@ -43,12 +43,20 @@ export const QUICK_EXIT_MS = 10_000;
 /** Lines of its last screen the card shows. */
 export const FAILURE_LINES = 12;
 
-/** An ended session's row that ended right after it started. */
+/**
+ * An ended session's row that ended right after it started, and not as asked: a clean exit
+ * (code 0, no signal: `/exit`, Ctrl+D) is no failure.
+ */
 export function quickExit(
-  row: { startedAt: number; exit?: { at: number } | null },
+  row: {
+    startedAt: number;
+    exit?: { at: number; code?: number | null; signal?: number | null } | null;
+  },
   ms = QUICK_EXIT_MS,
 ): boolean {
-  return !!row.exit && row.exit.at - row.startedAt >= 0 && row.exit.at - row.startedAt < ms;
+  const exit = row.exit;
+  if (!exit || (exit.code === 0 && (exit.signal ?? null) === null)) return false;
+  return exit.at - row.startedAt >= 0 && exit.at - row.startedAt < ms;
 }
 
 /**

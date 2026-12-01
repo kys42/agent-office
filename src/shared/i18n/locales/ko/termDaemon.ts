@@ -75,6 +75,8 @@ export const termDaemon: Messages['termDaemon'] = {
   updateFailed:
     '터미널 데몬을 멈추지 못했어요. 다시 시도하거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',
   nothing: '터미널 데몬이 이미 최신이에요.',
+  notYet: '터미널 데몬이 답하지 않은 지 아직 오래되지 않았어요. 잠시 뒤 다시 시도해주세요.',
+  offNow: '지금 도는 터미널 데몬이 없어요. 다음 내장 터미널 세션을 시작할 때 새로 켜져요.',
   changed: '그사이 세션이 바뀌어 업데이트를 멈췄어요. 다시 업데이트하면 바뀐 목록을 보여 드려요.',
   notifyOutdated: '터미널 데몬이 이전 버전이에요 · 업데이트',
   notifyOutdatedBody: '설정 › 터미널이나 터미널 관리 창에서 업데이트할 수 있어요.',

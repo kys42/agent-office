@@ -81,6 +81,8 @@ export const termDaemon = {
     `${n} ${n === 1 ? 'session' : 'sessions'} could not resume and stay listed as asleep.`,
   updateFailed: 'Could not stop the terminal host. Try again, or quit it from Activity Monitor.',
   nothing: 'The terminal host is up to date.',
+  notYet: 'The terminal host has not answered for long yet. Try again in a moment.',
+  offNow: 'No terminal host runs now. The next built-in session starts a new one.',
   changed: 'Sessions changed meanwhile, so the update stopped. Update again to see them.',
   // Notifications (no screen content: they show even while it is hidden).
   notifyOutdated: 'The terminal host is an earlier version · Update',

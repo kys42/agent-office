@@ -1432,6 +1432,8 @@ function setupBuiltinViews(
     terminate: (): Promise<boolean> => terminateDaemon(builtin, daemonCtl.status().pid),
     home: os.homedir(),
     platform: process.platform,
+    // A development build never takes the installed app's daemon by itself.
+    packaged: app.isPackaged,
   });
   builtin.observer = (list) => daemonCtl.observe(list);
   // A first look shortly after start (an earlier install's daemon is found then), then only

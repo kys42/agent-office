@@ -252,6 +252,9 @@ export class TermBuiltin implements BuiltinTerminals {
       if (error instanceof TermHostError && error.absent) return true;
       throw error;
     }
+    // The daemon asked to stop: a new one serving the socket afterwards is not it.
+    const before = await this.timed(client, client.list()).catch(() => null);
+    const pid = before?.daemon.pid;
     // The answer may not come: the daemon closes connections as it exits.
     await this.timed(client, client.shutdown()).catch(() => undefined);
     this.close();
@@ -260,7 +263,7 @@ export class TermBuiltin implements BuiltinTerminals {
     for (;;) {
       // Not told to the health watch: this end is the app's own.
       const gone = await this.listing(true, false).then(
-        (list) => list === null,
+        (list) => list === null || (pid !== undefined && list.daemon.pid !== pid),
         () => false,
       );
       if (gone) return true;

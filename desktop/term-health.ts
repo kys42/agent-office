@@ -8,6 +8,7 @@ import {
   type HealthLook,
   type HealthMemory,
   type HealthNotice,
+  unresponsive,
   updatesByItself,
 } from '../src/shared/term-daemon.js';
 import {
@@ -71,9 +72,14 @@ export class TermHealth {
     };
   }
 
+  /** It has not answered long enough to be called lost (a forced restart may end it). */
+  get unresponsive() {
+    return unresponsive(this.memory, this.now());
+  }
+
   /** The app stopped the daemon on purpose: a crash or loss said before is settled. */
   settle() {
-    this.memory = { ...this.memory, down: false, silent: 0 };
+    this.memory = { ...this.memory, down: false, silent: 0, silentSince: 0 };
     if (this.latest.state === 'disconnected')
       this.latest = { ...this.latest, state: 'off', live: 0 };
   }
@@ -133,14 +139,21 @@ export class TermHealth {
           }
         : this.fromListing(list);
     const expected = this.now() < this.expectedUntil || this.deps.handover.busy;
-    const look: HealthLook = { state: seen.state, pid: seen.pid, live: seen.live };
+    const look: HealthLook = { state: seen.state, pid: seen.pid, live: seen.live, at: this.now() };
     const next = healthNotices(this.memory, look, expected);
     this.memory = next.memory;
-    // Ended while sessions ran (and not back yet): disconnected, not merely off.
+    // One unanswered lookup is no news: the state shown stays until it is confirmed (no
+    // flicker of the banner and the tray). Ended while sessions ran (and not back yet):
+    // disconnected, not merely off.
+    const silentOnly = seen.state === 'disconnected' && !next.memory.down;
     const state: DaemonState =
-      seen.state === 'off' && next.memory.down ? 'disconnected' : seen.state;
+      seen.state === 'off' && next.memory.down
+        ? 'disconnected'
+        : silentOnly
+          ? this.latest.state
+          : seen.state;
     this.latest = {
-      ...seen,
+      ...(silentOnly ? this.latest : seen),
       state,
       handover: this.handoverState(this.latest.handover),
       mode: this.deps.mode(),
@@ -165,7 +178,7 @@ export class TermHealth {
   async tick(): Promise<void> {
     const health = await this.look();
     const handover = this.deps.handover;
-    if (handover.busy) return;
+    if (handover.busy || handover.restoring) return;
     if (handover.pending) {
       const result = await handover.tick().catch(() => null);
       if (result?.state === 'done') await this.finish();
@@ -181,7 +194,9 @@ export class TermHealth {
     const plan = await handover.plan(HANDOVER_QUIET_MS).catch(() => null);
     if (!plan || !planClean(plan)) return;
     this.expectStop();
-    const result = await handover.run({ quietMs: HANDOVER_QUIET_MS });
+    // By itself: blocked on the way (a session typed into, a launch), it gives up and wakes
+    // what it moved back at once; it never waits on a choice the person did not make.
+    const result = await handover.run({ quietMs: HANDOVER_QUIET_MS, auto: true });
     if (result.state === 'done') await this.finish();
   }
 

@@ -94,11 +94,12 @@ test('another executable, a missing or replaced one, another build or version is
 
 // ---- Notices -------------------------------------------------------------------------------
 
-const run = (looks: (HealthLook & { expected?: boolean })[]) => {
+/** Looks 15 s apart unless they say when. */
+const run = (looks: (Omit<HealthLook, 'at'> & { at?: number; expected?: boolean })[]) => {
   let memory: HealthMemory = freshHealthMemory();
   const said: string[][] = [];
-  for (const look of looks) {
-    const next = healthNotices(memory, look, look.expected);
+  for (const [i, look] of looks.entries()) {
+    const next = healthNotices(memory, { at: NOW + i * 15_000, ...look }, look.expected);
     memory = next.memory;
     said.push(next.notices);
   }
@@ -143,7 +144,7 @@ test('an end while sessions ran is a crash, the app’s own stop is not, and rec
   );
 });
 
-test('no answer is said after three looks, then recovery', () => {
+test('no answer is said after three looks over 30 s, then recovery', () => {
   assert.deepEqual(
     run([
       { state: 'current', pid: 1, live: 1 },
@@ -154,6 +155,27 @@ test('no answer is said after three looks, then recovery', () => {
       { state: 'current', pid: 1, live: 1 },
     ]),
     [[], [], [], ['lost'], [], ['recovered']],
+  );
+  // A burst of failed lookups within a few seconds is no news.
+  assert.deepEqual(
+    run([
+      { state: 'current', pid: 1, live: 1, at: NOW },
+      { state: 'disconnected', live: 0, at: NOW + 1_000 },
+      { state: 'disconnected', live: 0, at: NOW + 2_000 },
+      { state: 'disconnected', live: 0, at: NOW + 3_000 },
+      { state: 'disconnected', live: 0, at: NOW + 4_000 },
+      { state: 'current', pid: 1, live: 1, at: NOW + 5_000 },
+    ]),
+    [[], [], [], [], [], []],
+  );
+  // An end after a failed look is still judged against the last answer: a crash.
+  assert.deepEqual(
+    run([
+      { state: 'current', pid: 1, live: 2 },
+      { state: 'disconnected', live: 0 },
+      { state: 'off', live: 0 },
+    ]),
+    [[], [], ['crashed']],
   );
 });
 
@@ -336,19 +358,30 @@ test('forced, the work that can be resumed is resumed too, and the old daemon st
 });
 
 test('a session that changed since the plan stops the handover before the daemon does', async () => {
-  const { deps, calls } = handoverDeps([candidate(), candidate({ id: 'ao-2' })], {
-    handOver: async (id) => {
+  const base = handoverDeps([candidate(), candidate({ id: 'ao-2' })]);
+  const { deps, calls } = base;
+  const original = deps.handOver;
+  deps.handOver = async (id, view, force, quietMs) => {
+    if (id === 'ao-2') {
       calls.push(`handOver:${id}`);
-      if (id === 'ao-2') throw new SleepError('active', 'active just now');
-      return true;
-    },
-  });
+      throw new SleepError('active', 'active just now');
+    }
+    return original(id, view, force, quietMs);
+  };
   const handover = new DaemonHandover(deps);
   const result = await handover.run();
   assert.equal(result.state, 'blocked');
   assert.equal(result.moved, 1);
   assert.ok(!calls.includes('shutdown'));
-  assert.equal(handover.pending, true);
+  // Never a wait nobody chose; what moved is woken back where it was, right after.
+  assert.equal(handover.pending, false);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(calls, [
+    'handOver:ao-1',
+    'handOver:ao-2',
+    'wake:ao-1',
+    'reattach:new-ao-1:window',
+  ]);
 });
 
 test('a waiting handover goes ahead once its sessions are free', async () => {
@@ -465,7 +498,12 @@ test('a lookup elsewhere feeds the watch without a look of its own', () => {
 // ---- Control: update, preflight ------------------------------------------------------------
 
 function control(
-  over: { list?: ListResult | null; candidates?: SleepCandidate[]; mode?: 'auto' | 'ask' } = {},
+  over: {
+    list?: ListResult | null;
+    candidates?: SleepCandidate[];
+    mode?: 'auto' | 'ask';
+    packaged?: boolean;
+  } = {},
 ) {
   const { deps: h, calls, records } = handoverDeps(over.candidates ?? [candidate()]);
   const notified: string[] = [];
@@ -487,9 +525,13 @@ function control(
     show: async () => {},
     openSystem: async () => {},
     tray: () => {},
-    terminate: async () => false,
+    terminate: async () => {
+      calls.push('terminate');
+      return true;
+    },
     home: HOME,
     platform: 'darwin',
+    packaged: over.packaged ?? true,
     now: () => NOW,
   };
   const answers: number[] = [];
@@ -588,8 +630,13 @@ test('a stuck daemon is found by the pid it reported or by its socket, never any
   ].join('\n');
   assert.deepEqual(daemonPids(table, '/d/v2.sock', 10), [10]);
   assert.deepEqual(daemonPids(table, '/d/v2.sock'), [11]);
-  // A reported pid that is no terminal host now (reused): the socket decides.
-  assert.deepEqual(daemonPids(table, '/d/v2.sock', 12), [11]);
+  // A reported pid that is gone or no terminal host now (reused): nothing, never a stranger
+  // found by the socket instead (that may be a new daemon).
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 12), []);
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 99), []);
+  // A mere mention of term-host is no daemon.
+  assert.deepEqual(daemonPids('  20 grep term-host --socket /d/v2.sock', '/d/v2.sock'), []);
+  assert.deepEqual(daemonPids('  21 less /tmp/term-host.log', '/d/v2.sock', 21), []);
   assert.deepEqual(daemonPids(table, '/nope.sock'), []);
   // Its title keeps the socket (spaces and all): found without a pid it reported.
   assert.deepEqual(
@@ -597,7 +644,7 @@ test('a stuck daemon is found by the pid it reported or by its socket, never any
     [14],
   );
   // A reported pid now serving another socket is not ours.
-  assert.deepEqual(daemonPids(table, '/d/v2.sock', 15), [11]);
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 15), []);
 });
 
 // ---- Launch failures -----------------------------------------------------------------------
@@ -757,4 +804,142 @@ test('a restart the person confirmed settles a crash said before', () => {
   health.settle();
   health.observe(null);
   assert.equal(health.health.state, 'off');
+});
+
+test('a clean exit (/exit, Ctrl+D) is no launch failure', () => {
+  assert.equal(quickExit({ startedAt: 0, exit: { at: 500, code: 0, signal: null } }), false);
+  assert.equal(quickExit({ startedAt: 0, exit: { at: 500, code: 1, signal: null } }), true);
+  assert.equal(quickExit({ startedAt: 0, exit: { at: 500, code: null, signal: 9 } }), true);
+});
+
+test('a waiting handover keeps the quiet it was chosen with', async () => {
+  let activity = NOW - 30_000;
+  const { deps, calls } = handoverDeps([], {
+    look: async () => [candidate({ lastActivity: activity })],
+  });
+  const handover = new DaemonHandover(deps);
+  handover.waitForQuiet([], 60_000);
+  // Quiet for 30 s: not enough for a wait chosen with a minute.
+  assert.equal(await handover.tick(), null);
+  activity = NOW - 61_000;
+  assert.equal((await handover.tick())?.state, 'done');
+  assert.deepEqual(calls.slice(0, 2), ['handOver:ao-1', 'shutdown']);
+});
+
+test('a handover waits for a launch under way, and a launch waits for a handover', async () => {
+  const c = control({ list: listing({ execPath: '/x' }) });
+  const release = await c.control.preflight(
+    { kind: 'new', provider: 'claude', cwd: '/w' } as never,
+    c.ask,
+  );
+  const running = c.control.handover.run();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(c.calls, [], 'nothing moved while the launch creates its session');
+  release();
+  assert.equal((await running).state, 'done');
+  assert.deepEqual(c.calls.slice(0, 2), ['handOver:ao-1', 'shutdown']);
+});
+
+test('auto never runs on a development build, nor right after the person cancelled', async () => {
+  for (const setup of ['dev', 'cancelled'] as const) {
+    const c = control({ packaged: setup !== 'dev' });
+    if (setup === 'cancelled') await c.control.act('cancel', c.ask);
+    await c.control.tick();
+    assert.equal(c.control.health.health.state, 'outdated', setup);
+    assert.deepEqual(c.calls, [], setup);
+    // A launch into Documents asks instead (nothing ends by itself).
+    await assert.rejects(
+      c.control.preflight(
+        { kind: 'new', provider: 'claude', cwd: `${HOME}/Documents/x` } as never,
+        c.ask,
+      ),
+      /Not started/,
+    );
+    assert.deepEqual(c.calls, [], setup);
+  }
+});
+
+test('restart never kills a daemon that did not answer for long', async () => {
+  let fail = true;
+  const now = { t: NOW };
+  const c = control();
+  // Rebuild with a failing listing.
+  const { deps: h, calls } = handoverDeps([]);
+  const ctl = new DaemonControl({
+    builtin: {
+      listing: async () => {
+        if (fail) throw new Error('no answer');
+        return null;
+      },
+      staleness: () => [],
+      lastScreen: async () => null,
+      shutdown: async () => false,
+    },
+    handover: {
+      ...h,
+      look: async () => {
+        throw new Error('no answer');
+      },
+    },
+    prefs: () => ({ builtinTerminal: true }),
+    notify: () => {},
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => {
+      calls.push('terminate');
+      return true;
+    },
+    home: HOME,
+    platform: 'darwin',
+    packaged: true,
+    now: () => now.t,
+  });
+  void c;
+  ctl.observe(listing({ execPath: '/x' }));
+  for (let i = 0; i < 3; i++) {
+    now.t += 5_000;
+    await ctl.health.look();
+  }
+  // Three failures in 15 s: not confirmed, still shown as it was (no flicker), no kill.
+  assert.equal(ctl.health.health.state, 'current');
+  assert.match(await ctl.act('restart', async () => 1), /not answered for long/);
+  assert.deepEqual(calls, []);
+  now.t += 30_000;
+  await ctl.health.look();
+  assert.equal(ctl.health.health.state, 'disconnected');
+  await ctl.act('restart', async () => 1);
+  assert.deepEqual(calls, ['terminate']);
+  fail = false;
+});
+
+test('the same crash or loss is notified under one key (the notifier holds repeats back)', () => {
+  const keys: string[] = [];
+  const { deps: h } = handoverDeps([]);
+  const ctl = new DaemonControl({
+    builtin: {
+      listing: async () => null,
+      staleness: () => [],
+      lastScreen: async () => null,
+      shutdown: async () => true,
+    },
+    handover: h,
+    prefs: () => ({}),
+    notify: (n) => keys.push(n.key),
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => false,
+    home: HOME,
+    platform: 'darwin',
+    packaged: true,
+    now: () => NOW,
+  });
+  for (let i = 0; i < 2; i++) {
+    ctl.observe(listing({ execPath: '/x' }));
+    ctl.observe(null);
+  }
+  assert.deepEqual(keys, ['crashed', 'recovered', 'crashed']);
 });

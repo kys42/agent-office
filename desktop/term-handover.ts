@@ -85,6 +85,11 @@ export interface HandoverDeps {
   ): Promise<boolean>;
   /** Stops the old daemon (ending whatever still runs there); answers whether it is gone. */
   shutdown(): Promise<boolean>;
+  /**
+   * Resolves once no built-in launch is under way (one started before the handover must finish
+   * creating its session before the plan is taken; new ones wait for `settled`).
+   */
+  quiesce?(): Promise<void>;
   /** Asleep records a handover left, to wake in the new daemon. */
   records(): SleptSession[];
   /** Resumes one in the new daemon; answers the new session's id (null: not seen yet). */
@@ -124,13 +129,19 @@ export interface WakeResult {
 export class DaemonHandover {
   private running = false;
   private settling: Promise<void> = Promise.resolve();
-  private waiting: { consented: Set<string> } | null = null;
+  private waiting: { consented: Set<string>; quietMs: number } | null = null;
+  private waking = false;
   private lastError = '';
 
   constructor(private readonly deps: HandoverDeps) {}
 
   get busy() {
     return this.running;
+  }
+
+  /** Sessions a handover moved are being woken back (`restore`): their launches skip checks. */
+  get restoring() {
+    return this.waking;
   }
 
   /** It waits for sessions to become free (작업 끝나면 자동으로). */
@@ -159,9 +170,12 @@ export class DaemonHandover {
     };
   }
 
-  /** Go ahead by itself once nothing waits; `consented`: sessions the person agreed to lose. */
-  waitForQuiet(consented: Iterable<string> = []) {
-    this.waiting = { consented: new Set(consented) };
+  /**
+   * Go ahead by itself once nothing waits (the person chose 작업 끝나면 자동으로); `consented`:
+   * sessions the person agreed to lose. Sessions must then have been quiet for `quietMs`.
+   */
+  waitForQuiet(consented: Iterable<string> = [], quietMs = HANDOVER_QUIET_MS) {
+    this.waiting = { consented: new Set(consented), quietMs };
   }
 
   cancel() {
@@ -177,14 +191,32 @@ export class DaemonHandover {
    * that was neither moved nor agreed to (a launch that slipped in) stops it too.
    */
   async run(
-    options: { force?: boolean; consented?: ReadonlySet<string>; quietMs?: number } = {},
+    options: {
+      force?: boolean;
+      consented?: ReadonlySet<string>;
+      quietMs?: number;
+      /**
+       * A handover nobody asked for (the `auto` setting): it never turns into a wait. Blocked
+       * after moving some, any run wakes those back right after it (never inside it: their
+       * launches share the queue a caller may hold).
+       */
+      auto?: boolean;
+    } = {},
   ): Promise<HandoverResult> {
     const empty: HandoverPlan = { move: [], wait: [], lose: [] };
-    if (this.running) return { state: 'blocked', plan: empty, moved: 0, lost: 0 };
+    if (this.running || this.waking) return { state: 'blocked', plan: empty, moved: 0, lost: 0 };
     this.running = true;
     let release!: () => void;
     this.settling = new Promise<void>((resolve) => (release = resolve));
+    let restore = false;
+    const blocked = (plan: HandoverPlan, moved: number, error: string): HandoverResult => {
+      this.lastError = error;
+      // Moved ones are asleep: back where they were at once (a wait, if chosen, moves them again).
+      restore = moved > 0;
+      return { state: 'blocked', plan, moved, lost: 0, error };
+    };
     try {
+      await this.deps.quiesce?.();
       const quietMs = options.quietMs ?? HANDOVER_ASKED_QUIET_MS;
       const plan = (await this.plan(quietMs)) ?? empty;
       const consented = options.consented ?? new Set<string>();
@@ -211,11 +243,7 @@ export class DaemonHandover {
           else lost++;
         } catch (error) {
           // Changed since the plan (it became busy, it printed): never ended without asking.
-          if (!force) {
-            this.lastError = (error as Error).message;
-            this.waiting ??= { consented: new Set(consented) };
-            return { state: 'blocked', plan, moved, lost: 0, error: this.lastError };
-          }
+          if (!force) return blocked(plan, moved, (error as Error).message);
           lost++;
         }
       }
@@ -224,13 +252,12 @@ export class DaemonHandover {
       if (
         left === undefined ||
         (left ?? []).some((c) => c.live && !ended.has(c.id) && !agreed(c.id))
-      ) {
-        this.lastError = 'changed';
-        this.waiting ??= { consented: new Set(consented) };
-        return { state: 'blocked', plan, moved, lost: 0, error: this.lastError };
-      }
+      )
+        return blocked(plan, moved, 'changed');
       if (!(await this.deps.shutdown())) {
         this.lastError = 'shutdown';
+        // The old daemon still runs: what moved comes back there.
+        restore = moved > 0;
         return { state: 'failed', plan, moved, lost: 0, error: this.lastError };
       }
       this.waiting = null;
@@ -239,6 +266,21 @@ export class DaemonHandover {
     } finally {
       this.running = false;
       release();
+      if (restore) setTimeout(() => void this.restore().catch(() => undefined), 0);
+    }
+  }
+
+  /**
+   * Wakes the sessions a handover moved where the daemon runs now, without handing over (a
+   * handover given up, or cancelled, or one left by an app that quit).
+   */
+  async restore(): Promise<WakeResult> {
+    if (this.running || this.waking) return { woke: 0, failed: 0, errors: [] };
+    this.waking = true;
+    try {
+      return await this.wakeAll();
+    } finally {
+      this.waking = false;
     }
   }
 
@@ -249,10 +291,11 @@ export class DaemonHandover {
 
   /** The waiting handover, when nothing waits any more (a look now and then); else null. */
   async tick(): Promise<HandoverResult | null> {
-    if (!this.waiting || this.running) return null;
-    const plan = await this.plan().catch(() => null);
-    if (!plan || !planAllowed(plan, this.waiting.consented)) return null;
-    return this.run({ consented: this.waiting.consented });
+    if (!this.waiting || this.running || this.waking) return null;
+    const { consented, quietMs } = this.waiting;
+    const plan = await this.plan(quietMs).catch(() => null);
+    if (!plan || !planAllowed(plan, consented)) return null;
+    return this.run({ consented, quietMs });
   }
 
   /** Wakes every session a handover put to sleep, in the new daemon, where it showed. */

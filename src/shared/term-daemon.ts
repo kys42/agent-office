@@ -108,13 +108,16 @@ export interface HealthLook {
   state: DaemonState;
   pid?: number;
   live: number;
+  /** Epoch ms of the look. */
+  at: number;
 }
 
 /**
  * What is news between two looks (pure), for a notification and the banners:
  * - `outdated`: a daemon of an earlier install is found (once per daemon);
  * - `crashed`: the daemon ended while sessions ran in it, and nobody asked it to;
- * - `lost`: it stopped answering (three looks in a row: a slow answer or two is no news);
+ * - `lost`: it stopped answering: at least `LOST_AFTER` looks in a row over at least
+ *   `LOST_AFTER_MS` (a slow answer or a burst of lookups is no news);
  * - `recovered`: a daemon answers again after `crashed` or `lost`.
  * `expected`: the app itself stopped it (a handover, a restart): its end is no news.
  */
@@ -124,18 +127,27 @@ export interface HealthMemory {
   last: HealthLook | null;
   /** Looks in a row that found it not answering. */
   silent: number;
+  /** When the first of them was (epoch ms; 0 while it answers). */
+  silentSince: number;
   /** A crash or loss was said and no recovery yet. */
   down: boolean;
   /** Daemons (by pid) already said to be outdated. */
   warned: number[];
 }
 
-/** Looks in a row without an answer before it is said to be lost. */
+/** Looks in a row without an answer before it is said to be lost… */
 export const LOST_AFTER = 3;
+/** …spread over at least this long. */
+export const LOST_AFTER_MS = 30_000;
+
+/** It has not answered long enough to be called lost (`lost` said, or about to be). */
+export const unresponsive = (m: Pick<HealthMemory, 'silent' | 'silentSince'>, now: number) =>
+  m.silent >= LOST_AFTER && now - m.silentSince >= LOST_AFTER_MS;
 
 export const freshHealthMemory = (): HealthMemory => ({
   last: null,
   silent: 0,
+  silentSince: 0,
   down: false,
   warned: [],
 });
@@ -147,8 +159,14 @@ export function healthNotices(
 ): { memory: HealthMemory; notices: HealthNotice[] } {
   const notices: HealthNotice[] = [];
   const last = memory.last;
-  let { silent, down, warned } = memory;
-  silent = look.state === 'disconnected' ? silent + 1 : 0;
+  let { silent, silentSince, down, warned } = memory;
+  if (look.state === 'disconnected') {
+    if (silent === 0) silentSince = look.at;
+    silent++;
+  } else {
+    silent = 0;
+    silentSince = 0;
+  }
   const answers = look.state === 'current' || look.state === 'outdated';
   if (answers && down) {
     notices.push('recovered');
@@ -163,7 +181,7 @@ export function healthNotices(
     ) {
       notices.push('crashed');
       down = true;
-    } else if (look.state === 'disconnected' && silent === LOST_AFTER) {
+    } else if (look.state === 'disconnected' && unresponsive({ silent, silentSince }, look.at)) {
       notices.push('lost');
       down = true;
     }
@@ -172,5 +190,8 @@ export function healthNotices(
     notices.push('outdated');
     warned = [...warned, look.pid].slice(-8);
   }
-  return { memory: { last: look, silent, down, warned }, notices };
+  // A look without an answer is not remembered as the last state (an end after it is judged
+  // against the last answer).
+  const kept = look.state === 'disconnected' && last ? last : look;
+  return { memory: { last: kept, silent, silentSince, down, warned }, notices };
 }

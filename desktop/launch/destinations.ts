@@ -245,8 +245,9 @@ export interface BuiltinDestinationDeps {
   /**
    * Right before the session is created (#458): may hand the daemon over first (an earlier
    * install's daemon cannot read protected folders), or throw to cancel with the reason.
+   * Answers a release, called once the session is created or failed (a handover waits for it).
    */
-  preflight?: (target: LaunchTarget) => Promise<void>;
+  preflight?: (target: LaunchTarget) => Promise<(() => void) | void>;
   /**
    * Why a session that ended right after it started ended, in the person's words (its last
    * screen, classified; null when it cannot be told).
@@ -369,11 +370,12 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
     async start(t, context) {
       const plan = context.probe.detail as BuiltinPlan;
       context.authorized?.();
-      await deps.preflight?.(t);
+      const release = await deps.preflight?.(t);
       let id: string;
       try {
         id = (await deps.terminals.create(plan.spec)).id;
       } catch (error) {
+        release?.();
         // The request went out but the connection closed before the answer: it may have started.
         if (error instanceof TermHostError && error.code === 'closed') {
           context.hold();
@@ -385,6 +387,7 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
         }
         throw new Error(m().launch.builtinFailed((error as Error).message));
       }
+      release?.();
       // Gone right after starting: stopped at a prompt never finished (login, folder trust) or
       // failed. A look that fails proves nothing either way.
       await (deps.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(START_CHECK_MS);

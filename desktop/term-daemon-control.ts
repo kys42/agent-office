@@ -24,6 +24,7 @@ import { TermHealth } from './term-health.js';
 import {
   DaemonHandover,
   HANDOVER_ASKED_QUIET_MS,
+  HANDOVER_QUIET_MS,
   planClean,
   type HandoverDeps,
   type WakeResult,
@@ -75,6 +76,11 @@ export interface ControlDeps {
   terminate(): Promise<boolean>;
   home: string;
   platform: string;
+  /**
+   * The app is a packaged build. Only one hands over by itself: a development build beside the
+   * installed app (sharing its data folder) never takes its daemon without asking.
+   */
+  packaged: boolean;
   now?: () => number;
 }
 
@@ -89,14 +95,20 @@ export function daemonPids(table: string, socket: string, known?: number): numbe
     const match = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (match) rows.push({ pid: Number(match[1]), command: match[2] });
   }
-  const host = (command: string) => /term-host/.test(command);
+  // A terminal host by what it runs: its process title, or (before the title is set, or run
+  // from source) its entry script. Never a mere mention of "term-host" in some other command.
+  const host = (command: string) =>
+    /^agent-office-term-host(\s|$)/.test(command) ||
+    /(^|\s|\/)term-host\.cjs(\s|$)/.test(command) ||
+    /(^|\s|\/)term-host\/daemon\.ts(\s|$)/.test(command);
   // Its title (or, from source, its arguments) names its socket: `… --socket <path>`.
   const ours = (command: string) => `${command} `.includes(` --socket ${socket} `);
   const named = (command: string) => / --socket /.test(command);
   if (known) {
+    // The pid it reported, unless that process is gone (never a stranger found by socket
+    // instead: that may be a new daemon), now serves another socket, or is no daemon.
     const row = rows.find((r) => r.pid === known);
-    // The pid it reported, unless that process now serves another socket (or is no daemon).
-    if (row && host(row.command) && (!named(row.command) || ours(row.command))) return [known];
+    return row && host(row.command) && (!named(row.command) || ours(row.command)) ? [known] : [];
   }
   return rows.filter((r) => host(r.command) && ours(r.command)).map((r) => r.pid);
 }
@@ -116,12 +128,18 @@ export class DaemonControl {
   private readonly failures = new Map<string, LaunchFailure>();
   private readonly now: () => number;
   private looked = false;
+  /** Built-in launches between their preflight and their session's creation. */
+  private launching = 0;
+  private launched: (() => void)[] = [];
+  /** The person stopped a handover: none starts by itself until they ask or the app restarts. */
+  private cooled = false;
 
   constructor(private readonly deps: ControlDeps) {
     this.now = deps.now ?? Date.now;
     this.handover = new DaemonHandover({
       ...deps.handover,
-      shutdown: () => this.stop(),
+      shutdown: () => this.stop(false),
+      quiesce: () => this.quiet(),
       now: this.now,
     });
     this.health = new TermHealth({
@@ -129,10 +147,7 @@ export class DaemonControl {
       listing: () => deps.builtin.listing(true, false),
       staleness: (d) => deps.builtin.staleness(d),
       mode: () => this.mode(),
-      autoAllowed: () => {
-        const p = deps.prefs();
-        return p?.builtinTerminal === true && !p?.paused;
-      },
+      autoAllowed: () => this.autoAllowed(),
       handover: this.handover,
       notify: (notice, health) => this.notice(notice, health),
       updated: (result) => this.updated(result),
@@ -144,11 +159,26 @@ export class DaemonControl {
     return daemonUpdateMode(this.deps.prefs()?.builtinTerminalDaemonUpdate);
   }
 
-  /** Stops the old daemon: asked first, ended by its process when it does not answer. */
-  private async stop(): Promise<boolean> {
+  /** A handover may start by itself: setting on, not paused, a packaged app, not just cancelled. */
+  private autoAllowed() {
+    const p = this.deps.prefs();
+    return p?.builtinTerminal === true && !p?.paused && this.deps.packaged && !this.cooled;
+  }
+
+  /** Resolves once no built-in launch is between its preflight and its session's creation. */
+  private quiet(): Promise<void> {
+    if (!this.launching) return Promise.resolve();
+    return new Promise((resolve) => this.launched.push(resolve));
+  }
+
+  /**
+   * Stops the old daemon by asking it. Ending its process (`kill`) only for a daemon confirmed
+   * not answering for a while, on the person's restart: never for one that may be busy.
+   */
+  private async stop(kill: boolean): Promise<boolean> {
     this.health.expectStop();
-    const gone =
-      (await this.deps.builtin.shutdown().catch(() => false)) || (await this.deps.terminate());
+    let gone = await this.deps.builtin.shutdown().catch(() => false);
+    if (!gone && kill && this.health.unresponsive) gone = await this.deps.terminate();
     // Stopped on purpose: no longer "disconnected" (a crash said before is settled).
     if (gone) this.health.settle();
     return gone;
@@ -166,7 +196,10 @@ export class DaemonControl {
       h.live > 0 ||
       h.state === 'disconnected' ||
       this.handover.pending ||
-      (h.state === 'outdated' && this.mode() === 'auto' && updatesByItself(h.reasons));
+      (h.state === 'outdated' &&
+        this.mode() === 'auto' &&
+        updatesByItself(h.reasons) &&
+        this.autoAllowed());
     if (!watch) return;
     this.looked = true;
     await this.health.tick();
@@ -180,8 +213,14 @@ export class DaemonControl {
   async resumeLeftovers(): Promise<void> {
     if (!this.deps.handover.records().length || this.handover.busy) return;
     const h = await this.health.look();
-    if (h.state === 'outdated' || h.state === 'disconnected') return;
-    await this.health.finish();
+    if (h.state === 'disconnected') return;
+    // Not an earlier install's daemon (any more): a handover's own end.
+    if (h.state !== 'outdated') {
+      await this.health.finish();
+      return;
+    }
+    // Still the old one: back there rather than left asleep (the next handover moves them).
+    await this.handover.restore();
   }
 
   /** The state as the pages draw it (Settings, the manager's banner). */
@@ -204,8 +243,10 @@ export class DaemonControl {
         return '';
       case 'cancel': {
         this.handover.cancel();
+        // Not by itself again until the person asks (or the app starts again).
+        this.cooled = true;
         // Some moved already: they come back where they were.
-        if (this.deps.handover.records().length) void this.handover.wakeAll();
+        if (this.deps.handover.records().length) void this.handover.restore();
         return '';
       }
       case 'update':
@@ -222,15 +263,32 @@ export class DaemonControl {
    */
   async update(
     ask: Ask,
-    options: { restart?: boolean; deferWake?: boolean } = {},
+    options: { restart?: boolean; deferWake?: boolean; auto?: boolean } = {},
   ): Promise<{ done: boolean; note: string }> {
     const t = m().termDaemon;
-    if (this.handover.busy) return { done: false, note: t.running };
+    if (this.handover.busy || this.handover.restoring) return { done: false, note: t.running };
+    // The person asks again: the cool-down of a cancel is over.
+    if (!options.auto) this.cooled = false;
+    const quietMs = options.auto ? HANDOVER_QUIET_MS : HANDOVER_ASKED_QUIET_MS;
     const health = await this.health.look();
-    const plan = await this.handover.plan(HANDOVER_ASKED_QUIET_MS).catch(() => null);
+    const plan = await this.handover.plan(quietMs).catch(() => null);
     if (!plan) {
       // No daemon answers: nothing to move. A stuck one is ended (after asking) on a restart.
-      if (health.state !== 'disconnected' || !options.restart) return { done: false, note: '' };
+      if (!options.restart || health.state === 'off') return { done: false, note: '' };
+      if (!this.health.unresponsive) {
+        // It ended (a crash said before) and none runs now: nothing to stop, only to settle.
+        const none = await this.deps.builtin.listing(true, false).then(
+          (list) => list === null,
+          () => false,
+        );
+        if (none) {
+          this.health.settle();
+          this.syncTray();
+          return { done: true, note: t.offNow };
+        }
+        // Not answering, but not for long yet: never ended for one slow answer.
+        return { done: false, note: t.notYet };
+      }
       const answer = await ask({
         type: 'warning',
         title: t.forceTitle,
@@ -241,7 +299,7 @@ export class DaemonControl {
         cancelId: 0,
       });
       if (answer !== 1) return { done: false, note: '' };
-      const gone = await this.stop();
+      const gone = await this.stop(true);
       await this.health.look().catch(() => undefined);
       this.syncTray();
       return { done: gone, note: gone ? t.updated(0) : t.updateFailed };
@@ -253,7 +311,10 @@ export class DaemonControl {
       const choice = await this.confirm(plan, ask);
       if (choice === 'cancel') return { done: false, note: '' };
       if (choice === 'when-quiet') {
-        this.handover.waitForQuiet(plan.lose.map((s) => s.id));
+        this.handover.waitForQuiet(
+          plan.lose.map((s) => s.id),
+          HANDOVER_QUIET_MS,
+        );
         this.syncTray();
         return { done: false, note: t.waiting(plan.wait.length) };
       }
@@ -264,16 +325,13 @@ export class DaemonControl {
         consented = new Set([...plan.wait, ...plan.lose].map((s) => s.id));
       }
     }
-    const result = await this.handover.run({
-      force,
-      consented,
-      quietMs: HANDOVER_ASKED_QUIET_MS,
-    });
+    const result = await this.handover.run({ force, consented, quietMs, auto: options.auto });
     if (result.state === 'blocked') {
       // Sessions changed meanwhile (one started or began working): forced, it is asked again;
       // otherwise it goes ahead once that is done.
-      if (force) return { done: false, note: t.changed };
-      this.handover.waitForQuiet(consented);
+      // By itself: given up (what moved is woken back), never a wait nobody chose.
+      if (force || options.auto) return { done: false, note: t.changed };
+      this.handover.waitForQuiet(consented, HANDOVER_QUIET_MS);
       this.syncTray();
       return { done: false, note: t.waiting(Math.max(1, result.plan.wait.length)) };
     }
@@ -369,7 +427,8 @@ export class DaemonControl {
       recovered: { title: t.notifyRecovered, body: t.notifyRecoveredBody },
     }[notice];
     this.deps.notify({
-      key: notice === 'outdated' ? `outdated:${health.pid ?? 0}` : `${notice}:${this.now()}`,
+      // One key per kind (per daemon when outdated): the same news is not said again soon.
+      key: notice === 'outdated' ? `outdated:${health.pid ?? 0}` : notice,
       ...said,
       click: open,
     });
@@ -397,21 +456,42 @@ export class DaemonControl {
    * Right before a built-in session is created: a protected folder (Documents, Desktop, …) with
    * an earlier install's daemon cannot be read, so the daemon is handed over first (by itself
    * when the setting allows and nothing would be asked; otherwise the person chooses). Throws
-   * to leave the launch.
+   * to leave the launch. Answers a release the launch calls once its session is created (or
+   * failed): a handover waits for launches under way, as launches wait for a handover.
    */
-  async preflight(target: LaunchTarget, ask: Ask | null): Promise<void> {
+  async preflight(target: LaunchTarget, ask: Ask | null): Promise<() => void> {
     // Nothing starts while a handover runs: it would start in the daemon about to stop.
     await this.handover.settled();
+    // Sessions a handover moved, woken back where they were: no check, no handover again.
+    if (!this.handover.restoring) await this.check(target, ask);
+    await this.handover.settled();
+    this.launching++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.launching--;
+      if (!this.launching) for (const resolve of this.launched.splice(0)) resolve();
+    };
+  }
+
+  private async check(target: LaunchTarget, ask: Ask | null): Promise<void> {
     if (this.deps.platform !== 'darwin') return;
     const folder = protectedFolder(target.cwd, this.deps.home);
     if (!folder) return;
     const health = await this.health.look().catch(() => null);
     if (health?.state !== 'outdated') return;
     const t = m().termDaemon;
-    const plan = await this.handover.plan(HANDOVER_ASKED_QUIET_MS).catch(() => null);
-    if (plan && planClean(plan) && this.mode() === 'auto' && updatesByItself(health.reasons)) {
-      const result = await this.update(ask ?? (async () => 0), { deferWake: true });
-      if (result.done) return;
+    if (this.mode() === 'auto' && updatesByItself(health.reasons) && this.autoAllowed()) {
+      // By itself only when every session has been quiet as long as an automatic one needs.
+      const plan = await this.handover.plan(HANDOVER_QUIET_MS).catch(() => null);
+      if (plan && planClean(plan)) {
+        const result = await this.update(ask ?? (async () => 0), {
+          deferWake: true,
+          auto: true,
+        });
+        if (result.done) return;
+      }
     }
     // A remote office's launch never asks anything on this computer: it goes ahead.
     if (!ask || target.background) return;
