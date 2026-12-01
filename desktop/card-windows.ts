@@ -25,6 +25,14 @@ import {
   type PinnedCard,
 } from '../src/shared/card-windows.js';
 import { floatLayer } from '../src/shared/popup-window.js';
+import {
+  cardFocusLine,
+  cardFocusRetry,
+  cardShowsFirst,
+  type CardFocusState,
+  type CardOrigin,
+} from '../src/shared/card-focus.js';
+import { writeCardFocusLog } from './card-focus-log.js';
 import { m } from '../src/shared/i18n/index.js';
 import { CardSizeMemory } from './card-size.js';
 import { quiet } from './quiet.js';
@@ -50,6 +58,17 @@ interface Entry {
   openingBounds?: Rect;
   /** Brought back at start: shown without taking the focus from what the person is doing. */
   restored?: boolean;
+  /** How the window was made, for the focus log. */
+  origin: CardOrigin;
+  /**
+   * Shown once by `show()`, as a freshly opened card is. A restored card is only shown inactive
+   * until the person presses into it (`cardShowsFirst`).
+   */
+  shownActive: boolean;
+  /** Keys that reached the page (`before-input-event`), for the focus log. */
+  keys: number;
+  /** The focus log's follow-up for the last press (keys counted after it). */
+  focusCheck?: ReturnType<typeof setTimeout>;
   /** A restored card's saved spot, kept until the person moves or resizes it. */
   savedBounds?: Rect;
   hide?: ReturnType<typeof setTimeout>;
@@ -102,6 +121,9 @@ export class CardWindows {
   ) {
     // Whether the big office is on the Space on screen, for activating the app (`focus`).
     watchSpaces();
+    // Whether the app is active, for the focus log (macOS only).
+    app.on('did-become-active', () => (appActive = true));
+    app.on('did-resign-active', () => (appActive = false));
     this.position = readCardPosition(this.read('card-position.json'));
     this.sizes = new CardSizeMemory(
       readCardSize(this.read('card-size.json')) ?? CARD_SIZE,
@@ -181,7 +203,7 @@ export class CardWindows {
       // A restored card is pinned from the start (in its own window again when it was), never the
       // replaceable preview. One in its own window opens on the current desktop: Electron cannot
       // put a window back on the Space it was on.
-      const e = this.create(bounds, card.pin);
+      const e = this.create(bounds, card.pin, 'restored');
       e.restored = true;
       e.savedBounds = card.bounds;
       e.target = { id: card.target.id };
@@ -276,15 +298,81 @@ export class CardWindows {
    * with the big office hidden). A panel made key without it only blinks its cursor while the
    * keys go to the app in front.
    */
-  private focus(e: Entry, steal = true) {
+  private focus(e: Entry, steal = true, why: 'press' | 'reveal' | null = null) {
     if (e.window.isDestroyed()) return;
     if (quiet) return;
     // A card in its own window may be minimized to the Dock or taskbar: brought back first.
     if (e.window.isMinimized()) e.window.restore();
-    if (steal && process.platform === 'darwin' && cardActivatesApp(e.pin, otherWindows(e.window)))
-      app.focus({ steal: true });
+    const activated =
+      steal && process.platform === 'darwin' && cardActivatesApp(e.pin, otherWindows(e.window));
+    if (activated) app.focus({ steal: true });
+    // A card only shown inactive so far (restored, or brought back with its colleague) is shown
+    // now as a fresh card is in `revealEntry`, so it takes the keys the same way (#456).
+    const showedFirst = cardShowsFirst({
+      steal,
+      shownActive: e.shownActive,
+      visible: e.window.isVisible(),
+      quiet,
+    });
+    if (showedFirst) this.showActive(e);
     e.window.focus();
     e.window.webContents.focus();
+    if (why) this.checkFocus(e, why, steal, activated, showedFirst);
+  }
+  private showActive(e: Entry) {
+    e.window.show();
+    e.shownActive = true;
+  }
+  private focusState(e: Entry, activated: boolean, showedFirst: boolean): CardFocusState {
+    return {
+      window: e.window.id,
+      origin: e.origin,
+      pin: e.pin,
+      shownActive: e.shownActive,
+      visible: e.window.isVisible(),
+      focused: e.window.isFocused(),
+      focusedWindow: BrowserWindow.getFocusedWindow()?.id ?? null,
+      // Not on Linux.
+      focusable: process.platform === 'linux' ? null : e.window.isFocusable(),
+      pageFocused: e.window.webContents.isFocused(),
+      appActive,
+      activated,
+      showedFirst,
+    };
+  }
+  /**
+   * Focus diagnostics (#456): right after the card asked for the keys, whether it became the key
+   * window, tried once more when no window of the app did (`cardFocusRetry`); and a few seconds
+   * later how many keys reached its page. Window state only, never what was typed.
+   */
+  private checkFocus(
+    e: Entry,
+    why: 'press' | 'reveal',
+    steal: boolean,
+    activated: boolean,
+    showedFirst: boolean,
+  ) {
+    clearTimeout(e.focusCheck);
+    const keys = e.keys;
+    e.focusCheck = setTimeout(() => {
+      if (e.window.isDestroyed()) return;
+      const state = this.focusState(e, activated, showedFirst);
+      writeCardFocusLog(cardFocusLine(why, Date.now(), state));
+      if (cardFocusRetry(state, steal, quiet)) {
+        this.showActive(e);
+        e.window.focus();
+        e.window.webContents.focus();
+        const after = this.focusState(e, activated, showedFirst);
+        writeCardFocusLog(cardFocusLine('retry', Date.now(), after));
+      }
+      e.focusCheck = setTimeout(() => {
+        e.focusCheck = undefined;
+        if (e.window.isDestroyed()) return;
+        writeCardFocusLog(
+          cardFocusLine('keys', Date.now(), null, { window: e.window.id, keys: e.keys - keys }),
+        );
+      }, 8000);
+    }, 300);
   }
   private revealEntry(e: Entry) {
     if (!e.target || e.window.isDestroyed()) return;
@@ -293,8 +381,8 @@ export class CardWindows {
     e.window.webContents.send('office:card-state', this.state(e.window.webContents));
     e.shownAt = Date.now();
     if (quiet || e.restored) e.window.showInactive();
-    else e.window.show();
-    if (!e.restored) this.focus(e, Date.now() - e.askedAt < 2000);
+    else this.showActive(e);
+    if (!e.restored) this.focus(e, Date.now() - e.askedAt < 2000, 'reveal');
     e.restored = false;
     // macOS can reposition a hidden panel while activating it.
     // Place an ordinary popup after activation; pinned cards keep their own position.
@@ -358,8 +446,8 @@ export class CardWindows {
         this.revealEntry(pinned);
       } else {
         if (quiet) pinned.window.showInactive();
-        else pinned.window.show();
-        this.focus(pinned);
+        else this.showActive(pinned);
+        this.focus(pinned, true, 'reveal');
       }
       return;
     }
@@ -402,7 +490,7 @@ export class CardWindows {
    * A card window for `pin`: the replaceable preview (`off`, the default), a pinned card, or a
    * card in its own app window. Its frame follows (`cardWindowStyle`), and is fixed from here on.
    */
-  private create(bounds: Rect, pin: CardPin = 'off') {
+  private create(bounds: Rect, pin: CardPin = 'off', origin: CardOrigin = 'fresh') {
     const window = new BrowserWindow({
       ...bounds,
       show: false,
@@ -436,6 +524,9 @@ export class CardWindows {
       askedAt: Date.now(),
       dialogs: 0,
       placed: bounds,
+      origin,
+      shownActive: false,
+      keys: 0,
     };
     this.entries.add(e);
     if (pin === 'off') this.preview = e;
@@ -444,7 +535,11 @@ export class CardWindows {
     // The preview floats (in a quiet run too, where every window is invisible and click-through).
     this.layer(window, pin);
     window.on('blur', () => this.blurred(e));
+    window.webContents.on('before-input-event', (_event, input) => {
+      if (input.type === 'keyDown') e.keys++;
+    });
     window.on('closed', () => {
+      clearTimeout(e.focusCheck);
       this.cancelHide(e);
       this.stopDrag(e);
       this.entries.delete(e);
@@ -493,7 +588,7 @@ export class CardWindows {
     // preview of its own, never this window the move is about to put away.
     if (this.preview === e) this.preview = null;
     // Where it is now; a restored card's saved spot (a display still missing) stays written down.
-    const next = this.create(e.window.getBounds(), pin);
+    const next = this.create(e.window.getBounds(), pin, 'transfer');
     next.savedBounds = e.savedBounds;
     next.target = { id: e.target.id };
     next.replaces = { entry: e, id: e.target.id };
@@ -557,7 +652,7 @@ export class CardWindows {
     const e = this.require(sender);
     if (action === 'focus') {
       this.cancelHide(e);
-      this.focus(e);
+      this.focus(e, true, 'press');
       return;
     }
     if (action === 'close') {
@@ -675,6 +770,9 @@ export class CardWindows {
     }
   }
 }
+
+/** macOS: the app is active (`did-become-active`); null before the first change. */
+let appActive: boolean | null = null;
 
 /** The app's other windows, for whether activating it could move the screen to another Space. */
 function otherWindows(self: BrowserWindow): OtherAppWindow[] {
