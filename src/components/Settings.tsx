@@ -87,7 +87,7 @@ import { LOCALES, type LocalePreference } from '../shared/i18n';
 import { useI18n } from '../lib/i18n';
 import { isWindows } from '../lib/platform';
 import { setTermFontSize, useTermFontSize } from '../lib/termFont';
-import { activeTermPalette, setTermTheme, useTermTheme } from '../lib/termTheme';
+import { setTermTheme, useActiveTermTheme, useTermTheme } from '../lib/termTheme';
 import {
   TERM_PALETTES,
   TERM_THEME_CHOICES,
@@ -1802,7 +1802,8 @@ function GlassSetting({
  * beside it, so the choice reads without opening a terminal. `system` shows what it draws now.
  */
 function TermThemeSwatch({ choice, label }: { choice: TermThemeChoice; label: string }) {
-  const p = choice === 'system' ? activeTermPalette() : TERM_PALETTES[choice];
+  const drawn = useActiveTermTheme();
+  const p = TERM_PALETTES[choice === 'system' ? drawn : choice];
   const x = p.xterm;
   return (
     <span

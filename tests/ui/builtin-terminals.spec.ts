@@ -405,4 +405,10 @@ test('Settings › 터미널 테마 picks a theme for every terminal window, kep
     expect.objectContaining({ termTheme: expect.anything() }),
   );
   await row.screenshot({ path: '.local/term-theme/settings-row.png' });
+  // 시스템 따라가기: the swatch shows what the Mac's appearance draws, and follows it.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await pick.selectOption('system');
+  await expect(swatch).toHaveCSS('background-color', 'rgb(28, 28, 30)');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });

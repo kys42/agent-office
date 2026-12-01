@@ -70,3 +70,5 @@ export function bootTermTheme() {
 }
 
 export const useTermTheme = () => useSyncExternalStore(onTermTheme, termTheme);
+/** The palette drawn now: changes with the Mac's appearance too when the choice is `system`. */
+export const useActiveTermTheme = () => useSyncExternalStore(onTermTheme, activeTermTheme);
