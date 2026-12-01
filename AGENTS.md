@@ -18,3 +18,11 @@
 
 - 다른 세션이 기본 포트(5173, 4318)를 쓰고 있을 수 있습니다. UI 테스트는 `AGENT_OFFICE_UI_PORT`와 `AGENT_OFFICE_API_PORT`로 다른 포트를 정해 돌립니다(`playwright.config.ts` 참고). 로캘은 `ko-KR`입니다.
 - 설치된 `/Applications/Agent Office.app`, 사용자의 Agent Office DB, 실행 중인 실제 터미널·tmux 세션은 테스트에 쓰지 않습니다.
+
+## 설치된 앱은 덮어쓰지 않기
+
+`/Applications/Agent Office.app`은 사용자가 매일 쓰는 앱입니다.
+
+- 사용자가 명시적으로 설치하라고 하지 않았다면 설치된 앱을 바꾸거나 덮어쓰지 않습니다. 종료하거나 다시 켜지도 않습니다.
+- 설치할 때도 GitHub 워크플로(`macos-signed.yml`)가 만든 Developer ID 서명·공증 빌드만 씁니다. `npm run package:preview` 같은 서명 없는(ad-hoc) 빌드는 설치하지 않습니다. 서명 주체가 바뀌면 macOS가 문서 폴더 같은 권한을 다시 묻고, 그동안 앱이 멈춘 것처럼 보일 수 있습니다.
+- 로컬에서 만든 빌드는 `release/` 같은 작업 폴더 안에서만 확인합니다.
