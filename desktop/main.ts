@@ -1259,7 +1259,7 @@ function setupBuiltinViews(
     shown: (id) => termWindows.has(id) || termManager.selected?.session === id,
     // One process table for all of them: what runs under each agent (desktop/term-sleep.ts).
     trees: async (pids) => {
-      const table = await runCommand('/bin/ps', ['-axo', 'pid=,ppid=,command='], {
+      const table = await runCommand('/bin/ps', ['-axo', 'pid=,ppid=,pgid=,command='], {
         maxBuffer: 16_000_000,
       }).catch(() => '');
       return new Map(pids.map((pid) => [pid, table ? processTree(table, pid) : 'unknown']));

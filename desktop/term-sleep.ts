@@ -132,36 +132,67 @@ export function helperCommand(command: string): boolean {
   return sub === 'mcp' || sub === 'mcp-server';
 }
 
+/** The words after the agent CLI in a command line (`node …/codex resume x` → `resume x`). */
+const agentArgs = (words: string[]) => {
+  const at = words.findIndex((w) => anyAgentCli(w));
+  return at < 0 ? null : words.slice(at + 1).join(' ');
+};
+
 /**
- * What runs under `root` in a `ps -axo pid=,ppid=,command=` table: `quiet` when every
- * descendant is the agent itself (a wrapper's real binary, `anyAgentCli`), a known helper, or
- * under a helper; `busy` when anything else runs (a dev server, a watcher, a build, a shell the
- * agent left in the background); `unknown` when `root` is not in the table. Errs on staying
- * awake: an unknown command is work.
+ * What runs with the agent `root` (its session's process group leader) in a
+ * `ps -axo pid=,ppid=,pgid=,command=` table. Ending a session signals its whole process group,
+ * so two sets are judged: `root`'s descendants (by parent) and every member of its group (a
+ * worker reparented away still in it). Each must be a verified helper (`helperCommand`) or the
+ * agent's own implementation: a wrapper's one direct child running an agent CLI with the very
+ * same arguments (npm's `codex resume x` → `…/codex resume x`). Any other agent process (a
+ * child `codex exec …`) is work, as is anything unknown.
+ * `quiet`: nothing else runs; `busy`: something does (or the tree is too deep); `unknown`:
+ * `root` is not in the table. Errs on staying awake.
  */
 export function processTree(table: string, root: number): ProcessTree {
-  const children = new Map<number, { pid: number; command: string }[]>();
-  let seen = false;
+  const rows = new Map<number, { pid: number; ppid: number; pgid: number; words: string[] }>();
   for (const line of table.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
     if (!m) continue;
-    const pid = Number(m[1]);
-    const ppid = Number(m[2]);
-    if (pid === root) seen = true;
-    const list = children.get(ppid) ?? [];
-    list.push({ pid, command: m[3].trim() });
-    children.set(ppid, list);
+    const row = {
+      pid: Number(m[1]),
+      ppid: Number(m[2]),
+      pgid: Number(m[3]),
+      words: m[4].trim().split(/\s+/),
+    };
+    rows.set(row.pid, row);
   }
-  if (!seen) return 'unknown';
-  // Every descendant is judged, a helper's too: each must be the agent's own binary (a wrapper's
-  // real one) or a helper. Too deep a tree is work.
+  const top = rows.get(root);
+  if (!top) return 'unknown';
+  const topArgs = agentArgs(top.words);
+  let implementation: number | null = null;
+  for (const row of rows.values())
+    if (
+      row.ppid === root &&
+      anyAgentCli(row.words[0] ?? '') &&
+      topArgs !== null &&
+      agentArgs(row.words) === topArgs &&
+      implementation === null
+    )
+      implementation = row.pid;
+  const allowed = (row: { pid: number; words: string[] }) =>
+    row.pid === root || row.pid === implementation || helperCommand(row.words.join(' '));
+  // Descendants by parent, at most 6 deep.
+  const children = new Map<number, number[]>();
+  for (const row of rows.values()) {
+    const list = children.get(row.ppid) ?? [];
+    list.push(row.pid);
+    children.set(row.ppid, list);
+  }
   const judge = (pid: number, depth: number): boolean =>
     (children.get(pid) ?? []).every((child) => {
-      const exe = child.command.split(/\s+/)[0] ?? '';
-      const own = helperCommand(child.command) || anyAgentCli(exe);
-      return own && depth < 6 && judge(child.pid, depth + 1);
+      const row = rows.get(child)!;
+      return allowed(row) && depth < 6 && judge(child, depth + 1);
     });
-  return judge(root, 0) ? 'quiet' : 'busy';
+  if (!judge(root, 0)) return 'busy';
+  // Every member of its process group, wherever its parent is now.
+  for (const row of rows.values()) if (row.pgid === root && !allowed(row)) return 'busy';
+  return 'quiet';
 }
 
 /** Why a session may not sleep now. */

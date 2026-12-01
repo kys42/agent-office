@@ -87,7 +87,9 @@ export const anyAgentCli = (file: string): boolean =>
 /** Whether a running agent was started without permission prompts (its own skip flag). */
 export const agentSkips = (provider: string, argv: readonly string[]): boolean => {
   const flag = (AGENT_LAUNCH as Partial<Record<string, AgentLauncher>>)[provider]?.skipFlag;
-  return !!flag && argv.includes(flag);
+  // Options only: a first prompt after `--` may hold the very words.
+  const end = argv.indexOf('--');
+  return !!flag && (end < 0 ? argv : argv.slice(0, end)).includes(flag);
 };
 
 /** A conversation id as the agents print them; anything else never reaches an argument. */

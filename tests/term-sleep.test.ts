@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ListResult, SessionStats } from '../desktop/term-host/protocol.js';
-import { agentRuns } from '../desktop/launch/agents.js';
+import { agentRuns, agentSkips } from '../desktop/launch/agents.js';
 import { builtinAction, builtinListing, type TermListDeps } from '../desktop/term-list.js';
 import {
   ActivityTracker,
@@ -600,40 +600,111 @@ test('a conversation whose collection is not running never sleeps', () => {
   );
 });
 
+/** A `ps -axo pid=,ppid=,pgid=,command=` table. */
+const ps = (...rows: [number, number, number, string][]) =>
+  [[1, 0, 1, '/sbin/launchd'], ...rows].map((r) => r.join(' ')).join('\n');
+
 test('the process tree: MCP servers and caffeinate are the agent’s own, anything else is work', () => {
-  const table = (rows: string[]) => ['  1     0 /sbin/launchd', ...rows].join('\n');
-  const agent = ' 100     1 /Users/me/.local/bin/claude --resume x';
-  assert.equal(processTree(table([agent]), 100), 'quiet', 'no children');
+  const agent: [number, number, number, string] = [
+    100,
+    1,
+    100,
+    '/Users/me/.local/bin/claude --resume x',
+  ];
+  assert.equal(processTree(ps(agent), 100), 'quiet', 'no children');
   assert.equal(
     processTree(
-      table([
+      ps(
         agent,
-        ' 201   100 node /Users/me/.npm/_npx/aside/bin/aside mcp',
-        ' 202   100 npx -y @modelcontextprotocol/server-filesystem /tmp',
-        ' 203   202 node /Users/me/.npm/_npx/ab12/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',
-        ' 204   100 uvx mcp-server-git',
-        ' 205   100 caffeinate -i -t 300',
-      ]),
+        [201, 100, 100, 'node /Users/me/.npm/_npx/aside/bin/aside mcp'],
+        [202, 100, 100, 'npx -y @modelcontextprotocol/server-filesystem /tmp'],
+        [
+          203,
+          202,
+          100,
+          'node /Users/me/.npm/_npx/ab12/node_modules/@modelcontextprotocol/server-filesystem/dist/index.js',
+        ],
+        [204, 100, 100, 'uvx mcp-server-git'],
+        [205, 100, 100, 'caffeinate -i -t 300'],
+      ),
       100,
     ),
     'quiet',
   );
   assert.equal(
-    processTree(table([agent, ' 301   100 /bin/zsh -c npm run dev', ' 302   301 node vite']), 100),
+    processTree(
+      ps(agent, [301, 100, 100, '/bin/zsh -c npm run dev'], [302, 301, 100, 'node vite']),
+      100,
+    ),
     'busy',
     'a dev server it started',
   );
   assert.equal(
-    processTree(table([agent, ' 303   100 /bin/zsh -c sleep 600']), 100),
+    processTree(ps(agent, [303, 100, 303, '/bin/zsh -c sleep 600']), 100),
     'busy',
-    'a background shell',
+    'a background shell, even in its own group',
   );
-  // A wrapper (npm's codex) runs the real binary; its children are judged the same way.
-  const codex = ' 400     1 node /opt/homebrew/bin/codex resume thr';
-  const real = ' 401   400 /opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64/codex/codex';
-  assert.equal(processTree(table([codex, real]), 400), 'quiet');
-  assert.equal(processTree(table([codex, real, ' 402   401 cargo watch']), 400), 'busy');
-  assert.equal(processTree(table([agent]), 999), 'unknown', 'not in the table');
+  assert.equal(processTree(ps(agent), 999), 'unknown', 'not in the table');
+});
+
+test('a worker reparented away but still in the session’s process group keeps it awake', () => {
+  const agent: [number, number, number, string] = [100, 1, 100, '/usr/local/bin/claude'];
+  assert.equal(processTree(ps(agent, [500, 1, 100, 'node server.js --watch']), 100), 'busy');
+  // A helper in the group is still fine; another group's process is not this session's.
+  assert.equal(processTree(ps(agent, [501, 1, 100, 'caffeinate -i']), 100), 'quiet');
+  assert.equal(processTree(ps(agent, [502, 1, 502, 'node other.js']), 100), 'quiet');
+});
+
+test('only the agent’s own implementation is exempt: any other agent process is work', () => {
+  // npm's codex wrapper runs the real binary with the very same arguments.
+  const wrapper: [number, number, number, string] = [
+    400,
+    1,
+    400,
+    'node /opt/homebrew/bin/codex resume thr',
+  ];
+  const real: [number, number, number, string] = [
+    401,
+    400,
+    400,
+    '/opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64/codex/codex resume thr',
+  ];
+  assert.equal(processTree(ps(wrapper, real), 400), 'quiet');
+  assert.equal(processTree(ps(wrapper, real, [402, 401, 400, 'cargo watch']), 400), 'busy');
+  // A child agent doing its own task.
+  assert.equal(
+    processTree(ps(wrapper, real, [403, 401, 400, '/opt/homebrew/bin/codex exec long-task']), 400),
+    'busy',
+  );
+  const claude: [number, number, number, string] = [
+    100,
+    1,
+    100,
+    '/usr/local/bin/claude --resume x',
+  ];
+  assert.equal(
+    processTree(ps(claude, [404, 100, 100, '/usr/local/bin/claude -p review']), 100),
+    'busy',
+  );
+  assert.equal(
+    processTree(ps(claude, [405, 100, 100, '/usr/local/bin/codex exec fix']), 100),
+    'busy',
+  );
+});
+
+test('the skip flag is read from options only, never from a first prompt after --', () => {
+  assert.equal(agentSkips('claude', ['/x/claude', '--dangerously-skip-permissions']), true);
+  assert.equal(
+    agentSkips('claude', [
+      '/x/claude',
+      '--session-id',
+      'u',
+      '--',
+      '--dangerously-skip-permissions',
+    ]),
+    false,
+  );
+  assert.equal(agentSkips('claude', ['/x/claude']), false);
 });
 
 test('the agent CLI is told by its adapter: versioned installs and .exe too', () => {
@@ -720,10 +791,10 @@ test('a helper is told by what it runs, never by its arguments or folders', () =
   ])
     assert.equal(helperCommand(work), false, work);
   // A helper's own children are judged too: work started under an MCP server keeps it awake.
-  const table = [
-    ' 100     1 /usr/local/bin/claude',
-    ' 201   100 npx -y @modelcontextprotocol/server-filesystem /tmp',
-    ' 202   201 /bin/sh -c npm run build',
-  ].join('\n');
+  const table = ps(
+    [100, 1, 100, '/usr/local/bin/claude'],
+    [201, 100, 100, 'npx -y @modelcontextprotocol/server-filesystem /tmp'],
+    [202, 201, 100, '/bin/sh -c npm run build'],
+  );
   assert.equal(processTree(table, 100), 'busy');
 });
