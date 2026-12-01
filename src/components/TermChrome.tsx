@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { isMac } from '../lib/platform';
 import { onTermFontSize, setTermFontSize, termFontSize } from '../lib/termFont';
+import { activeTermPalette, onTermTheme } from '../lib/termTheme';
 import { webLink } from '../shared/links';
 import { macTermKey, nextFontSize, shellQuotePaths, termShortcut } from '../shared/term-keys';
 
@@ -53,14 +54,24 @@ export const termOptions = (scrollback: number): ITerminalOptions => ({
   macOptionClickForcesSelection: true,
   // Unicode 11 widths (Korean, emoji) and search highlights use xterm's proposed API.
   allowProposedApi: true,
-  theme: { background: '#1c1c1e', foreground: '#e5e5ea', cursor: '#e5e5ea' },
+  // Settings › 터미널 테마; bind() follows a change live.
+  theme: { ...activeTermPalette().xterm },
 });
 
+/** Find highlights that keep the text readable on a dark or a light terminal. */
 const SEARCH_DECORATIONS = {
-  matchBackground: '#5c4d1a',
-  matchOverviewRuler: '#a08a3c',
-  activeMatchBackground: '#c58a00',
-  activeMatchColorOverviewRuler: '#ffcc00',
+  dark: {
+    matchBackground: '#5c4d1a',
+    matchOverviewRuler: '#a08a3c',
+    activeMatchBackground: '#c58a00',
+    activeMatchColorOverviewRuler: '#ffcc00',
+  },
+  light: {
+    matchBackground: '#fde68a',
+    matchOverviewRuler: '#d4a72c',
+    activeMatchBackground: '#fbbf24',
+    activeMatchColorOverviewRuler: '#b7791f',
+  },
 };
 
 /** A web link opens in the browser through the window's guarded `window.open` (main's handler). */
@@ -108,6 +119,9 @@ export function useTermChrome(): {
       refit();
     };
     const offFont = onTermFontSize(applyFont);
+    const offTheme = onTermTheme(() => {
+      term.options.theme = { ...activeTermPalette().xterm };
+    });
     // The Hangul face arrived after this terminal opened: measure again with it.
     let bound = true;
     void loadHangul().then((loaded) => {
@@ -193,6 +207,7 @@ export function useTermChrome(): {
       host?.removeEventListener('dragover', onDragOver);
       host?.removeEventListener('drop', onDrop);
       offFont();
+      offTheme();
       results.dispose();
       if (live.current?.term === term) live.current = null;
       setFinding(false);
@@ -209,7 +224,7 @@ export function useTermChrome(): {
       setResult(null);
       return;
     }
-    const options = { decorations: SEARCH_DECORATIONS };
+    const options = { decorations: SEARCH_DECORATIONS[activeTermPalette().tone] };
     if (backward) l.search.findPrevious(text, options);
     else l.search.findNext(text, { ...options, incremental: true });
   };

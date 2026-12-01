@@ -1905,3 +1905,27 @@ body.is-windows .settings-window-bar {
 body.dock-mode .accent-swatch {
   --swatch: var(--swatch-dark);
 }
+/* Settings › 터미널 테마: a few cells of the chosen theme beside its menu. */
+.term-theme-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.term-theme-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px 0 0;
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.term-theme-swatch i {
+  align-self: stretch;
+  width: 12px;
+  margin-right: 2px;
+}

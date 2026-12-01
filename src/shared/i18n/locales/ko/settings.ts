@@ -301,6 +301,17 @@ export const settings: Messages['settings'] = {
   termFontSize: '터미널 글자 크기',
   termFontSizeHint:
     '미니 터미널·내장 터미널 창의 글자 크기예요. 터미널에서 ⌘= / ⌘- 로도 바꿀 수 있고, ⌘0 을 누르면 기본 크기(12px)로 돌아와요. 이 컴퓨터에만 저장돼요.',
+  termTheme: '터미널 테마',
+  termThemeHint:
+    '미니 터미널·내장 터미널 창과 터미널 관리 창의 색이에요. 터미널과 옆 목록·위 막대가 한 테마로 같이 바뀌고, 강조 색은 설정 › 모습의 강조 색을 따라요. 이 컴퓨터에만 저장돼요.',
+  termThemes: {
+    system: '시스템 따라가기',
+    dark: '어두운(기본)',
+    light: '밝은',
+    'solarized-dark': '솔라라이즈드 어두운',
+    'solarized-light': '솔라라이즈드 밝은',
+  },
+  termThemePreview: '터미널 테마 미리 보기',
   tmuxSkip: '권한 확인 없이 터미널에 띄우기',
   tmuxSkipHint:
     '세션 시작 창에서 새 세션·이어가기·복제를 띄울 때(Orca·tmux·터미널 앱·명령 복사) Claude Code는 --dangerously-skip-permissions, Codex는 --dangerously-bypass-approvals-and-sandbox(--yolo)를 붙여 실행해요. 명령과 파일 수정을 묻지 않고 실행하니 믿는 프로젝트에서만 켜세요. 이미 떠 있는 터미널에는 다음 실행부터 적용돼요.',

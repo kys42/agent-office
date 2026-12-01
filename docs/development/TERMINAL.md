@@ -611,12 +611,13 @@ tmux는 원격의 전용 `agent-office` 서버에 만들고, 같은 폴더·종�
 - **편집 키(macOS만)**: 순수 함수 `src/shared/term-keys.ts` `macTermKey`. xterm 6은 Option+←/→를 `ESC[1;3D`/`ESC[1;3C`로 보내 zsh·Claude Code 입력창이 단어 이동으로 읽지 않으므로 readline 키로 바꾼다 — Option+←/→ `ESC b`/`ESC f`, ⌘+←/→ `^A`/`^E`, Option+⌫ `ESC DEL`, ⌘+⌫ `^U`, Option+⌦ `ESC d`. keydown만, IME 조합 중(`isComposing`·keyCode 229)과 Shift/Ctrl이 섞이면 xterm에 맡긴다. Shift+Enter는 손대지 않는다(xterm 기본).
 - **⌘ 단축키** (`termShortcut`): ⌘C·⌘V는 xterm이 아무것도 보내지 않게만 하고 앱 메뉴의 복사·붙여넣기 역할이 xterm 자신의 copy/paste 처리로 간다(선택 복사, bracketed paste 유지, 두 번 붙지 않음). 선택이 없을 때 ⌘C는 아무 일도 하지 않는다(^C 아님). ⌘F 찾기(`@xterm/addon-search`, Enter/Shift+Enter 다음·이전, Esc 닫기), ⌘A 모두 선택, ⌘= / ⌘- / ⌘0 글자 크기.
 - **글자 크기**: `src/lib/termFont.ts`가 localStorage `office:term-font-size`(9–28px, 기본 12)에 둔다. 모든 창이 같은 출처라 다른 터미널 창·설정 창에도 `storage` 이벤트로 바로 반영되고, 바뀌면 다시 맞춰 크기를 보낸다. 설정 › 일반 › 터미널과 답하기 › 터미널 글자 크기에서도 고른다.
+- **테마**: `src/shared/term-theme.ts`의 팔레트(어두운(기본)·밝은·솔라라이즈드 어두운/밝은, 그리고 시스템 따라가기)가 xterm 색(배경·글자·커서·선택·ANSI 16색)과 둘레(막대·터미널 관리 창 목록·찾기·메뉴) 색을 함께 정한다. `src/lib/termTheme.ts`가 localStorage `office:term-theme`에 두고 루트에 `data-term-theme`·`data-term-tone`을 단다. `src/styles/term-theme.css`(팔레트에서 생성, 테스트가 같은지 확인)가 `body.shell-mode`에서만 앱 토큰(`--bg-*`·`--text-*`·`--line-*`)과 `--term-*`를 덮고, 강조 색은 팔레트의 톤(어두움/밝음)에 맞는 톤으로 바꾼다. 열린 xterm은 `bind`에서 바뀐 테마를 바로 받는다(다른 창은 `storage` 이벤트, 시스템 따라가기는 `prefers-color-scheme` 변화). 설정 › 일반 › 터미널과 답하기 › 터미널 테마.
 - **링크**: `@xterm/addon-web-links`. macOS는 ⌘-클릭(Terminal·iTerm2 관례)으로, `webLink`(http/https만) 확인 뒤 `window.open` → main `setWindowOpenHandler` → `shell.openExternal`.
 - **오른쪽 클릭 메뉴**: 렌더러 메뉴(복사·붙여넣기·모두 선택·선택 해제)로 Electron 기본 메뉴를 대신한다. 복사는 `execCommand('copy')`(xterm copy 처리), 붙여넣기는 `office.termView.paste()` → main `office:term-paste`가 그 창(미니·내장 터미널 창만)에 `webContents.paste()` — 페이지가 클립보드를 읽지 않는다(Electron에서 렌더러의 `execCommand('paste')`는 막혀 있음, 확인함).
 - **파일 드롭**: preload `office.termView.pathForFile`(`webUtils.getPathForFile`) → `shellQuotePaths`(작은따옴표, `'`는 `'\''`, 공백 구분, 끝에 공백 하나) → `term.paste`.
 - **유니코드 폭**: `@xterm/addon-unicode11`(`unicode.activeVersion = '11'`)로 한글·이모지 폭을 Claude TUI와 맞춘다. 이 애드온과 검색 강조가 proposed API라 `allowProposedApi: true`.
 - 애드온 버전은 `@xterm/xterm` 6.0.0과 같은 날 나온 것으로 고정(search 0.16.0, web-links 0.12.0, unicode11 0.9.0). 지연 로드 터미널 청크에만 들어간다(+약 25KB gzip).
-- 테스트: `tests/term-keys.test.ts`(매핑·경로 따옴표·글자 크기), `tests/ui/term-keys.spec.ts`(Mac UA로 두 창의 키·찾기·글자 크기·메뉴·드롭·⌘-클릭).
+- 테스트: `tests/term-keys.test.ts`(매핑·경로 따옴표·글자 크기), `tests/ui/term-keys.spec.ts`(Mac UA로 두 창의 키·찾기·글자 크기·메뉴·드롭·⌘-클릭), `tests/term-theme.test.ts`(팔레트 대비·톤·CSS 동기화), `tests/ui/term-manager.spec.ts`(테마별 목록·터미널 색, 실시간 바뀜).
 
 ## 전송 확인의 연속성
 

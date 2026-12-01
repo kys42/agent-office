@@ -312,6 +312,17 @@ export const settings = {
   termFontSize: 'Terminal text size',
   termFontSizeHint:
     'Text size of the mini and built-in terminal windows. ⌘= / ⌘- in a terminal change it too, and ⌘0 brings back the default (12px). Kept on this computer.',
+  termTheme: 'Terminal theme',
+  termThemeHint:
+    'Colours of the mini and built-in terminal windows and the terminal manager. The terminal and the list and bar around it change together; highlights follow Settings › Look › Accent colour. Kept on this computer.',
+  termThemes: {
+    system: 'Match system',
+    dark: 'Dark (default)',
+    light: 'Light',
+    'solarized-dark': 'Solarized Dark',
+    'solarized-light': 'Solarized Light',
+  },
+  termThemePreview: 'Terminal theme preview',
   tmuxSkip: 'Start terminals without permission prompts',
   tmuxSkipHint:
     'Starting a new session, continuing or forking one from the Start a session sheet (Orca, tmux, Terminal or a copied command) runs Claude Code with --dangerously-skip-permissions and Codex with --dangerously-bypass-approvals-and-sandbox (--yolo). Commands and file edits run without asking, so turn this on only for projects you trust. A terminal already running picks it up on its next start.',

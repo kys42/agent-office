@@ -1,0 +1,200 @@
+/* The built-in terminal windows' themes (src/shared/term-theme.ts holds the values;
+   tests/term-theme.test.ts keeps this file in step). A palette themes the terminal's chrome on
+   body.shell-mode only, through the app's own tokens plus --term-*, and the accent takes the
+   palette's tone. A file, not an injected <style>, like accent.css. */
+:root[data-term-theme='dark'] body.shell-mode {
+  color-scheme: dark;
+  --bg-0: #1c1c1e;
+  --bg-1: #232325;
+  --bg-2: #2b2b2e;
+  --bg-3: rgba(255, 255, 255, 0.06);
+  --bg-4: rgba(255, 255, 255, 0.1);
+  --bg-5: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-2: rgba(255, 255, 255, 0.11);
+  --line-3: rgba(255, 255, 255, 0.18);
+  --text: #f5f5f7;
+  --text-2: #b4b4b9;
+  --text-3: #a1a1a6;
+  --text-4: #636366;
+  --field: rgba(255, 255, 255, 0.06);
+  --control: rgba(255, 255, 255, 0.12);
+  --control-line: rgba(255, 255, 255, 0.08);
+  --selection: rgba(255, 255, 255, 0.1);
+  --term-bg: #1c1c1e;
+  --term-fg: #e5e5ea;
+  --term-muted: #a1a1a6;
+  --term-veil: rgba(28, 28, 30, 0.8);
+  --term-pop: #2c2c2e;
+  --term-pop-line: rgba(255, 255, 255, 0.13);
+  --term-hover: rgba(255, 255, 255, 0.07);
+  --term-danger: #ff453a;
+}
+:root[data-term-theme='light'] body.shell-mode {
+  color-scheme: light;
+  --bg-0: #ececef;
+  --bg-1: #f5f5f7;
+  --bg-2: #ffffff;
+  --bg-3: rgba(0, 0, 0, 0.045);
+  --bg-4: rgba(0, 0, 0, 0.075);
+  --bg-5: rgba(0, 0, 0, 0.12);
+  --line: rgba(0, 0, 0, 0.07);
+  --line-2: rgba(0, 0, 0, 0.11);
+  --line-3: rgba(0, 0, 0, 0.18);
+  --text: #1d1d1f;
+  --text-2: #48484d;
+  --text-3: #636368;
+  --text-4: #aeaeb2;
+  --field: #ffffff;
+  --control: #ffffff;
+  --control-line: rgba(0, 0, 0, 0.14);
+  --selection: rgba(0, 0, 0, 0.075);
+  --term-bg: #ffffff;
+  --term-fg: #1d1d1f;
+  --term-muted: #636368;
+  --term-veil: rgba(255, 255, 255, 0.8);
+  --term-pop: #ffffff;
+  --term-pop-line: rgba(0, 0, 0, 0.14);
+  --term-hover: rgba(0, 0, 0, 0.06);
+  --term-danger: #d70015;
+}
+:root[data-term-theme='solarized-dark'] body.shell-mode {
+  color-scheme: dark;
+  --bg-0: #002b36;
+  --bg-1: #073642;
+  --bg-2: #0b3d4a;
+  --bg-3: rgba(253, 246, 227, 0.06);
+  --bg-4: rgba(253, 246, 227, 0.1);
+  --bg-5: rgba(253, 246, 227, 0.16);
+  --line: rgba(253, 246, 227, 0.07);
+  --line-2: rgba(253, 246, 227, 0.11);
+  --line-3: rgba(253, 246, 227, 0.18);
+  --text: #fdf6e3;
+  --text-2: #c9cdc4;
+  --text-3: #a5b0ae;
+  --text-4: #586e75;
+  --field: rgba(253, 246, 227, 0.06);
+  --control: rgba(253, 246, 227, 0.12);
+  --control-line: rgba(253, 246, 227, 0.08);
+  --selection: rgba(253, 246, 227, 0.1);
+  --term-bg: #002b36;
+  --term-fg: #93a1a1;
+  --term-muted: #a5b0ae;
+  --term-veil: rgba(0, 43, 54, 0.8);
+  --term-pop: #0b3d4a;
+  --term-pop-line: rgba(253, 246, 227, 0.13);
+  --term-hover: rgba(253, 246, 227, 0.07);
+  --term-danger: #ff453a;
+}
+:root[data-term-theme='solarized-light'] body.shell-mode {
+  color-scheme: light;
+  --bg-0: #e8e1cc;
+  --bg-1: #eee8d5;
+  --bg-2: #fdf6e3;
+  --bg-3: rgba(7, 54, 66, 0.045);
+  --bg-4: rgba(7, 54, 66, 0.075);
+  --bg-5: rgba(7, 54, 66, 0.12);
+  --line: rgba(7, 54, 66, 0.07);
+  --line-2: rgba(7, 54, 66, 0.11);
+  --line-3: rgba(7, 54, 66, 0.18);
+  --text: #073642;
+  --text-2: #3e545b;
+  --text-3: #4f6168;
+  --text-4: #93a1a1;
+  --field: #fdf6e3;
+  --control: #fdf6e3;
+  --control-line: rgba(7, 54, 66, 0.14);
+  --selection: rgba(7, 54, 66, 0.075);
+  --term-bg: #fdf6e3;
+  --term-fg: #4f6168;
+  --term-muted: #4f6168;
+  --term-veil: rgba(253, 246, 227, 0.8);
+  --term-pop: #fdf6e3;
+  --term-pop-line: rgba(7, 54, 66, 0.14);
+  --term-hover: rgba(7, 54, 66, 0.06);
+  --term-danger: #d70015;
+}
+:root[data-term-tone='light']:not([data-accent]) body.shell-mode {
+  --accent: #007aff;
+  --accent-2: #0063d1;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(0, 122, 255, 0.1);
+  --accent-line: rgba(0, 122, 255, 0.3);
+}
+:root[data-term-tone='light'][data-accent='green'] body.shell-mode {
+  --accent: #157034;
+  --accent-2: #0f5a28;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(21, 112, 52, 0.1);
+  --accent-line: rgba(21, 112, 52, 0.3);
+}
+:root[data-term-tone='light'][data-accent='purple'] body.shell-mode {
+  --accent: #6d43c9;
+  --accent-2: #5833ad;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(109, 67, 201, 0.1);
+  --accent-line: rgba(109, 67, 201, 0.3);
+}
+:root[data-term-tone='light'][data-accent='orange'] body.shell-mode {
+  --accent: #a3410a;
+  --accent-2: #85340a;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(163, 65, 10, 0.1);
+  --accent-line: rgba(163, 65, 10, 0.3);
+}
+:root[data-term-tone='light'][data-accent='pink'] body.shell-mode {
+  --accent: #b0286d;
+  --accent-2: #8f1f58;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(176, 40, 109, 0.1);
+  --accent-line: rgba(176, 40, 109, 0.3);
+}
+:root[data-term-tone='light'][data-accent='teal'] body.shell-mode {
+  --accent: #0a6a75;
+  --accent-2: #075560;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(10, 106, 117, 0.1);
+  --accent-line: rgba(10, 106, 117, 0.3);
+}
+:root[data-term-tone='dark']:not([data-accent]) body.shell-mode {
+  --accent: #0a84ff;
+  --accent-2: #5eb0ff;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --accent-line: rgba(10, 132, 255, 0.4);
+}
+:root[data-term-tone='dark'][data-accent='green'] body.shell-mode {
+  --accent: #3dd068;
+  --accent-2: #7ee29a;
+  --accent-ink: #141416;
+  --accent-soft: rgba(61, 208, 104, 0.16);
+  --accent-line: rgba(61, 208, 104, 0.4);
+}
+:root[data-term-tone='dark'][data-accent='purple'] body.shell-mode {
+  --accent: #c09cff;
+  --accent-2: #d6bfff;
+  --accent-ink: #141416;
+  --accent-soft: rgba(192, 156, 255, 0.16);
+  --accent-line: rgba(192, 156, 255, 0.4);
+}
+:root[data-term-tone='dark'][data-accent='orange'] body.shell-mode {
+  --accent: #ff9f45;
+  --accent-2: #ffbf80;
+  --accent-ink: #141416;
+  --accent-soft: rgba(255, 159, 69, 0.16);
+  --accent-line: rgba(255, 159, 69, 0.4);
+}
+:root[data-term-tone='dark'][data-accent='pink'] body.shell-mode {
+  --accent: #ff85b5;
+  --accent-2: #ffaccb;
+  --accent-ink: #141416;
+  --accent-soft: rgba(255, 133, 181, 0.16);
+  --accent-line: rgba(255, 133, 181, 0.4);
+}
+:root[data-term-tone='dark'][data-accent='teal'] body.shell-mode {
+  --accent: #2ccfc4;
+  --accent-2: #7ae3dc;
+  --accent-ink: #141416;
+  --accent-soft: rgba(44, 207, 196, 0.16);
+  --accent-line: rgba(44, 207, 196, 0.4);
+}
