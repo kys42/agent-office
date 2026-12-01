@@ -63,6 +63,7 @@ export function TermManagerWindow() {
   const hidden = !!listing?.hidden;
   const previewMode = listing?.preview ?? 'message';
   const sleepOn = !!listing?.sleep;
+  const wakeOff = !!listing?.wakeOff;
   // Under project headings; ⌘1…9 and stepping follow the order drawn.
   const groups = useMemo(() => groupRows(managerRows(listing)), [listing]);
   const rows = useMemo(() => groupedOrder(groups), [groups]);
@@ -214,10 +215,15 @@ export function TermManagerWindow() {
       e.stopPropagation();
       if ('close' in key) void term?.window('close').catch(() => window.close());
       else if ('select' in key) pickRef.current(rowsRef.current[key.select] ?? null);
-      else {
-        const id = stepSelection(rowsRef.current, selectedRef.current, key.step);
-        pickRef.current(rowsRef.current.find((r) => r.id === id) ?? null);
-      }
+      // Stepping passes over asleep rows: only an explicit choice wakes one.
+      else
+        void choose(
+          stepSelection(
+            rowsRef.current.filter((r) => !r.asleep || !!r.exit),
+            selectedRef.current,
+            key.step,
+          ),
+        );
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -255,7 +261,9 @@ export function TermManagerWindow() {
     setActing(`${row.id}:${action}`);
     setNote('');
     try {
-      await service.act(row.id, action);
+      const said = await service.act(row.id, action);
+      // A note from main (a wake whose start was not seen yet).
+      if (typeof said === 'string' && said) setNote(said);
     } catch (e) {
       setNote((e as Error).message);
     } finally {
@@ -265,13 +273,15 @@ export function TermManagerWindow() {
   };
 
   /**
-   * A row chosen (clicked, ⌘1…9, stepped to): a running or ended one is shown; an asleep one is
-   * woken (main resumes its conversation in a new session and selects that one here).
+   * A row chosen on purpose (clicked, Enter, ⌘1…9): a running or ended one is shown; an asleep
+   * one is woken (main resumes its conversation in a new session and selects that one here),
+   * unless waking is off, which is said instead.
    */
   const pick = (row: BuiltinSessionRow | null) => {
     if (!row) return;
-    if (row.asleep && !row.exit) void act(row, 'wake');
-    else void choose(row.id);
+    if (!row.asleep || row.exit) return void choose(row.id);
+    if (wakeOff) setNote(t.shell.term.wakeOff);
+    else void act(row, 'wake');
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
@@ -421,8 +431,8 @@ export function TermManagerWindow() {
                                 type="button"
                                 className="mini-shell-btn icon"
                                 aria-label={s.wake}
-                                title={t.shell.term.wakeTitle}
-                                disabled={!!acting}
+                                title={wakeOff ? t.shell.term.wakeOff : t.shell.term.wakeTitle}
+                                disabled={!!acting || wakeOff}
                                 onClick={() => void act(row, 'wake')}
                               >
                                 <Sunrise size={12} />

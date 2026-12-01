@@ -90,7 +90,9 @@ export function BuiltinTerminals({
     setBusy(`${row.id}:${action}`);
     setNote('');
     try {
-      await service.act(row.id, action);
+      const said = await service.act(row.id, action);
+      // A note from main (a wake whose start was not seen yet).
+      if (typeof said === 'string' && said) setNote(said);
     } catch (e) {
       setNote((e as Error).message);
     } finally {
@@ -233,8 +235,8 @@ export function BuiltinTerminals({
                             <button
                               type="button"
                               className="builtin-terms-btn"
-                              disabled={!!busy}
-                              title={t.shell.term.wakeTitle}
+                              disabled={!!busy || !enabled}
+                              title={enabled ? t.shell.term.wakeTitle : t.shell.term.wakeOff}
                               onClick={() => void act(row, 'wake')}
                             >
                               <Sunrise size={12} />
@@ -251,7 +253,7 @@ export function BuiltinTerminals({
                               {s.open}
                             </button>
                           )}
-                          {sleepOn && !hidden && rowSleepable(row) && (
+                          {sleepOn && enabled && !hidden && rowSleepable(row) && (
                             <button
                               type="button"
                               className="builtin-terms-btn"

@@ -62,6 +62,8 @@ export const shell = {
     sleepBusy: "A session that is working or waiting for you doesn't sleep.",
     sleepGone: 'That session is no longer here.',
     waking: 'Waking it already…',
+    sleepOff: 'Turn on Put idle sessions to sleep in Settings › Terminal first.',
+    wakeOff: 'Turn on the built-in terminal in Settings › Terminal to wake it.',
   },
   /** The terminal manager: every built-in session in one window, one shown at a time. */
   manager: {

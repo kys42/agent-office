@@ -49,6 +49,8 @@ export interface TermListDeps {
   asleep?(): BuiltinSessionRow[];
   /** Sleeping idle sessions is on. */
   sleeping?(): boolean;
+  /** Asleep sessions can be woken now (the built-in terminal setting is on). */
+  wakeable?(): boolean;
 }
 
 /** An asleep row as the list shows it: nothing but its id while screen content is hidden. */
@@ -68,6 +70,7 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
     hidden: hiddenAtStart,
     ...(preview && { preview }),
     ...(deps.sleeping?.() && { sleep: true }),
+    ...(deps.wakeable?.() === false && { wakeOff: true }),
   };
   if (!deps.supported) return empty;
   const asleepRows = (() => {
@@ -145,6 +148,7 @@ export async function builtinListing(deps: TermListDeps, fresh = true): Promise<
     hidden,
     ...(preview && { preview }),
     ...(deps.sleeping?.() && { sleep: true }),
+    ...(deps.wakeable?.() === false && { wakeOff: true }),
     daemon: {
       pid: list.daemon.pid,
       startedAt: list.daemon.startedAt,
@@ -372,8 +376,11 @@ export interface TermActionDeps {
   kill(session: string): Promise<boolean>;
   /** Puts a running session to sleep now (desktop/term-sleep.ts); refuses with a reason. */
   sleep?(session: string): Promise<boolean>;
-  /** Wakes an asleep session (resumes its conversation) and shows it; refuses with a reason. */
-  wake?(session: string): Promise<unknown>;
+  /**
+   * Wakes an asleep session (resumes its conversation) and shows it; refuses with a reason.
+   * Answers a note for the person when the outcome needs one (it may have started unseen).
+   */
+  wake?(session: string): Promise<string | undefined | void>;
   /** The session is asleep (its 열기 wakes it, its 종료 forgets it). */
   asleep?(session: string): boolean;
   /** Forgets an asleep session. */
@@ -405,7 +412,7 @@ export async function builtinAction(
   deps: TermActionDeps,
   session: string,
   action: BuiltinSessionAction,
-): Promise<boolean> {
+): Promise<boolean | string> {
   const asleep = deps.asleep?.(session) ?? false;
   switch (action) {
     case 'open':
@@ -413,8 +420,8 @@ export async function builtinAction(
       // Opening an asleep session wakes it (its conversation resumed in a new session).
       if (asleep || action === 'wake') {
         if (!deps.wake) throw new Error('bad action');
-        await deps.wake(session);
-        return true;
+        // A note to show (the start may have gone unseen), else done.
+        return (await deps.wake(session)) || true;
       }
       await deps.show(session);
       return true;

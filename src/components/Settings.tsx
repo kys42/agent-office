@@ -748,7 +748,10 @@ export function Settings({
             <BuiltinTerminals
               enabled={snapshot.preferences?.builtinTerminal === true}
               privacy={!!snapshot.preferences?.privacy}
-              sleepOn={snapshot.preferences?.builtinTerminalSleep === true}
+              sleepOn={
+                snapshot.preferences?.builtinTerminal === true &&
+                snapshot.preferences?.builtinTerminalSleep === true
+              }
             />
           )}
         </section>

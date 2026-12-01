@@ -21,13 +21,15 @@ interface Options {
   selected?: string;
   /** Sleeping idle sessions is on, and one session (ao-5) is asleep. */
   asleep?: boolean;
+  /** The built-in terminal setting is off: asleep sessions cannot be woken. */
+  wakeOff?: boolean;
 }
 
 async function setup(page: Page, options: Options = {}) {
   await page.setViewportSize({ width: 900, height: 520 });
   const now = Date.now();
   await page.addInitScript(
-    ({ VIEWS, privacy, selected, now, preview, asleep }) => {
+    ({ VIEWS, privacy, selected, now, preview, asleep, wakeOff }) => {
       const w = window as any;
       w.commands = [];
       w.selects = [];
@@ -144,7 +146,8 @@ async function setup(page: Page, options: Options = {}) {
               supported: true,
               hidden: !!privacy,
               ...(preview && { preview }),
-              ...(asleep && { sleep: true }),
+              ...(asleep && !wakeOff && { sleep: true }),
+              ...(wakeOff && { wakeOff: true }),
               daemon: { pid: 9, startedAt: now, rss: 72 * 1024 * 1024, live: 2, sessions: 3 },
               sessions: structuredClone(rows.map(masked)),
             };
@@ -217,6 +220,7 @@ async function setup(page: Page, options: Options = {}) {
       now,
       preview: options.preview,
       asleep: !!options.asleep,
+      wakeOff: !!options.wakeOff,
     },
   );
   await page.goto('/#terms');
@@ -468,6 +472,12 @@ test('an asleep session is dimmed with no memory; choosing it wakes it into a ne
     nav.locator('li[data-term-session="ao-4"]').getByRole('button', { name: '지금 재우기' }),
   ).toBeVisible();
   await page.screenshot({ path: '.local/term-manager-asleep.png', animations: 'disabled' });
+  // Stepping (⌃Tab) passes over it: only an explicit choice wakes one.
+  await nav.locator('li[data-term-session="ao-4"] .term-manager-row').click();
+  await expect.poll(() => screenText(page)).toContain('restored-ao-4');
+  await page.keyboard.press('Control+Tab');
+  await expect.poll(() => screenText(page)).toContain('restored-ao-2');
+  expect(await page.evaluate(() => (window as any).acts)).toEqual([]);
   // Choosing it wakes it (never a select of the asleep id); main then shows the new session.
   await nap.locator('.term-manager-row').click();
   await expect
@@ -486,4 +496,19 @@ test('without the option, rows offer no 지금 재우기', async ({ page }) => {
   await list(page).locator('li[data-term-session="ao-1"]').hover();
   await expect(list(page).getByRole('button', { name: '창 숨기기' }).first()).toBeVisible();
   await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
+});
+
+test('with the built-in terminal off, an asleep row says so instead of waking', async ({
+  page,
+}) => {
+  await setup(page, { asleep: true, wakeOff: true });
+  const nap = list(page).locator('li[data-term-session="ao-5"]');
+  await nap.locator('.term-manager-row').click();
+  await expect(page.locator('.mini-shell-note')).toContainText('내장 터미널을 켜야 깨울 수 있어요');
+  await nap.hover();
+  await expect(nap.getByRole('button', { name: '깨우기' })).toBeDisabled();
+  // No 지금 재우기 while sleeping is not offered.
+  await list(page).locator('li[data-term-session="ao-4"]').hover();
+  await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).acts)).toEqual([]);
 });

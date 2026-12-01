@@ -66,8 +66,29 @@ export interface AgentLauncher {
   at?: Partial<Record<LaunchDestinationId, PlacedOption[]>>;
   /** A new conversation's id, chosen before launch (only where the agent takes one). */
   newSessionId?(): string;
+  /**
+   * Whether this executable path is the agent's CLI itself (a session that runs it directly,
+   * as the built-in terminal does): its name, a Windows `.exe`, an installer's versioned file.
+   */
+  isCli?(file: string): boolean;
   words(launch: AgentLaunch, flags: string[]): string[];
 }
+
+const baseName = (file: string) => file.split(/[\\/]/).pop() ?? '';
+
+/** Whether `file` is this agent's own CLI (`AgentLauncher.isCli`); never for an unknown agent. */
+export const agentRuns = (provider: string, file: string): boolean =>
+  !!(AGENT_LAUNCH as Partial<Record<string, AgentLauncher>>)[provider]?.isCli?.(file);
+
+/** Whether `file` is any known agent's own CLI (a wrapper's real binary, for one). */
+export const anyAgentCli = (file: string): boolean =>
+  Object.keys(AGENT_LAUNCH).some((provider) => agentRuns(provider, file));
+
+/** Whether a running agent was started without permission prompts (its own skip flag). */
+export const agentSkips = (provider: string, argv: readonly string[]): boolean => {
+  const flag = (AGENT_LAUNCH as Partial<Record<string, AgentLauncher>>)[provider]?.skipFlag;
+  return !!flag && argv.includes(flag);
+};
 
 /** A conversation id as the agents print them; anything else never reaches an argument. */
 export const NATIVE_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/;
@@ -88,6 +109,10 @@ export const AGENT_LAUNCH: Record<Provider, AgentLauncher> = {
       builtin: [{ words: ['--teammate-mode', 'in-process'], since: '2.1.16' }],
     },
     newSessionId: () => randomUUID(),
+    // `claude`, `claude.exe`, or the native installer's `…/claude/versions/<version>`.
+    isCli: (file) =>
+      /^claude(\.exe)?$/i.test(baseName(file)) ||
+      /[\\/]claude[\\/]versions[\\/][^\\/]+$/.test(file),
     words: (l, flags) => {
       const id = l.sessionId ? ['--session-id', l.sessionId] : [];
       if (l.kind === 'resume') return [...flags, '--resume', l.nativeId!];
@@ -99,6 +124,8 @@ export const AGENT_LAUNCH: Record<Provider, AgentLauncher> = {
     refusal: () => '',
     home: 'CODEX_HOME',
     skipFlag: '--dangerously-bypass-approvals-and-sandbox',
+    // `codex`, `codex.exe`, or the npm package's platform binary (`codex-aarch64-apple-darwin`).
+    isCli: (file) => /^codex(-[a-z0-9_]+(-[a-z0-9_]+)*)?(\.exe)?$/i.test(baseName(file)),
     // Codex takes the flags as options of its subcommand.
     words: (l, flags) =>
       l.kind === 'resume'

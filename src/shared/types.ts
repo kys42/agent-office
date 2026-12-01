@@ -1260,7 +1260,11 @@ export interface OfficeAPI {
    */
   builtinTerminals?: {
     list: () => Promise<import('./term-list').BuiltinListing>;
-    act: (session: string, action: import('./term-list').BuiltinSessionAction) => Promise<boolean>;
+    /** true/false: done or not; a string: a note to show (a wake that may have started unseen). */
+    act: (
+      session: string,
+      action: import('./term-list').BuiltinSessionAction,
+    ) => Promise<boolean | string>;
     /** Opens (or brings forward) the terminal manager. */
     manager?: () => Promise<string>;
   };
@@ -1276,7 +1280,11 @@ export interface OfficeAPI {
     selected: () => Promise<string | null>;
     select: (session: string) => Promise<import('./term-view').TermTarget>;
     preview: (sessions: string[]) => Promise<Record<string, import('./term-list').TermPreview>>;
-    act: (session: string, action: import('./term-list').BuiltinSessionAction) => Promise<boolean>;
+    /** true/false: done or not; a string: a note to show (a wake that may have started unseen). */
+    act: (
+      session: string,
+      action: import('./term-list').BuiltinSessionAction,
+    ) => Promise<boolean | string>;
     /** Main chose a session for it (a jump while it was open). */
     onSelect: (cb: (session: string) => void) => () => void;
   };

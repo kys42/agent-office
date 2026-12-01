@@ -364,4 +364,16 @@ test('asleep sessions stay listed when no daemon runs, even with the setting off
 }) => {
   await setup(page, { off: true, sleep: true, enabled: false });
   await expect(row(page, 'ao-5')).toContainText('잠듦');
+  // Waking needs the built-in terminal: the button says why it is off.
+  const wake = row(page, 'ao-5').getByRole('button', { name: '깨우기' });
+  await expect(wake).toBeDisabled();
+  await expect(wake).toHaveAttribute('title', /내장 터미널을 켜야/);
+});
+
+test('지금 재우기 is offered only with both the built-in terminal and sleeping on', async ({
+  page,
+}) => {
+  await setup(page, { sleep: true, enabled: false });
+  await expect(row(page, 'ao-1')).toContainText('버터');
+  await expect(list(page).getByRole('button', { name: '지금 재우기' })).toHaveCount(0);
 });

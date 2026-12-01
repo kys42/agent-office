@@ -57,6 +57,8 @@ export const shell: Messages['shell'] = {
     sleepBusy: '일하는 중이거나 답을 기다리는 세션은 재우지 않아요.',
     sleepGone: '그 세션이 더 이상 없어요.',
     waking: '이미 깨우는 중이에요…',
+    sleepOff: '설정 › 터미널에서 ‘쉬는 세션 재우기’를 먼저 켜 주세요.',
+    wakeOff: '설정 › 터미널에서 내장 터미널을 켜야 깨울 수 있어요.',
   },
   manager: {
     title: '터미널',

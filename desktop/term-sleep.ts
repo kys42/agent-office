@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BuiltinSessionRow, TermProject } from '../src/shared/term-list.js';
 import type { Provider } from '../src/shared/types.js';
-import { agentRefusal } from './launch/agents.js';
+import { agentRefusal, agentRuns, agentSkips, anyAgentCli } from './launch/agents.js';
 import type { ListResult, SessionStats } from './term-host/protocol.js';
 
 /**
@@ -16,6 +16,10 @@ import type { ListResult, SessionStats } from './term-host/protocol.js';
  * - Only what can come back sleeps: one office conversation found running in the session, the
  *   session's program is that agent, and its adapter can resume it (`agentRefusal`). Shells and
  *   programs the office does not know never sleep.
+ * - A session whose agent has other work running under it (a dev server, a watcher, a build, a
+ *   background shell) never sleeps: ending the agent ends its whole process group. Only MCP
+ *   servers and a few known helpers count as the agent's own (`processTree`); anything else, or
+ *   a tree that could not be read, holds it awake.
  * - Asleep sessions are kept in a small file of the app's data folder, so they stay listed after
  *   the app (or the terminal host) restarts. The term-host protocol is untouched.
  */
@@ -32,6 +36,11 @@ export interface SleepConversation {
   phase?: string;
   /** Epoch ms of its latest activity. */
   updatedAt: number;
+  /**
+   * Its state may be old: the office is not collecting from its agent now (collection paused, or
+   * its connector not connected). Such a conversation never sleeps.
+   */
+  stale?: boolean;
   /** What the list shows for it (kept while asleep). */
   name: string;
   alias?: string;
@@ -44,8 +53,15 @@ export interface SleepCandidate {
   id: string;
   /** Still running (not ended). */
   live: boolean;
-  /** Its program's name (`claude`, `codex`, `zsh`, …). */
+  /** Its program's name (`claude`, `codex`, `zsh`, …), for its row. */
   program: string;
+  /** Its executable as started (`argv[0]`), matched by the agent's adapter (`agentRuns`). */
+  command: string;
+  /**
+   * What runs under its agent (`processTree`): only its own helpers, other work, or not known.
+   * Anything but `quiet` holds it awake.
+   */
+  tree: ProcessTree;
   /** Views attached in the daemon now (a shown window, the manager's view). */
   attached: number;
   /** One of the app's windows shows it, or the terminal manager has it selected. */
@@ -61,6 +77,53 @@ export interface SleepPrefs {
   minutes: number;
 }
 
+/** What runs under a session's agent process. */
+export type ProcessTree = 'quiet' | 'busy' | 'unknown';
+
+/**
+ * Children an agent runs as part of itself, by command line: MCP servers (`… mcp …`,
+ * `…-mcp-server`, `mcp-…`, `@modelcontextprotocol/…`), and `caffeinate` (Claude keeps the Mac awake while it works).
+ * Their own descendants count with them (`npx` → `node`, `uvx` → `python`).
+ */
+const HELPER = [
+  /(^|[\s/@_.:-])mcp($|[\s/@_.:-])/i,
+  /modelcontextprotocol/i,
+  /(^|\/)caffeinate(\s|$)/,
+];
+export const helperCommand = (command: string) => HELPER.some((re) => re.test(command));
+
+/**
+ * What runs under `root` in a `ps -axo pid=,ppid=,command=` table: `quiet` when every
+ * descendant is the agent itself (a wrapper's real binary, `anyAgentCli`), a known helper, or
+ * under a helper; `busy` when anything else runs (a dev server, a watcher, a build, a shell the
+ * agent left in the background); `unknown` when `root` is not in the table. Errs on staying
+ * awake: an unknown command is work.
+ */
+export function processTree(table: string, root: number): ProcessTree {
+  const children = new Map<number, { pid: number; command: string }[]>();
+  let seen = false;
+  for (const line of table.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    if (pid === root) seen = true;
+    const list = children.get(ppid) ?? [];
+    list.push({ pid, command: m[3].trim() });
+    children.set(ppid, list);
+  }
+  if (!seen) return 'unknown';
+  // The agent's own children are judged (through its own binary, when a wrapper started it);
+  // whatever a helper starts is that helper's.
+  const judge = (pid: number, depth: number): boolean =>
+    (children.get(pid) ?? []).every((child) => {
+      if (helperCommand(child.command)) return true;
+      const exe = child.command.split(/\s+/)[0] ?? '';
+      return depth < 3 && anyAgentCli(exe) && judge(child.pid, depth + 1);
+    });
+  return judge(root, 0) ? 'quiet' : 'busy';
+}
+
 /** Why a session may not sleep now. */
 export type SleepBlock = 'ended' | 'unknown' | 'busy' | 'shown' | 'active';
 
@@ -70,13 +133,13 @@ const BUSY_PHASE = new Set(['working', 'thinking', 'needs-input']);
 
 /** The one conversation a session can be resumed as, or null (none, several, not resumable). */
 export function resumableConversation(
-  c: Pick<SleepCandidate, 'program' | 'conversations'>,
+  c: Pick<SleepCandidate, 'command' | 'conversations'>,
 ): SleepConversation | null {
   if (c.conversations.length !== 1) return null;
   const conversation = c.conversations[0];
   // The session runs the agent itself (the built-in launch runs it directly): a shell that
   // happens to hold an agent would lose whatever else it runs.
-  if (c.program !== conversation.provider) return null;
+  if (!agentRuns(conversation.provider, c.command)) return null;
   const refusal = agentRefusal({
     kind: 'resume',
     provider: conversation.provider as Provider,
@@ -100,8 +163,11 @@ export function sleepBlock(
   const conversation = resumableConversation(c);
   if (!conversation) return 'unknown';
   if (
+    conversation.stale ||
     BUSY_STATUS.has(conversation.status) ||
-    (conversation.phase && BUSY_PHASE.has(conversation.phase))
+    (conversation.phase && BUSY_PHASE.has(conversation.phase)) ||
+    // Ending the agent ends its process group: other work under it (or a tree not read) stays.
+    c.tree !== 'quiet'
   )
     return 'busy';
   if (manual) return null;
@@ -167,7 +233,12 @@ export interface SleptSession {
   alias?: string;
   title?: string;
   project?: TermProject;
+  /** It ran without permission prompts (its agent's skip flag): a wake starts it the same way. */
+  skipPermissions?: boolean;
 }
+
+/** Longer than an end takes (SIGHUP, then SIGKILL after 3 s): a live session past it is awake. */
+export const SLEEP_GRACE_MS = 15_000;
 
 /** At most this many asleep sessions are kept (the oldest go first). */
 export const SLEPT_MAX = 100;
@@ -304,6 +375,8 @@ export interface TermSleeperDeps {
   ): Promise<Map<string, SleepConversation[]>>;
   /** A window of the app shows it, or the terminal manager has it selected. */
   shown(session: string): boolean;
+  /** What runs under each of these agent processes (`processTree`; missing: unknown). */
+  trees(pids: number[]): Promise<Map<number, ProcessTree>>;
   /** Ends the session (the usual end, without asking). */
   kill(session: string): Promise<boolean>;
   /**
@@ -339,28 +412,53 @@ export class TermSleeper {
     return !!this.deps.store.get(id);
   }
 
-  /** Lists the daemon's sessions as the decision sees them (activity recorded on the way). */
-  private async candidates(): Promise<{ stats: SessionStats; candidate: SleepCandidate }[]> {
+  /**
+   * Lists the daemon's sessions as the decision sees them, fresh (activity recorded on the way).
+   * `only`: just these sessions (the look again right before one is put to sleep).
+   */
+  private async candidates(
+    only?: string,
+  ): Promise<{ stats: SessionStats; candidate: SleepCandidate }[]> {
     const list = await this.deps.listing();
     if (!list) return [];
     const now = this.now();
     this.tracker.observe(list.sessions, now);
+    this.reconcile(list.sessions.filter((s) => !s.exit).map((s) => s.id));
     // Already asleep (its agent still ending): never put to sleep twice.
-    const live = list.sessions.filter((s) => !s.exit && !this.deps.store.get(s.id));
+    const live = list.sessions.filter(
+      (s) => !s.exit && !this.deps.store.get(s.id) && (only === undefined || s.id === only),
+    );
     if (!live.length) return [];
-    const found = await this.deps.conversationsIn(live.map((s) => ({ id: s.id, cwd: s.cwd })));
+    const [found, trees] = await Promise.all([
+      this.deps.conversationsIn(live.map((s) => ({ id: s.id, cwd: s.cwd }))),
+      this.deps.trees(live.map((s) => s.pid)).catch(() => new Map<number, ProcessTree>()),
+    ]);
     return live.map((stats) => ({
       stats,
       candidate: {
         id: stats.id,
         live: true,
         program: path.basename(stats.argv[0] ?? ''),
+        command: stats.argv[0] ?? '',
+        tree: trees.get(stats.pid) ?? 'unknown',
         attached: stats.attached,
         shown: this.deps.shown(stats.id),
         lastActivity: this.tracker.last(stats.id) ?? now,
         conversations: found.get(stats.id) ?? [],
       },
     }));
+  }
+
+  /**
+   * Forgets asleep records whose session still runs in the daemon well after it was put to sleep
+   * (the app stopped between writing the record and ending the agent): the session is awake.
+   * A record younger than the kill's grace is its agent still ending, never forgotten.
+   */
+  reconcile(liveSessions: Iterable<string>) {
+    const live = new Set(liveSessions);
+    const now = this.now();
+    for (const r of this.deps.store.list())
+      if (live.has(r.id) && now - r.at > SLEEP_GRACE_MS) this.deps.store.remove(r.id);
   }
 
   /** Puts the idle sessions to sleep (none while the setting is off); answers which. */
@@ -378,11 +476,16 @@ export class TermSleeper {
         ),
       );
       const slept: string[] = [];
-      for (const { stats, candidate } of all) {
+      for (const { stats } of all) {
         if (!ids.has(stats.id)) continue;
-        // Turned off, or the person opened it, while the others were put to sleep.
-        if (!this.deps.prefs().enabled || this.deps.shown(stats.id)) continue;
-        if (await this.put(stats, candidate).catch(() => false)) slept.push(stats.id);
+        // Looked at again right before: earlier lookups and kills took time, and meanwhile it may
+        // have printed, been typed into, opened, or its conversation started working.
+        const now = this.deps.prefs();
+        if (!now.enabled) break;
+        const fresh = (await this.candidates(stats.id).catch(() => []))[0];
+        if (!fresh || sleepBlock(fresh.candidate, this.now(), now.minutes * 60_000) !== null)
+          continue;
+        if (await this.put(fresh.stats, fresh.candidate).catch(() => false)) slept.push(stats.id);
       }
       return slept;
     } finally {
@@ -392,7 +495,7 @@ export class TermSleeper {
 
   /** 지금 재우기: this session, now (a conversation at work or not resumable is refused). */
   async sleep(session: string): Promise<boolean> {
-    const found = (await this.candidates()).find((c) => c.stats.id === session);
+    const found = (await this.candidates(session))[0];
     if (!found) throw new SleepError('gone');
     const block = sleepBlock(found.candidate, this.now(), 0, true);
     if (block) throw new SleepError(block);
@@ -431,6 +534,7 @@ export class TermSleeper {
       ...(conversation.alias && { alias: conversation.alias }),
       ...(conversation.title && { title: conversation.title }),
       ...(conversation.project && { project: conversation.project }),
+      ...(agentSkips(conversation.provider, stats.argv) && { skipPermissions: true }),
     });
     let killed = false;
     try {

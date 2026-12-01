@@ -90,6 +90,8 @@ export interface BuiltinListing {
   preview?: TermPreviewMode;
   /** Sleeping idle sessions is on (rows offer 지금 재우기). */
   sleep?: boolean;
+  /** Asleep sessions cannot be woken now: the built-in terminal setting is off. */
+  wakeOff?: boolean;
   error?: string;
 }
 

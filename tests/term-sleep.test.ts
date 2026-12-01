@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ListResult, SessionStats } from '../desktop/term-host/protocol.js';
+import { agentRuns } from '../desktop/launch/agents.js';
 import { builtinAction, builtinListing, type TermListDeps } from '../desktop/term-list.js';
 import {
   ActivityTracker,
   asleepRow,
+  processTree,
   resumableConversation,
+  SLEEP_GRACE_MS,
   SleepError,
   sleepBlock,
   SleepStore,
@@ -13,6 +16,7 @@ import {
   TermSleeper,
   type SleepCandidate,
   type SleepConversation,
+  type ProcessTree,
   type SleepFile,
   type SleptSession,
 } from '../desktop/term-sleep.js';
@@ -46,6 +50,8 @@ const candidate = (over: Partial<SleepCandidate> = {}): SleepCandidate => ({
   id: 'ao-1',
   live: true,
   program: 'claude',
+  command: '/usr/local/bin/claude',
+  tree: 'quiet',
   attached: 0,
   shown: false,
   lastActivity: NOW - 45 * MIN,
@@ -91,15 +97,15 @@ test('only a session the office can resume sleeps: shells and unknown programs n
     'unknown',
     'two conversations: which one to resume is not known',
   );
-  assert.equal(block({ program: 'zsh' }), 'unknown', 'a shell holding an agent');
+  assert.equal(block({ command: '/bin/zsh' }), 'unknown', 'a shell holding an agent');
   assert.equal(
-    block({ program: 'openclaw', conversations: [conversation({ provider: 'openclaw' })] }),
+    block({ command: '/x/openclaw', conversations: [conversation({ provider: 'openclaw' })] }),
     'unknown',
   );
   assert.equal(block({ conversations: [conversation({ nativeId: '../etc' })] }), 'unknown');
   assert.equal(
     block({
-      program: 'codex',
+      command: '/opt/homebrew/bin/codex',
       conversations: [conversation({ provider: 'codex', nativeId: 'thr_1' })],
     }),
     null,
@@ -111,7 +117,7 @@ test('the person’s 지금 재우기 skips the idle wait, never the busy or unk
   const manual = (c: Partial<SleepCandidate>) => sleepBlock(candidate(c), NOW, 0, true);
   assert.equal(manual({ shown: true, attached: 1, lastActivity: NOW }), null);
   assert.equal(manual({ conversations: [conversation({ status: 'work' })] }), 'busy');
-  assert.equal(manual({ program: 'bash' }), 'unknown');
+  assert.equal(manual({ command: '/bin/bash' }), 'unknown');
 });
 
 test('activity: a session first seen counts as active then; any counter moving is activity', () => {
@@ -331,7 +337,7 @@ test('actions on an asleep row: open wakes it, end forgets it, hide and sleep do
     hide: (id: string) => (done.push(`hide:${id}`), true),
     kill: async (id: string) => (done.push(`kill:${id}`), true),
     sleep: async (id: string) => (done.push(`sleep:${id}`), true),
-    wake: async (id: string) => done.push(`wake:${id}`),
+    wake: async (id: string) => void done.push(`wake:${id}`),
     asleep: (id: string) => id === 'nap',
     forget: (id: string) => (done.push(`forget:${id}`), true),
   };
@@ -356,13 +362,27 @@ test('the minutes choice falls back to 30 for anything but 15, 30, 60 or 120', (
 });
 
 /** A sleeper over a fake daemon list, recording what it ended and resumed. */
-function sleeper(over: { sessions?: SessionStats[]; status?: string; enabled?: boolean } = {}) {
+function sleeper(
+  over: {
+    sessions?: SessionStats[];
+    status?: string;
+    enabled?: boolean;
+    tree?: ProcessTree;
+    /** Runs as each session is ended (what happens meanwhile to the others). */
+    onKill?: (id: string, t: { status: Map<string, string>; type: (id: string) => void }) => void;
+  } = {},
+) {
   let now = NOW;
   const killed: string[] = [];
   const resumed: SleptSession[] = [];
   let sessions = over.sessions ?? [stats({ id: 'ao-1', createdAt: NOW - 90 * MIN })];
   let shown = new Set<string>();
   const store = new SleepStore(memoryFile());
+  const status = new Map<string, string>();
+  const typeInto = (id: string) =>
+    void (sessions = sessions.map((x) =>
+      x.id === id ? { ...x, bytesWritten: x.bytesWritten + 1 } : x,
+    ));
   const s = new TermSleeper({
     prefs: () => ({ enabled: over.enabled ?? true, minutes: 30 }),
     listing: async () => list(sessions),
@@ -370,12 +390,20 @@ function sleeper(over: { sessions?: SessionStats[]; status?: string; enabled?: b
       new Map(
         ids.map(({ id }) => [
           id,
-          [conversation({ status: over.status ?? 'ready', updatedAt: NOW - 90 * MIN })],
+          [
+            conversation({
+              id: `c-${id}`,
+              status: status.get(id) ?? over.status ?? 'ready',
+              updatedAt: NOW - 90 * MIN,
+            }),
+          ],
         ]),
       ),
     shown: (id) => shown.has(id),
+    trees: async (pids) => new Map(pids.map((p) => [p, over.tree ?? 'quiet'])),
     kill: async (id) => {
       killed.push(id);
+      over.onKill?.(id, { status, type: typeInto });
       sessions = sessions.map((x) =>
         x.id === id ? { ...x, exit: { code: null, signal: 1, at: now } } : x,
       );
@@ -413,7 +441,7 @@ test('the sleeper waits a whole window after it first sees a session, then puts 
   assert.equal(asleep.length, 1);
   assert.equal(asleep[0].nativeId, conversation().nativeId);
   assert.equal(asleep[0].cwd, '/work/app');
-  assert.equal(asleep[0].officeId, 's1');
+  assert.equal(asleep[0].officeId, 'c-ao-1');
 });
 
 test('the sleeper leaves busy and shown sessions alone, and does nothing while off', async () => {
@@ -457,6 +485,7 @@ test('a refused wake keeps the session asleep; a failed end forgets the record',
     listing: async () => null,
     conversationsIn: async () => new Map(),
     shown: () => false,
+    trees: async () => new Map(),
     kill: async () => false,
     resume: async () => Promise.reject(new Error('runs in tmux')),
     store: t.store,
@@ -475,6 +504,7 @@ test('a refused wake keeps the session asleep; a failed end forgets the record',
     listing: async () => list([stats({ id: 'ao-1' })]),
     conversationsIn: async () => new Map([['ao-1', [conversation()]]]),
     shown: () => false,
+    trees: async (pids) => new Map(pids.map((p) => [p, 'quiet' as const])),
     kill: async () => false,
     resume: async () => null,
     store,
@@ -489,9 +519,9 @@ test('an asleep conversation running again somewhere is forgotten', async () => 
   t.s.prune([{ session: 'ao-2', conversation: 'other' }]);
   assert.equal(t.s.has('ao-1'), true);
   // Its own session still ending (the kill's grace) is not "running again".
-  t.s.prune([{ session: 'ao-1', conversation: 's1' }]);
+  t.s.prune([{ session: 'ao-1', conversation: 'c-ao-1' }]);
   assert.equal(t.s.has('ao-1'), true);
-  t.s.prune([{ session: 'ao-2', conversation: 's1' }]);
+  t.s.prune([{ session: 'ao-2', conversation: 'c-ao-1' }]);
   assert.equal(t.s.has('ao-1'), false);
 });
 
@@ -528,4 +558,140 @@ test('an asleep row is never read for its screen; it previews its last message, 
   });
   assert.deepEqual(rowPreview(talked, undefined, 'message')?.kind, 'message');
   assert.equal(rowPreview(talked, undefined, 'off'), null);
+});
+
+test('each one is looked at again right before it sleeps: typed into or working meanwhile stays', async () => {
+  const two = () => [
+    stats({ id: 'ao-1', pid: 101, createdAt: NOW - 90 * MIN }),
+    stats({ id: 'ao-2', pid: 102, createdAt: NOW - 90 * MIN }),
+  ];
+  for (const meanwhile of [
+    (t: { type: (id: string) => void }) => t.type('ao-2'),
+    (t: { status: Map<string, string> }) => void t.status.set('ao-2', 'call'),
+  ]) {
+    const t = sleeper({ sessions: two(), onKill: (id, x) => id === 'ao-1' && meanwhile(x) });
+    await t.s.tick();
+    t.advance(31 * MIN);
+    assert.deepEqual(await t.s.tick(), ['ao-1']);
+    assert.deepEqual(t.killed, ['ao-1']);
+    assert.equal(t.s.has('ao-2'), false);
+  }
+});
+
+test('other work under the agent, or a tree not read, keeps it awake (manual too)', async () => {
+  for (const tree of ['busy', 'unknown'] as const) {
+    const t = sleeper({ tree });
+    await t.s.tick();
+    t.advance(31 * MIN);
+    assert.deepEqual(await t.s.tick(), [], tree);
+    await assert.rejects(
+      t.s.sleep('ao-1'),
+      (e: unknown) => e instanceof SleepError && e.code === 'busy',
+    );
+  }
+  assert.equal(sleepBlock(candidate({ tree: 'busy' }), NOW, 30 * MIN), 'busy');
+});
+
+test('a conversation whose collection is not running never sleeps', () => {
+  assert.equal(
+    sleepBlock(candidate({ conversations: [conversation({ stale: true })] }), NOW, 30 * MIN),
+    'busy',
+  );
+});
+
+test('the process tree: MCP servers and caffeinate are the agent’s own, anything else is work', () => {
+  const table = (rows: string[]) => ['  1     0 /sbin/launchd', ...rows].join('\n');
+  const agent = ' 100     1 /Users/me/.local/bin/claude --resume x';
+  assert.equal(processTree(table([agent]), 100), 'quiet', 'no children');
+  assert.equal(
+    processTree(
+      table([
+        agent,
+        ' 201   100 node /Users/me/.npm/_npx/aside/bin/aside mcp',
+        ' 202   100 npx -y @modelcontextprotocol/server-filesystem /tmp',
+        ' 203   202 node /x/server-filesystem/dist/index.js',
+        ' 204   100 uvx mcp-server-git',
+        ' 205   100 caffeinate -i -t 300',
+      ]),
+      100,
+    ),
+    'quiet',
+  );
+  assert.equal(
+    processTree(table([agent, ' 301   100 /bin/zsh -c npm run dev', ' 302   301 node vite']), 100),
+    'busy',
+    'a dev server it started',
+  );
+  assert.equal(
+    processTree(table([agent, ' 303   100 /bin/zsh -c sleep 600']), 100),
+    'busy',
+    'a background shell',
+  );
+  // A wrapper (npm's codex) runs the real binary; its children are judged the same way.
+  const codex = ' 400     1 node /opt/homebrew/bin/codex resume thr';
+  const real = ' 401   400 /opt/homebrew/lib/node_modules/@openai/codex/vendor/aarch64/codex/codex';
+  assert.equal(processTree(table([codex, real]), 400), 'quiet');
+  assert.equal(processTree(table([codex, real, ' 402   401 cargo watch']), 400), 'busy');
+  assert.equal(processTree(table([agent]), 999), 'unknown', 'not in the table');
+});
+
+test('the agent CLI is told by its adapter: versioned installs and .exe too', () => {
+  assert.equal(agentRuns('claude', '/Users/me/.local/share/claude/versions/2.1.16'), true);
+  assert.equal(agentRuns('claude', 'C:\\Users\\me\\claude.exe'), true);
+  assert.equal(agentRuns('claude', '/bin/zsh'), false);
+  assert.equal(agentRuns('codex', '/x/codex-aarch64-apple-darwin'), true);
+  assert.equal(agentRuns('codex', '/x/claude'), false);
+  assert.equal(agentRuns('openclaw', '/x/openclaw'), false);
+  assert.equal(
+    sleepBlock(
+      candidate({ command: '/Users/me/.local/share/claude/versions/2.1.16' }),
+      NOW,
+      30 * MIN,
+    ),
+    null,
+  );
+});
+
+test('the permission mode it ran in is kept for its wake', async () => {
+  const t = sleeper({
+    sessions: [
+      stats({
+        id: 'ao-1',
+        argv: ['/usr/local/bin/claude', '--dangerously-skip-permissions', '--resume', 'x'],
+      }),
+    ],
+  });
+  await t.s.sleep('ao-1');
+  assert.equal(t.s.asleep()[0].skipPermissions, true);
+  const plain = sleeper();
+  await plain.s.sleep('ao-1');
+  assert.equal(plain.s.asleep()[0].skipPermissions, undefined);
+});
+
+test('a record whose session still runs long after it was written is forgotten', async () => {
+  const t = sleeper({
+    onKill: () => {
+      throw new Error('the app quit before the end');
+    },
+  });
+  await assert.rejects(t.s.sleep('ao-1'));
+  // Written and kept when the end never came back (as after a crash), then the session is seen.
+  t.store.add(record({ id: 'ao-1', at: NOW }));
+  t.s.reconcile(['ao-1']);
+  assert.equal(t.s.has('ao-1'), true, 'still within the end’s grace');
+  t.advance(SLEEP_GRACE_MS + 1);
+  t.s.reconcile(['ao-1']);
+  assert.equal(t.s.has('ao-1'), false);
+});
+
+test('a wake whose start was not seen answers its note to the page', async () => {
+  const app = {
+    show: async () => undefined,
+    hide: () => false,
+    kill: async () => false,
+    wake: async () => 'may have started',
+    asleep: () => true,
+  };
+  assert.equal(await builtinAction(app, 'nap', 'wake'), 'may have started');
+  assert.equal(await builtinAction({ ...app, wake: async () => undefined }, 'nap', 'open'), true);
 });
