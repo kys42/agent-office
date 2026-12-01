@@ -104,7 +104,7 @@ async function main() {
   if (!args.includes('--serve'))
     throw new Error('Use --init or --serve; see docs/development/MULTI-OFFICE.md');
   const exporter = await startExportServer(dataDir, dir);
-  console.log('Agent Office beta peer listening', exporter.server.address());
+  console.log('Agent Branch Office beta peer listening', exporter.server.address());
   let stopping = false;
   const stop = () => {
     if (!stopping) {

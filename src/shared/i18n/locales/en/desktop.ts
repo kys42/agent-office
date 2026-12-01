@@ -1,6 +1,6 @@
 export const desktop = {
   tray: {
-    tooltip: 'Agent Office · Our Office',
+    tooltip: 'Agent Branch Office · Our Office',
     open: 'Open the office',
     pet: 'Desk pet',
     row: 'Unfold desk row',
@@ -23,7 +23,7 @@ export const desktop = {
     final: 'Sent a final reply',
     call: 'Needs your attention',
     error: 'Ran into an error',
-    summaryTitle: 'Agent Office',
+    summaryTitle: 'Agent Branch Office',
     summary: (n: number, finals: number) =>
       finals === n
         ? `${n} new final replies`

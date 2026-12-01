@@ -7,7 +7,7 @@ import { releaseArchitecture, releaseStem, sha256 } from './release-utils.mjs';
 import { verifyDeveloperId } from './macos-signing.mjs';
 
 const arch = releaseArchitecture(process.env.AGENT_OFFICE_ARCH ?? process.arch);
-const packaged = path.resolve(`release/Agent Office-darwin-${arch}/Agent Office.app`);
+const packaged = path.resolve(`release/Agent Branch Office-darwin-${arch}/Agent Branch Office.app`);
 const info = JSON.parse(
   await readFile(path.join(packaged, 'Contents/Resources/release.json'), 'utf8'),
 );
@@ -26,8 +26,8 @@ try {
     stdio: 'inherit',
   });
   attached = true;
-  const installed = path.join(temp, 'Agent Office.app');
-  await cp(path.join(mount, 'Agent Office.app'), installed, {
+  const installed = path.join(temp, 'Agent Branch Office.app');
+  await cp(path.join(mount, 'Agent Branch Office.app'), installed, {
     recursive: true,
     verbatimSymlinks: true,
   });
@@ -58,7 +58,7 @@ try {
       stdio: 'inherit',
       env: {
         ...process.env,
-        AGENT_OFFICE_EXECUTABLE: path.join(installed, 'Contents/MacOS/Agent Office'),
+        AGENT_OFFICE_EXECUTABLE: path.join(installed, 'Contents/MacOS/Agent Branch Office'),
       },
     });
   console.log(

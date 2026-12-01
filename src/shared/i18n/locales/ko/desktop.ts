@@ -2,7 +2,7 @@ import type { Messages } from '../en';
 
 export const desktop: Messages['desktop'] = {
   tray: {
-    tooltip: 'Agent Office · 우리 사무실',
+    tooltip: 'Agent Branch Office · 우리 사무실',
     open: '사무실 열기',
     pet: '데스크 펫',
     row: '책상 줄 펼치기',
@@ -23,7 +23,7 @@ export const desktop: Messages['desktop'] = {
     final: '최종 응답을 보냈어요',
     call: '확인이 필요해요',
     error: '오류가 났어요',
-    summaryTitle: 'Agent Office',
+    summaryTitle: 'Agent Branch Office',
     summary: (n, finals) =>
       finals === n
         ? `새 최종 응답 ${n}개`

@@ -21,7 +21,7 @@ npm run test:package
 
 기본 아키텍처는 현재 Mac이다. `AGENT_OFFICE_ARCH=arm64` 또는 `x64`로 지정할 수 있다. 설치본 실행 검증은 해당 아키텍처의 Mac에서 수행한다. Intel은 별도 CI runner에서 패키징·실행한다.
 
-`release/Agent-Office-<version>-macOS-<arch>-<sha7>.dmg`를 열고 `Agent Office.app`을 Applications로 옮긴다. 기존 앱은 트레이 메뉴에서 종료하고 교체한다. 다운로드한 preview가 macOS에 막히면 출처를 확인한 뒤 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기를 사용한다. 설치 안내는 DMG의 `INSTALL.txt`에도 들어 있다.
+`release/Agent-Branch-Office-<version>-macOS-<arch>-<sha7>.dmg`를 열고 `Agent Branch Office.app`을 Applications로 옮긴다. 기존 앱은 트레이 메뉴에서 종료하고 교체한다. 다운로드한 preview가 macOS에 막히면 출처를 확인한 뒤 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기를 사용한다. 설치 안내는 DMG의 `INSTALL.txt`에도 들어 있다.
 
 앱과 함께 Applications 바로가기, 프로젝트 라이선스와 서드파티 고지가 포함된다. 앱 내부 `Contents/Resources/release.json`과 DMG 옆 JSON에 버전, 전체 source SHA, 작업 트리 변경 여부, 아키텍처, Electron 버전, 생성 시각, 채널, 서명·공증 상태를 기록한다. JSON에는 DMG 파일 크기와 SHA-256도 들어 있다.
 
@@ -127,19 +127,19 @@ GitHub의 **`macos-release` environment를 먼저 생성**하고 다음 보호�
 
 로컬 키체인의 개인키를 자동으로 추출하거나 GitHub에 업로드하지 않는다. 소유자가 허용한 서명 키만 등록한다. P12/키 원문·Apple 계정 비밀번호·프로필 인증값은 Git, Notion, 로그, 산출물에 넣지 않는다. CI는 임시 키체인에 가져오고 `notarytool store-credentials`로 API 키 유효성을 확인하며, 원본 P12/P8과 마지막 키체인을 정리한다. 이 스크립트는 일회용 hosted runner용이다. 기존 키체인을 공유하는 장기 self-hosted 서버에는 그대로 적용하지 않는다.
 
-최초 등록은 **Developer ID Application 인증서와 연결된 개인키 하나만** 암호화 P12로 내보내어 처리한다. 키체인의 모든 개인키, Apple Development/Distribution 인증서까지 한 번에 내보내지 않는다. 공증용 P8은 기존 프로필의 승인된 키를 사용하며 암호·키 원문을 셸 인자나 대화에 붙여넣지 않는다. `gh secret set NAME --repo kys42/agent-office --env macos-release`의 표준입력 또는 GitHub environment UI로 등록한다. P12는 base64로 인코딩하지만 base64 자체는 암호화가 아니다. 임시 P12·암호 파일은 권한 0600, 저장소 밖에 두고 등록 후 제거한다. 갱신도 동일한 다섯 secret 이름을 사용하며 secret 조회 API로 원문을 되읽을 수는 없다.
+최초 등록은 **Developer ID Application 인증서와 연결된 개인키 하나만** 암호화 P12로 내보내어 처리한다. 키체인의 모든 개인키, Apple Development/Distribution 인증서까지 한 번에 내보내지 않는다. 공증용 P8은 기존 프로필의 승인된 키를 사용하며 암호·키 원문을 셸 인자나 대화에 붙여넣지 않는다. `gh secret set NAME --repo kys42/agent-branch-office --env macos-release`의 표준입력 또는 GitHub environment UI로 등록한다. P12는 base64로 인코딩하지만 base64 자체는 암호화가 아니다. 임시 P12·암호 파일은 권한 0600, 저장소 밖에 두고 등록 후 제거한다. 갱신도 동일한 다섯 secret 이름을 사용하며 secret 조회 API로 원문을 되읽을 수는 없다.
 
 ### 다른 컴퓨터에서 요청하고 받기
 
 워크플로 변경이 main에 반영되고 다섯 secret이 준비된 뒤, `kys42`로 로그인한 GitHub CLI에서:
 
 ```bash
-gh workflow run macos-signed.yml --repo kys42/agent-office --ref main -f architecture=arm64
-gh run list --repo kys42/agent-office --workflow macos-signed.yml --limit 5
-gh run view RUN_ID --repo kys42/agent-office --web
+gh workflow run macos-signed.yml --repo kys42/agent-branch-office --ref main -f architecture=arm64
+gh run list --repo kys42/agent-branch-office --workflow macos-signed.yml --limit 5
+gh run view RUN_ID --repo kys42/agent-branch-office --web
 # Linux 검증 후 Review deployments에서 본인이 macos-release 승인
-gh run watch RUN_ID --repo kys42/agent-office --exit-status
-gh run download RUN_ID --repo kys42/agent-office --pattern 'agent-office-signed-*' --dir ./agent-office-release
+gh run watch RUN_ID --repo kys42/agent-branch-office --exit-status
+gh run download RUN_ID --repo kys42/agent-branch-office --pattern 'agent-office-signed-*' --dir ./agent-office-release
 ```
 
 Intel Mac은 `architecture=x64`, 양쪽은 `both`를 선택한다. 실행 페이지에서 source SHA를 확인하고 성공한 run의 DMG·manifest·SHA256SUMS를 함께 받는다. `notary-recovery` artifact는 실패 복구 전용이며 설치본으로 전달하지 않는다. 다운로드한 아키텍처 폴더에서 `shasum -a 256 -c SHA256SUMS-arm64.txt`(Intel은 x64)로 확인한다. 공개 GitHub Release 게시와 설치 앱 교체는 이 workflow가 수행하지 않는다. 버전 알림을 배포하려면 별도 승인된 Release 절차로 넘어간다.
@@ -166,7 +166,7 @@ Intel Mac은 `architecture=x64`, 양쪽은 `both`를 선택한다. 실행 페이
 
 새 컴퓨터의 첫 승인과 같은 컴퓨터에서 업데이트할 때 반복되는 승인을 구분한다. **설정 → 연결 → 앱 정보와 권한**에서 실제 `codesign` 검증 결과, 개발자 Team ID와 source commit을 확인한다. 진단 복사는 버전·서명·빌드 정보만 담으며 세션 내용, 경로, 인증값은 제외한다. 서명 확인은 이 탭을 열 때만 수행하고 앱 실행 중 결과를 재사용한다.
 
-1. 반복되는 기기에서 설치 경로와 실행 파일을 확인한다. `/Applications/Agent Office.app` 외에 예전 복사본이나 개발 Electron이 실행 중이지 않은지 본다.
+1. 반복되는 기기에서 설치 경로와 실행 파일을 확인한다. `/Applications/Agent Branch Office.app` 외에 예전 복사본이나 개발 Electron이 실행 중이지 않은지 본다.
 2. 업데이트 전후 **Developer ID + 동일 Team ID + 동일 bundle ID**를 유지한다. 매 빌드의 CDHash는 달라질 수 있으므로 단순 hash 변경을 신원 변경으로 보지 않는다. preview를 정식 설치본에 덮어쓰지 않는다.
 3. 다른 서버에서도 서명된 동일 DMG를 받아 설치하는 경로를 우선한다. 소스를 직접 빌드한다면 그 macOS 빌더에 같은 팀의 인증서 개인키·공증 프로필을 안전하게 준비해야 한다. 소스 저장소만 복제하면 키체인/OS 권한까지 복제되는 것은 아니다.
 4. macOS의 파일 및 폴더, 로컬 네트워크, 터미널 조작 권한은 쓰는 기능에 맞게 사용자가 허용한다. 앱에서 해당 시스템 설정만 열어 주며 권한 승인 여부를 추측해서 녹색 체크로 표시하지 않는다. 전체 디스크 접근을 모든 사용자에게 일괄 요구하거나 TCC DB를 수정하지 않는다.

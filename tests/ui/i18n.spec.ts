@@ -11,7 +11,7 @@ test.describe('English system', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.getByRole('complementary', { name: 'Teammate list' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Coco, / })).toBeVisible();
-    await expect(page).toHaveTitle(/Agent Office/);
+    await expect(page).toHaveTitle(/Agent Branch Office/);
     expect(await visibleText(page)).not.toMatch(hangul);
 
     await page.getByRole('button', { name: 'Connections & Settings' }).click();

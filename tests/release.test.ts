@@ -8,7 +8,10 @@ import { releaseArchitecture, releaseStem, sha256 } from '../scripts/release-uti
 
 test('Release filenames bind a validated version, architecture and source commit', () => {
   const commit = 'a'.repeat(40);
-  assert.equal(releaseStem('0.1.0', 'arm64', commit), 'Agent-Office-0.1.0-macOS-arm64-aaaaaaa');
+  assert.equal(
+    releaseStem('0.1.0', 'arm64', commit),
+    'Agent-Branch-Office-0.1.0-macOS-arm64-aaaaaaa',
+  );
   assert.equal(releaseArchitecture('x64'), 'x64');
   for (const arch of ['../outside', 'universal', 'linux'])
     assert.throws(() => releaseArchitecture(arch));

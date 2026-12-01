@@ -14,7 +14,7 @@ test('startup checks once and compares numeric versions; only opens the official
   const [first, second] = await Promise.all([check(), check()]);
   assert.deepEqual(first, {
     version: '0.10.0',
-    url: 'https://github.com/kys42/agent-office/releases/tag/v0.10.0',
+    url: 'https://github.com/kys42/agent-branch-office/releases/tag/v0.10.0',
   });
   assert.deepEqual(second, first);
   assert.equal(calls, 1);

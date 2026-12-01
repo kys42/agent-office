@@ -32,7 +32,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $preview = Get-ChildItem release -Recurse -Filter 'Agent Office.exe' | Select-Object -First 1
+          $preview = Get-ChildItem release -Recurse -Filter 'Agent Branch Office.exe' | Select-Object -First 1
           if (-not $preview) { throw 'Packaged executable missing' }
           $env:AGENT_OFFICE_EXECUTABLE = $preview.FullName
           npm run test:windows

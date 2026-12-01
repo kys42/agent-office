@@ -101,12 +101,12 @@ export const prompts = {
     enable: 'Turn on',
     cancel: 'Cancel',
     questions: {
-      message: 'Answer questions and plan approvals from Agent Office?',
+      message: 'Answer questions and plan approvals from Agent Branch Office?',
       detail:
         "Your choice is entered in the Claude Code terminal (Orca or tmux) by pressing the prompt's own keys, just as if you pressed them there, and only when the prompt on screen is exactly this request. A plan is approved only with every edit still asked (never auto mode); Claude starts working on it right away.",
     },
     permissions: {
-      message: 'Answer permission prompts from Agent Office?',
+      message: 'Answer permission prompts from Agent Branch Office?',
       detail:
         "Your choice is entered in the Claude Code terminal (Orca or tmux) by pressing the prompt's own keys, only when the prompt on screen shows exactly this call. Only a one-time Yes or No is offered: choices that keep allowing stay in the terminal. Allowing lets that command or edit run right away. Nothing is ever allowed without you pressing a button.",
     },

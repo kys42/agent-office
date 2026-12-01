@@ -68,10 +68,10 @@ AGENT_OFFICE_UI_PORT=5212 AGENT_OFFICE_API_PORT=4412 npx playwright test tests/u
 
 # 2026-10-29 · 프로덕션 3회 검토 및 최종 공증 DMG
 
-- 정본: [PRODUCTION-REVIEW](PRODUCTION-REVIEW.md), [PR #291](https://github.com/kys42/agent-office/pull/291), Issue #290, `feat/production-readiness`.
+- 정본: [PRODUCTION-REVIEW](PRODUCTION-REVIEW.md), [PR #291](https://github.com/kys42/agent-branch-office/pull/291), Issue #290, `feat/production-readiness`.
 - 최종 앱 source `c453a57`: macOS arm64 / Node 25.5.0 / Electron **44.10.0**. 최초 44.5.1 검증 뒤 보안 갱신을 적용했고 npm audit **10건 → 0건**이다.
 - 단위 **806개**, typecheck·production build·format·MCP 통과. 로컬 UI **426 pass + 6 timeout**, 같은 코드의 실패 6개 단일 worker 재실행은 **6 pass**. 전체 suite 432개. 최초 실패 자료를 보존했다.
-- [Linux / Node 24 CI](https://github.com/kys42/agent-office/actions/runs/40812354016)와 [Windows CI](https://github.com/kys42/agent-office/actions/runs/40812353794) 모두 통과. Windows는 portable 패키징과 실제 native 3종 공급자 smoke를 포함한다. PR 최종 head CI는 PR 상태를 따른다.
+- [Linux / Node 24 CI](https://github.com/kys42/agent-branch-office/actions/runs/40812354016)와 [Windows CI](https://github.com/kys42/agent-branch-office/actions/runs/40812353794) 모두 통과. Windows는 portable 패키징과 실제 native 3종 공급자 smoke를 포함한다. PR 최종 head CI는 PR 상태를 따른다.
 - **앱·DMG 공증 및 설치 smoke 통과**: Developer ID/Team ID, deep strict 서명, stapled ticket, Gatekeeper, checksum/아이콘/metadata. DMG에서 임시 설치한 앱으로 첫 실행·설정·저장·펫/row/floor·3종 공급자·IPC 격리·앱 신원·잘못된 privacy URL 거부 확인. 별도 packaged 미니 터미널 smoke도 통과.
 - 외장 SSD mountpoint 거부는 `/private/tmp` mountpoint로 해결했다. 설정 DOM ready/native ready-to-show 사이 테스트 race는 실제 창 표시를 기다린 뒤 blur 검사하도록 수정했고 같은 DMG 재검수가 통과했다.
 - quiet 실행에서 OS 포커스/Dock 검수와 별도 card-windows focus smoke는 생략했다. 인터넷 다운로드 최초 실행, 다른 물리 Mac/Intel, 실제 사용자 DB 업그레이드·권한 연속성을 검증한 것은 아니다.
@@ -624,7 +624,7 @@ AGENT_OFFICE_UI_PORT=5212 AGENT_OFFICE_API_PORT=4412 npx playwright test tests/u
 
 # 첫 PR 검증 · 2026-10-05
 
-[PR #1](https://github.com/kys42/agent-office/pull/1), 첫 구현 커밋 `1300bff` 기준으로 로컬 단위 88개·UI 18개·전체 빌드·포맷·MCP·Electron smoke가 통과했다. GitHub Actions의 Node 24 / Ubuntu에서도 포맷·단위·빌드·MCP·UI 검증을 통과했다. UI의 실제 로컬 기록 연결 1개는 CI에서 제외하며 나머지는 합성 fixture를 사용한다.
+[PR #1](https://github.com/kys42/agent-branch-office/pull/1), 첫 구현 커밋 `1300bff` 기준으로 로컬 단위 88개·UI 18개·전체 빌드·포맷·MCP·Electron smoke가 통과했다. GitHub Actions의 Node 24 / Ubuntu에서도 포맷·단위·빌드·MCP·UI 검증을 통과했다. UI의 실제 로컬 기록 연결 1개는 CI에서 제외하며 나머지는 합성 fixture를 사용한다.
 
 독립 읽기 전용 리뷰에서 identity/continuation, phase/receipt, renderer/HTTP 경계, CI 이식성, 새 프로젝트 맥락·세션 분석 문서를 확인했고 차단 이슈는 발견되지 않았다. 개인 실기록과 캡처는 Git에서 제외하고 데모 이미지로 갱신했다. 이후 문서·이미지 보완 커밋의 CI는 PR 체크를 기준으로 확인한다.
 

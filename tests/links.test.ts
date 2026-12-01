@@ -4,8 +4,8 @@ import { webLink } from '../src/shared/links.js';
 
 test('only ordinary web pages from session text can be opened', () => {
   assert.equal(
-    webLink('https://github.com/kys42/agent-office/pull/9'),
-    'https://github.com/kys42/agent-office/pull/9',
+    webLink('https://github.com/kys42/agent-branch-office/pull/9'),
+    'https://github.com/kys42/agent-branch-office/pull/9',
   );
   assert.equal(webLink('  http://localhost:5173/?demo  '), 'http://localhost:5173/?demo');
   for (const bad of [

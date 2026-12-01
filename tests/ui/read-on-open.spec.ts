@@ -131,7 +131,7 @@ test('Big office: opening a colleague reads its final reply; calls stay', async 
   await bridge(page, office());
   await page.goto('/');
   // Two finals and a call (the window title counts them; no list shows them).
-  const unread = (n: number) => expect(page).toHaveTitle(`(${n}) Agent Office`);
+  const unread = (n: number) => expect(page).toHaveTitle(`(${n}) Agent Branch Office`);
   await unread(3);
   const plate = page.locator('[data-station-id="run-0"] small em').filter({ hasText: '새 결과' });
   await expect(plate).toBeVisible();
@@ -287,7 +287,7 @@ test('Dwell: a card glanced at for less than 1.5 s reads nothing; one kept open 
 test('J/K: stepping quickly past results leaves them for later', async ({ page }) => {
   await bridge(page, office());
   await page.goto('/');
-  await expect(page).toHaveTitle('(3) Agent Office');
+  await expect(page).toHaveTitle('(3) Agent Branch Office');
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('j');
     await page.waitForTimeout(300);
@@ -297,7 +297,7 @@ test('J/K: stepping quickly past results leaves them for later', async ({ page }
   await expect(card(page)).toHaveCount(0);
   await page.waitForTimeout(1800);
   expect(await receipts(page)).toEqual([]);
-  await expect(page).toHaveTitle('(3) Agent Office');
+  await expect(page).toHaveTitle('(3) Agent Branch Office');
 });
 
 test('Restored card: reads nothing until the person touches the office', async ({ page }) => {
@@ -344,7 +344,7 @@ test('Marked unread on purpose, a reply stays unread while the card is open', as
     for (const n of w.fixture.notices) if (n.sessionId === 'run-0') n.seenAt = null;
     w.publish();
   });
-  await expect(page).toHaveTitle('(4) Agent Office');
+  await expect(page).toHaveTitle('(4) Agent Branch Office');
   await page.waitForTimeout(2200);
   expect(await receipts(page)).toHaveLength(1);
   // Opened anew, the colleague's replies are read again.
@@ -424,7 +424,7 @@ test('Sending a message or jumping to its terminal reads that colleague’s resu
       ['replies', ['run-0']],
       ['replies', ['run-1']],
     ]);
-  await expect(page).toHaveTitle('(1) Agent Office');
+  await expect(page).toHaveTitle('(1) Agent Branch Office');
   const left = await page.evaluate(() =>
     (window as any).fixture.notices.filter((n: any) => !n.seenAt).map((n: any) => n.id),
   );

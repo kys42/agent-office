@@ -1,4 +1,4 @@
-Required Notice: Copyright (c) 2026 kys42 (https://github.com/kys42/agent-office)
+Required Notice: Copyright (c) 2026 kys42 (https://github.com/kys42/agent-branch-office)
 
 # PolyForm Noncommercial License 1.0.0
 

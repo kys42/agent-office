@@ -1,3 +1,4 @@
+import { branchFloor } from './branch-floor.mjs';
 // Build the public site from an explicit list. The hosted office contains sample sessions only.
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -14,15 +15,28 @@ const output = path.join(project, '.local/pages');
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, 'ko'), { recursive: true });
 await cp(path.join(source, 'assets'), path.join(output, 'assets'), { recursive: true });
+await cp(path.join(project, 'public/abo.svg'), path.join(output, 'assets/abo.svg'));
+await mkdir(path.join(output, 'press'), { recursive: true });
+await cp(path.join(source, 'press.html'), path.join(output, 'press/index.html'));
 const versions = {};
-for (const file of ['style.css', 'showcase.css', 'workstation.css', 'workstation.js', 'site.js']) {
+for (const file of [
+  'style.css',
+  'showcase.css',
+  'workstation.css',
+  'workstation.js',
+  'site.js',
+  'branch-floor.css',
+  'branch-motion.js',
+]) {
   let content = await readFile(path.join(source, file), 'utf8');
   if (file === 'site.js') {
     content = content.replace("from './workstation.js'", `from './${versions.workstationScript}'`);
   }
   const hash = createHash('sha256').update(content).digest('hex').slice(0, 12);
   const key = file.replace('.css', 'Style').replace('.js', 'Script');
-  versions[key] = file + '?v=' + hash;
+  versions[
+    file === 'branch-floor.css' ? 'floorStyle' : file === 'branch-motion.js' ? 'motionScript' : key
+  ] = file + '?v=' + hash;
   await writeFile(path.join(output, file), content);
 }
 const template = await readFile(path.join(source, 'template.html'), 'utf8');
@@ -39,6 +53,7 @@ for (const [lang, c] of Object.entries(copy)) {
   const fields = {
     ...c,
     ...versions,
+    floorHtml: branchFloor(lang, root),
     ...showcase(lang, root, repo),
     langCode: lang,
     otherLanguage: ko ? 'en' : 'ko',
@@ -53,16 +68,6 @@ for (const [lang, c] of Object.entries(copy)) {
     sourceUrl: ko ? repo + '/blob/main/README.ko.md#build' : repo + '#build',
     demoUrl,
     petsHtml: providers.map(([id]) => pet(id)).join(''),
-    rosterHtml: providers
-      .map(
-        ([id, name], i) => `
-      <details class="resident" name="team-sample">
-        <summary class="teammate">${pet(id)}<span><strong>${name}</strong>
-        <small><i></i>${c.signals[i]} <b aria-hidden="true">⌃</b></small></span></summary>
-        <div class="memo"><small>${c.sample} · ${name}</small><p>${c.messages[i]}</p></div>
-      </details>`,
-      )
-      .join(''),
     buttonsHtml: c.views
       .map(([name], i) => `<a id="tab-${i}" href="#view-${i}">${name}</a>`)
       .join(''),

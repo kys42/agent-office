@@ -13,7 +13,7 @@ export const mobile = {
   helpAddress:
     'Copy the full address, including http:// and the port. An old address or https:// will not reach this server.',
   helpAwake:
-    'Keep this computer awake and Agent Office running. Refresh server status after reconnecting Tailscale.',
+    'Keep this computer awake and Agent Branch Office running. Refresh server status after reconnecting Tailscale.',
   helpCode:
     'If the login page opens, use the current access code. Restarting the app or rotating the code ends earlier logins.',
   helpBoundary:

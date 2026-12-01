@@ -2,14 +2,18 @@ export const copy = {
   en: {
     description:
       'See Claude Code, Codex and OpenClaw working side by side. A local-first desktop app with a pixel desk for every coding session.',
+    keywords:
+      'Agent Branch Office, ABO, AI coding agents, Claude Code, Codex, OpenClaw, desktop pets, Git worktrees, pixel art',
+    crewAlt: 'Fourteen pixel coworkers beneath a browser. Coco has been coding for two hours.',
+    pressLabel: 'Press kit',
     skip: 'Skip to content',
     product: 'Inside the office',
     download: 'Downloads',
     lang: '한국어',
     eyebrow: 'LOCAL-FIRST DESKTOP APP',
-    title: ['Your agents,', 'under one roof.'],
+    title: ['A branch office', 'on your desktop.'],
     intro:
-      'Keep Claude Code, Codex and OpenClaw on your desktop. Follow a project flag, reply from a tiny desk, or open the terminal behind the conversation.',
+      'Your Claude Code, Codex and OpenClaw sessions share desks by Git branch. Keep browsing while they work. When someone needs you, click the little coworker at the bottom of your screen.',
     get: 'Try the desktop modes',
     watch: 'Watch the highlights',
     close: 'Close video',
@@ -49,7 +53,7 @@ export const copy = {
     privacyKicker: 'LOCAL BY DESIGN',
     privacyTitle: 'Your sessions already tell the story.',
     privacy:
-      'Agent Office reads the local records your tools already write. Your office runs on your computer, with no Agent Office account to set up.',
+      'Agent Branch Office reads the local records your tools already write. Your office runs on your computer, with no Agent Branch Office account to set up.',
     extra: [
       [
         '⌕',
@@ -69,7 +73,8 @@ export const copy = {
     ],
     installKicker: 'DESKTOP PREVIEW',
     install: 'Open your office.',
-    installLead: 'Choose your computer. Your existing local sessions appear on first launch.',
+    installLead:
+      'Choose your computer. This preview installer carries our original name, Agent Office.',
     mac: 'Download DMG',
     win: 'Download ZIP',
     macSpec: 'Apple Silicon · signed & notarized',
@@ -80,21 +85,25 @@ export const copy = {
     requirements: 'Build from source',
     license: 'Noncommercial license',
     docs: 'Documentation',
-    filmTitle: 'A tour of Agent Office',
+    filmTitle: 'A tour of Agent Branch Office',
     filmDesc:
       'Silent desktop highlights from sample sessions. Project flags, desk row, tiny desks, popup replies and the built-in terminal manager.',
   },
   ko: {
     description:
       'Claude Code, Codex, OpenClaw의 실제 세션을 픽셀 사무실에서 만나세요. 누가 일하고 있고 어디에 답장이 필요한지 한눈에 볼 수 있어요.',
+    keywords:
+      '에이전트 브랜치 오피스, Agent Branch Office, ABO, 클로드 코드, 코덱스, 오픈클로, 데스크톱 펫, Git 워크트리, 픽셀 사무실',
+    crewAlt: '브라우저 아래 픽셀 동료 14명. 두 시간째 코딩 중인 코코에게 불꽃이 올라요.',
+    pressLabel: '홍보 자료',
     skip: '본문으로 이동',
     product: '사무실 둘러보기',
     download: '다운로드',
     lang: 'English',
     eyebrow: '로컬에서 동작하는 데스크톱 앱',
-    title: ['각자의 터미널,', '하나의 사무실.'],
+    title: ['내 바탕화면에', '지사를 열었다.'],
     intro:
-      'Claude Code, Codex, OpenClaw가 내 바탕화면에 출근해요. 깃발로 팀을 찾고, 쪼꼬미 책상에서 답장하고, 작업 중인 터미널까지 열어보세요.',
+      'Claude Code, Codex, OpenClaw가 Git 브랜치별로 모여 앉아요. 나는 웹을 보고, 동료들은 화면 아래에서 일합니다. 말풍선이 뜨면 그 친구를 눌러 답장하세요.',
     get: '바탕화면 모드 체험',
     watch: '하이라이트 보기',
     close: '영상 닫기',
@@ -134,7 +143,7 @@ export const copy = {
     privacyKicker: 'LOCAL BY DESIGN',
     privacyTitle: '이미 쌓인 작업 기록이 사무실이 돼요.',
     privacy:
-      'Agent Office는 각 도구가 내 컴퓨터에 남긴 기록을 읽어요. 별도 계정을 만들지 않아도 기존 세션으로 사무실을 열 수 있어요.',
+      'Agent Branch Office는 각 도구가 내 컴퓨터에 남긴 기록을 읽어요. 별도 계정을 만들지 않아도 기존 세션으로 사무실을 열 수 있어요.',
     extra: [
       ['⌕', '수집 범위 선택', '설정에서 도구별 수집을 잠시 멈추거나 특정 프로젝트를 제외해요.'],
       [
@@ -150,7 +159,7 @@ export const copy = {
     ],
     installKicker: '데스크톱 프리뷰',
     install: '내 사무실 열기.',
-    installLead: '사용하는 컴퓨터에 맞는 파일을 받으세요. 처음 열면 기존 로컬 세션을 찾아와요.',
+    installLead: '현재 배포 중인 프리뷰 설치 파일에는 이전 이름인 Agent Office가 표시돼요.',
     mac: 'DMG 다운로드',
     win: 'ZIP 다운로드',
     macSpec: 'Apple Silicon · 개발자 서명 및 Apple 공증',
@@ -161,7 +170,7 @@ export const copy = {
     requirements: '소스에서 빌드',
     license: '비상업적 이용 라이선스',
     docs: '문서',
-    filmTitle: 'Agent Office 둘러보기',
+    filmTitle: 'Agent Branch Office 둘러보기',
     filmDesc:
       '샘플 세션으로 구성한 무음 하이라이트입니다. 깃발·한 줄·쪼꼬미 모드와 팝업 답장, 내장 터미널 관리 창을 보여줍니다.',
   },

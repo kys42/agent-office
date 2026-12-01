@@ -1,5 +1,5 @@
 export const guide = {
-  title: 'Your guide to Agent Office',
+  title: 'Your guide to Agent Branch Office',
   menu: 'Guide',
   tour: 'Quick tour',
   features: 'Find a feature',

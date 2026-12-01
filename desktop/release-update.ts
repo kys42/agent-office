@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { wantsReleaseCheck } from '../src/shared/release-check.js';
 import type { Preferences } from '../src/shared/types.js';
 
-const repository = 'kys42/agent-office';
+const repository = 'kys42/agent-branch-office';
 const release = z.object({
   draft: z.literal(false),
   prerelease: z.literal(false),

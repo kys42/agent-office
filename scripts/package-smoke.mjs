@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { quietEnv } from './quiet-smoke.mjs';
 const started = Date.now();
 const app = await electron.launch({
-  executablePath: 'release/Agent Office-darwin-arm64/Agent Office.app/Contents/MacOS/Agent Office',
+  executablePath:
+    'release/Agent Branch Office-darwin-arm64/Agent Branch Office.app/Contents/MacOS/Agent Branch Office',
   timeout: 30000,
   env: { ...process.env, ...quietEnv },
 });

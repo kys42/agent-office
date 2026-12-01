@@ -2,7 +2,7 @@
 
 상태: **단계별 구현 중**. 최초 조사 2026-10-07, 대량 기록 메모리 개선 2026-10-29. 아래 초기 측정/제안은 날짜 당시의 이력이며, 현재 구현 범위는 이 절과 각 구현 표시를 따른다.
 
-**구현 현황 ([#45](https://github.com/kys42/agent-office/issues/45))**
+**구현 현황 ([#45](https://github.com/kys42/agent-branch-office/issues/45))**
 
 - P0-A 구현:
   - workspace 의미 해시: `workspaceSignature`가 `git.observedAt`을 제외한다.
@@ -23,11 +23,11 @@
   - 렌더러(`useOffice`)는 patch를 적용하거나, version 틈이 있으면 전체를 다시 받는다. 안 바뀐 객체는 그대로 재사용한다.
   - 웹은 가진 version을 보내 `unchanged`, 합성 patch(최근 64개), 전체 중 하나를 받는다.
   - 요약 테이블(3.2 다음 단계)은 범위 밖이다.
-- 대화·소식 페이지 조회(3.2·3.3) 구현 ([#64](https://github.com/kys42/agent-office/issues/64)):
+- 대화·소식 페이지 조회(3.2·3.3) 구현 ([#64](https://github.com/kys42/agent-branch-office/issues/64)):
   - `detail(id, {before, limit=40})`은 최신 40개부터 cursor로 이전 페이지를 준다(`olderEvents`).
   - snapshot 소식은 살아 있는 화면에 필요한 것만 싣는다. `noticeStats`는 전체 기준으로 정확하다.
   - 지난 소식은 대화 발췌로만 읽는다. 소식 목록 페이지(`noticePage`·`noticeReadAll`)는 소식 화면과 함께 없앴다(#300).
-- 증분 수집(3.4): JSONL append 증분 읽기·metadata 캐시([#45](https://github.com/kys42/agent-office/issues/45)), 일하는 동료만 1초 hot path와 hot 파일 감시 힌트([#77](https://github.com/kys42/agent-office/issues/77)). 디렉터리 watcher·SQLite `data_version`·Git 무효화는 아직이다.
+- 증분 수집(3.4): JSONL append 증분 읽기·metadata 캐시([#45](https://github.com/kys42/agent-branch-office/issues/45)), 일하는 동료만 1초 hot path와 hot 파일 감시 힌트([#77](https://github.com/kys42/agent-branch-office/issues/77)). 디렉터리 watcher·SQLite `data_version`·Git 무효화는 아직이다.
 
 핵심은 **변경 없는 기록을 다시 처리하지 않고, 필요한 화면에 필요한 요약만 전달하는 것**이다. 캐릭터 수를 줄이거나 실시간 소식을 늦추는 방식을 첫 해결책으로 삼지 않는다. 기존 [골든 정책](../golden/GOLDEN-OFFICE-POLICY.md), [관측 규격](../golden/OFFICE-OBSERVATION-PROTOCOL.md), [수집 계약](SESSION-INGESTION.md)을 유지한다.
 
@@ -220,7 +220,7 @@ watcher는 변경 힌트로만 쓴다. 파일 교체·inode·filename 누락·�
 
 > **부분 구현 (#77) — 일하는 동료만 빠르게**: 디렉터리 watcher 대신, 일하는(work/think/call, 최종 응답 뒤 10초 포함) JSONL 세션 최대 8개만 1초마다 stat하고 그 파일에만 `fs.watch` 힌트(150ms debounce)를 건다. 바뀐 세션은 전체 수집과 같은 파일 단계·캐시로 다시 만들고(탐색·metadata·Git 없이 직전 값 재사용) 메모리에만 받아들인 뒤(`OfficeStore.stage`, 디스크 쓰기는 다음 5초 전체 수집) 그 세션들의 변경분만 patch로 보낸다. Claude 실행 기록의 busy/waiting은 즉시 hot으로 승격하고 권한 대기 overlay도 이 경로에서 반영한다. 5초 전체 수집은 정본·복구 경로로 그대로다. 계약은 [세션 수집 문서](SESSION-INGESTION.md#일하는-동료-빠른-갱신-77).
 >
-> 측정(#77, Apple M3 Pro·Node 24, 수집기 단독 프로세스, Claude 세션 200개 + 일하는 세션, 60초, CPU는 2회씩. v1 = 1초 hot path, v2 = 바뀐 세션만 patch, v3 = hot pass는 메모리에만 받아들이고 디스크 쓰기는 5초 전체 수집이 함): append → 그 내용을 담은 patch 지연 20회 평균은 origin/main 2,051ms(p90 3,929·최대 4,625) → v2 230ms(최대 891) → v3 183ms(p90 651·최대 725), 감시 없이 stat만으로 v3 평균 392ms·최대 993ms. 수집기 CPU(단일 코어 기준): 일하는 세션 없음 0.71~0.75% → v2 0.89~0.93% → v3 0.78~0.93%(잡음 범위), 3개가 2초마다 씀 0.75~0.88% → 1.75~1.77% → 1.15~1.57%, 3개가 0.3초마다 쓰는 과부하 1.15~1.18% → 4.02~4.13% → 3.47~3.81%(patch 12 → 72회). 남은 차이는 갱신마다 창 전체를 다시 파싱하는 비용(세션당 약 2ms)이 대부분이며 증분 파서는 [#79](https://github.com/kys42/agent-office/issues/79)에서 다룬다. hot 메모리 반영(`stage`)은 세션당 약 1ms, hot patch는 회당 약 1~2ms다. 탐색·metadata·Git·ps는 늘지 않았다. 측정 스크립트는 저장소 밖 임시 도구로 썼다.
+> 측정(#77, Apple M3 Pro·Node 24, 수집기 단독 프로세스, Claude 세션 200개 + 일하는 세션, 60초, CPU는 2회씩. v1 = 1초 hot path, v2 = 바뀐 세션만 patch, v3 = hot pass는 메모리에만 받아들이고 디스크 쓰기는 5초 전체 수집이 함): append → 그 내용을 담은 patch 지연 20회 평균은 origin/main 2,051ms(p90 3,929·최대 4,625) → v2 230ms(최대 891) → v3 183ms(p90 651·최대 725), 감시 없이 stat만으로 v3 평균 392ms·최대 993ms. 수집기 CPU(단일 코어 기준): 일하는 세션 없음 0.71~0.75% → v2 0.89~0.93% → v3 0.78~0.93%(잡음 범위), 3개가 2초마다 씀 0.75~0.88% → 1.75~1.77% → 1.15~1.57%, 3개가 0.3초마다 쓰는 과부하 1.15~1.18% → 4.02~4.13% → 3.47~3.81%(patch 12 → 72회). 남은 차이는 갱신마다 창 전체를 다시 파싱하는 비용(세션당 약 2ms)이 대부분이며 증분 파서는 [#79](https://github.com/kys42/agent-branch-office/issues/79)에서 다룬다. hot 메모리 반영(`stage`)은 세션당 약 1ms, hot patch는 회당 약 1~2ms다. 탐색·metadata·Git·ps는 늘지 않았다. 측정 스크립트는 저장소 밖 임시 도구로 썼다.
 
 SQLite `PRAGMA data_version`은 **같은 연결에서 관측한 값끼리만** 비교한다. 매번 새 연결에서 읽은 값을 비교하는 캐시는 잘못이다. DB 연결을 유지하더라도 장시간 read transaction은 유지하지 않는다. 연결 수/메모리를 제한하고 DB/WAL 교체를 처리한다. [SQLite data_version](https://www.sqlite.org/pragma.html#pragma_data_version)
 
@@ -247,7 +247,7 @@ OpenClaw의 seq는 계속 증가한다고만 가정하지 않는다. rewrite wat
 
 ### 3.6 사무실의 움직임은 필요한 곳에 집중한다
 
-**구현 현황 ([#52](https://github.com/kys42/agent-office/issues/52)): 움직임은 그대로 두고 그리는 방식만 바꿨다.**
+**구현 현황 ([#52](https://github.com/kys42/agent-branch-office/issues/52)): 움직임은 그대로 두고 그리는 방식만 바꿨다.**
 
 - 스프라이트는 시트 전체를 창 안에 두고 `transform: translateX`를 `steps(4)`로 움직인다. 예전에는 `background-position`을 애니메이션해서 메인 스레드가 매 프레임 style·paint를 다시 했다. 장식은 같은 시트의 두 번째 배경이라 레이어와 애니메이션이 하나뿐이고, 좌우 반전은 바깥 창의 `scale`로 옮겼다.
 - 호출·라이브 펄스(`live-ping`, `ring`, `call-ring`, `bubble-call`, `live-ping-call`)는 box-shadow 애니메이션에서 의사 요소나 halo의 transform/opacity(`ping-out`, `glow-pulse`)로 바꿨다.

@@ -1,8 +1,8 @@
 export const app = {
-  docTitle: 'Agent Office',
-  docTitleUnread: (n: number) => `(${n}) Agent Office`,
+  docTitle: 'Agent Branch Office',
+  docTitleUnread: (n: number) => `(${n}) Agent Branch Office`,
   releaseNotice: {
-    available: (version: string) => `Agent Office ${version} is available.`,
+    available: (version: string) => `Agent Branch Office ${version} is available.`,
     view: 'View release',
     dismiss: 'Skip this version',
   },

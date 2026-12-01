@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 23" shape-rendering="crispEdges">
+<title>ABO</title>
+<path fill="#2a2331" d="M3 2h26v2h3v16h-3v3H3v-3H0V5h3z"/>
+<path fill="#ffb184" d="M3 0h24v2h3v15h-3v3H3v-2H0V3h3z"/>
+<path fill="#251c29" fill-rule="evenodd" d="M3 6h1V4h5v2h1v10H8v-4H5v4H3zm2 0v4h3V6zm7-2h5v1h2v5h-1v1h1v4h-2v1h-5zm2 2v3h3V6zm0 5v3h3v-3zm8-7h4v1h2v10h-2v1h-4v-1h-1V5h1zm1 2v8h3V6z"/>
+<path fill="#ffe7ca" d="M4 1h12v1H4z"/>
+</svg>

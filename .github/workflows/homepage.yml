@@ -42,12 +42,12 @@ jobs:
       - name: Check the published site at its project path
         run: |
           mkdir -p .local/preview
-          ln -s ../pages .local/preview/agent-office
+          ln -s ../pages .local/preview/agent-branch-office
           python3 -m http.server 4797 --bind 127.0.0.1 --directory .local/preview > /tmp/agent-office-pages.log 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT
-          curl --retry 10 --retry-delay 1 --retry-connrefused --fail --silent --output /dev/null http://127.0.0.1:4797/agent-office/
-          node website/check.mjs http://127.0.0.1:4797/agent-office/
+          curl --retry 10 --retry-delay 1 --retry-connrefused --fail --silent --output /dev/null http://127.0.0.1:4797/agent-branch-office/
+          node website/check.mjs http://127.0.0.1:4797/agent-branch-office/
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.event_name != 'pull_request'
         with:

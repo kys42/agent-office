@@ -12,7 +12,7 @@ export function releaseStem(version, arch, commit) {
     throw new Error('Invalid release version.');
   releaseArchitecture(arch);
   if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('A full source commit is required.');
-  return `Agent-Office-${version}-macOS-${arch}-${commit.slice(0, 7)}`;
+  return `Agent-Branch-Office-${version}-macOS-${arch}-${commit.slice(0, 7)}`;
 }
 
 export function releaseInfo(pkg, arch) {

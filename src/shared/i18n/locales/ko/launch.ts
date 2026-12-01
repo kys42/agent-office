@@ -34,7 +34,7 @@ export const launch: Messages['launch'] = {
   terminalAppLaunched: '터미널 새 창에서 열었어요.',
   terminalAppFailed: '터미널을 열지 못했어요. 명령을 복사해 터미널에서 실행해주세요.',
   terminalAppDenied:
-    'Agent Office가 터미널을 제어할 권한이 없어요. 시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 허용하거나 명령을 복사해주세요.',
+    'Agent Branch Office가 터미널을 제어할 권한이 없어요. 시스템 설정 → 개인정보 보호 및 보안 → 자동화에서 허용하거나 명령을 복사해주세요.',
   terminalAppUncertain:
     '터미널이 제때 답하지 않아 시작을 확인하지 못했어요. 이미 터미널 창에서 실행 중일 수 있으니 다시 띄우기 전에 확인해주세요.',
   tmuxUncertain:

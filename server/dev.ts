@@ -58,7 +58,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(ports.api, '127.0.0.1', () =>
-  console.log(`Agent Office collector · http://127.0.0.1:${ports.api}`),
+  console.log(`Agent Branch Office collector · http://127.0.0.1:${ports.api}`),
 );
 // Finish a pass in flight and write what the hot path staged before exiting. A second signal
 // (or a shutdown stuck past 5 s) exits right away.
