@@ -45,7 +45,7 @@ CI에는 high 이상 감사 게이트를 추가하고 main push/PR로 범위를 
 ## 최종 배포본 검증 · 2026-10-29
 
 - 런타임 source: `c453a575bd9e80d0152385d7c73616138934c662`, clean checkout, Electron **44.10.0**, macOS arm64. 이후 최종 기록과 설치 검수 스크립트만 수정했으며 이 DMG의 앱 소스는 위 SHA로 식별한다.
-- 단위 **806개**, typecheck·production build·format·MCP 통과. 갱신 의존성의 로컬 전체 UI는 **426개 통과·6개 timeout**이었고, 동일 코드에서 실패한 6개를 단일 worker로 재실행해 모두 통과했다. 첫 실패 자료는 `.local/ui-before-retry/`에 보존했다. 최종 suite는 432개이며, [동일 SHA Linux CI](https://github.com/kys42/agent-office/actions/runs/40812354016) 전체 검증과 [Windows CI](https://github.com/kys42/agent-office/actions/runs/40812353794)가 통과했다. PR 최종 head의 CI 상태는 PR에서 확인한다.
+- 단위 **806개**, typecheck·production build·format·MCP 통과. 갱신 의존성의 로컬 전체 UI는 **426개 통과·6개 timeout**이었고, 동일 코드에서 실패한 6개를 단일 worker로 재실행해 모두 통과했다. 첫 실패 자료는 `.local/ui-before-retry/`에 보존했다. 최종 suite는 432개이며, [동일 SHA Linux CI](https://github.com/kys42/agent-branch-office/actions/runs/40812354016) 전체 검증과 [Windows CI](https://github.com/kys42/agent-branch-office/actions/runs/40812353794)가 통과했다. PR 최종 head의 CI 상태는 PR에서 확인한다.
 - 앱과 DMG 각각 Developer ID 서명, Apple 공증 Accepted, ticket staple/validate, Gatekeeper 검사 통과. Team ID `35T2XJJQHT`.
 - 앱 공증 ID `4b108de5-d565-4017-88c8-9d132d19f777`, DMG 공증 ID `6186a48f-54d8-4316-b3da-e3f6d3781030`.
 - `release/Agent-Office-0.1.0-macOS-arm64-c453a57.dmg`, **161,419,964 bytes**. SHA-256: `8104655c36a8e090635935ba492bc21502cdfa3f15a996493069eac214806d93`.

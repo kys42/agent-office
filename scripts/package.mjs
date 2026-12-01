@@ -76,7 +76,7 @@ await writeFile(
 );
 const result = await packager({
   dir: source,
-  name: 'Agent Office',
+  name: 'Agent Branch Office',
   appBundleId: bundleId,
   appCategoryType: 'public.app-category.developer-tools',
   platform: 'darwin',
@@ -93,11 +93,11 @@ const result = await packager({
   extendInfo: {
     NSHighResolutionCapable: true,
     NSLocalNetworkUsageDescription:
-      'Connect to your other Agent Office computers to show their agents and conversations.',
+      'Connect to your other Agent Branch Office computers to show their agents and conversations.',
   },
 });
 for (const directory of result) {
-  const app = path.join(directory, 'Agent Office.app');
+  const app = path.join(directory, 'Agent Branch Office.app');
   const executableUuids = await namespaceAppExecutables(app);
   await writeFile(
     path.join(app, 'Contents/Resources/release.json'),
@@ -119,7 +119,7 @@ for (const directory of result) {
   });
   execFileSync(
     'codesign',
-    ['--verify', '--deep', '--strict', path.join(directory, 'Agent Office.app')],
+    ['--verify', '--deep', '--strict', path.join(directory, 'Agent Branch Office.app')],
     { stdio: 'inherit' },
   );
   if (signing.mode === 'developer-id') verifyDeveloperId(app, signing.team);

@@ -19,7 +19,7 @@ function read(fn: (s: OfficeStore) => unknown) {
       content: [
         {
           type: 'text' as const,
-          text: e instanceof Error ? e.message : 'Start the Agent Office app first.',
+          text: e instanceof Error ? e.message : 'Start the Agent Branch Office app first.',
         },
       ],
     };
@@ -31,7 +31,7 @@ server.registerTool(
   'office_list_sessions',
   {
     description:
-      'Lists local Agent Office sessions. These are saved records; they do not guarantee a session is still running.',
+      'Lists local Agent Branch Office sessions. These are saved records; they do not guarantee a session is still running.',
     inputSchema: {
       provider: z.enum(['claude', 'codex', 'openclaw']).optional(),
       limit: z.number().int().min(1).max(50).default(20),

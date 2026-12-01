@@ -247,7 +247,7 @@ export function OfficeGuide({
           ) : (
             <>
               <div className="guide-heading">
-                <span className="eyebrow">Agent Office</span>
+                <span className="eyebrow">Agent Branch Office</span>
                 <h1>{g.browse}</h1>
                 <p>{g.browseHint}</p>
               </div>

@@ -22,7 +22,7 @@ jobs:
     # Environment approval is the credential boundary. These checks also reject other
     # dispatchers, re-run actors, forks and feature refs before spending runner time.
     if: >-
-      github.repository == 'kys42/agent-office' &&
+      github.repository == 'kys42/agent-branch-office' &&
       github.actor_id == '25008566' && github.triggering_actor == 'kys42' &&
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -60,7 +60,7 @@ jobs:
   package:
     needs: verify
     if: >-
-      github.repository == 'kys42/agent-office' &&
+      github.repository == 'kys42/agent-branch-office' &&
       github.actor_id == '25008566' && github.triggering_actor == 'kys42' &&
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     environment: macos-release

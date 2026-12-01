@@ -95,7 +95,7 @@ import { glassLevel } from '../src/shared/glass.js';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises';
 import { MobileServer } from '../server/mobile/server.js';
 import { ServiceBridge } from '../server/bridge.js';
@@ -222,6 +222,13 @@ let dockMode: DockMode = 'pet',
   drag: ReturnType<typeof setInterval> | null = null;
 const root = path.join(__dirname, '..');
 const index = path.join(root, 'dist', 'index.html');
+// The public product name changed. Keep the established profile and single-instance lock.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const profile = path.join(app.getPath('appData'), 'Agent Office');
+  mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
+  app.setPath('sessionData', profile);
+}
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => showMain());
@@ -539,7 +546,7 @@ function createMain() {
     height: 970,
     minWidth: MAIN_MIN.width,
     minHeight: MAIN_MIN.height,
-    title: 'Agent Office',
+    title: 'Agent Branch Office',
     icon: path.join(root, 'dist', 'icon.png'),
     show: !quiet,
     autoHideMenuBar: process.platform !== 'darwin',

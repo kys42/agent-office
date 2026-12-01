@@ -134,7 +134,7 @@ final class ReplyPoller {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pending = PendingIntent.getActivity(c, key, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Agent Office").setContentText("새 최종응답이 도착했어요. 오피스를 열어 확인하세요.")
+                .setContentTitle("Agent Branch Office").setContentText("새 최종응답이 도착했어요. 오피스를 열어 확인하세요.")
                 .setContentIntent(pending).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         c.getSystemService(NotificationManager.class).notify(key, notification);
     }

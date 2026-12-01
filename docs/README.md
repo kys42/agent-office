@@ -1,4 +1,6 @@
-# Agent Office 문서 지도
+# Agent Branch Office 문서 지도
+
+[출시 홍보 키트 · 이미지, 영상, 게시글 초안](marketing/launch-kit.md)
 
 Windows 지원 범위·빌드·플랫폼별 미지원과 검수: [Windows 안내](development/WINDOWS.md).
 

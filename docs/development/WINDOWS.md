@@ -1,6 +1,6 @@
 # Windows 지원과 검증
 
-관련: [전체 점검 #165](https://github.com/kys42/agent-office/issues/165), [기본 셸 #81](https://github.com/kys42/agent-office/issues/81), [네이티브 연결 #166](https://github.com/kys42/agent-office/issues/166), [배포 수명 #167](https://github.com/kys42/agent-office/issues/167).
+관련: [전체 점검 #165](https://github.com/kys42/agent-branch-office/issues/165), [기본 셸 #81](https://github.com/kys42/agent-branch-office/issues/81), [네이티브 연결 #166](https://github.com/kys42/agent-branch-office/issues/166), [배포 수명 #167](https://github.com/kys42/agent-branch-office/issues/167).
 
 ## 이번 변경의 기준
 
@@ -44,7 +44,7 @@ Windows x64, Node 24 이상:
 ```powershell
 npm ci
 npm run package:win
-$env:AGENT_OFFICE_EXECUTABLE = '생성된 release 경로/Agent Office.exe'
+$env:AGENT_OFFICE_EXECUTABLE = '생성된 release 경로/Agent Branch Office.exe'
 npm run test:windows
 npm run test:desktop
 ```

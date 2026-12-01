@@ -83,25 +83,25 @@ async function card(
               }))
             : [
                 {
-                  url: 'https://github.com/kys42/agent-office/pull/95',
+                  url: 'https://github.com/kys42/agent-branch-office/pull/95',
                   kind: 'pull',
-                  repo: 'kys42/agent-office',
+                  repo: 'kys42/agent-branch-office',
                   number: 95,
                   title: '팝업 업무 카드를 채팅형으로',
                   state: 'open',
                 },
                 {
-                  url: 'https://github.com/kys42/agent-office/issues/86',
+                  url: 'https://github.com/kys42/agent-branch-office/issues/86',
                   kind: 'issues',
-                  repo: 'kys42/agent-office',
+                  repo: 'kys42/agent-branch-office',
                   number: 86,
                   title: '크기 조절·아래 입력창·윗줄 정리',
                   state: 'open',
                 },
                 {
-                  url: 'https://github.com/kys42/agent-office/pull/89',
+                  url: 'https://github.com/kys42/agent-branch-office/pull/89',
                   kind: 'pull',
-                  repo: 'kys42/agent-office',
+                  repo: 'kys42/agent-branch-office',
                   number: 89,
                   title: '스크롤 깜박임 막기',
                   state: 'merged',

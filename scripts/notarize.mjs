@@ -133,7 +133,7 @@ async function fingerprint(artifact, isApp) {
   // Stapling does not modify sealed app resources or its main executable.
   return createHash('sha256')
     .update(await sha256(path.join(artifact, 'Contents/_CodeSignature/CodeResources')))
-    .update(await sha256(path.join(artifact, 'Contents/MacOS/Agent Office')))
+    .update(await sha256(path.join(artifact, 'Contents/MacOS/Agent Branch Office')))
     .digest('hex');
 }
 export async function assertNoPendingNotarization() {

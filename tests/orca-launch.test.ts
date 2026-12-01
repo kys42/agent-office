@@ -264,7 +264,7 @@ test('Orca not reachable at start: refused before asking', async () => {
   assert.equal(asked, false);
 });
 
-test('Agent Office’s agent home goes with the command, quoted; without one it is unset', () => {
+test('Agent Branch Office’s agent home goes with the command, quoted; without one it is unset', () => {
   const home = "/Users/me/agent homes/it's claude";
   assert.equal(
     command(orcaCreateArgs(claude, 'darwin', { CLAUDE_CONFIG_DIR: home, CODEX_HOME: '/x' })),
@@ -478,7 +478,7 @@ test('waking a sleeping workspace: a plain tab made and closed by its handle, th
     'terminal',
     'create',
     `--worktree=path:${WS}`,
-    '--title=Agent Office',
+    '--title=Agent Branch Office',
     '--focus',
     '--json',
   ]);

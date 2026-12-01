@@ -8,7 +8,7 @@ import { notarizeArtifact, notaryCredentials, canResumeDmg } from './notarize.mj
 
 if (process.platform !== 'darwin') throw new Error('DMG creation requires macOS and hdiutil.');
 const arch = releaseArchitecture(process.env.AGENT_OFFICE_ARCH ?? process.arch);
-const app = path.resolve(`release/Agent Office-darwin-${arch}/Agent Office.app`);
+const app = path.resolve(`release/Agent Branch Office-darwin-${arch}/Agent Branch Office.app`);
 const metadata = JSON.parse(
   await readFile(path.join(app, 'Contents/Resources/release.json'), 'utf8'),
 );
@@ -31,7 +31,10 @@ const stem = releaseStem(metadata.version, arch, metadata.sourceCommit);
 const output = path.resolve('release', `${stem}.dmg`);
 const stage = await mkdtemp(path.join(os.tmpdir(), 'agent-office-dmg-'));
 try {
-  await cp(app, path.join(stage, 'Agent Office.app'), { recursive: true, verbatimSymlinks: true });
+  await cp(app, path.join(stage, 'Agent Branch Office.app'), {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
   await symlink('/Applications', path.join(stage, 'Applications'));
   await cp(
     signing.mode === 'developer-id' ? 'docs/INSTALL-MAC-SIGNED.txt' : 'docs/INSTALL-MAC.txt',
@@ -48,7 +51,7 @@ try {
       [
         'create',
         '-volname',
-        'Agent Office',
+        'Agent Branch Office',
         '-srcfolder',
         stage,
         '-fs',

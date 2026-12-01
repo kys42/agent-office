@@ -49,7 +49,7 @@ background:#0b0b1499;backdrop-filter:blur(18px);font-size:12.5px;color:#e9e7f5}
 .g{color:#5fd69b}.d{color:#7b8199}.y{color:#f6c35b}
 iframe{position:absolute;left:0;bottom:0;width:${W}px;height:${DOCK}px;border:0;background:transparent}
 </style></head><body>
-<div class="bar"><b>Agent Office</b><span>File</span><span>Edit</span><span>View</span><span>Window</span>
+<div class="bar"><b>Agent Branch Office</b><span>File</span><span>Edit</span><span>View</span><span>Window</span>
 <div class="r"><span>${ko ? '화 10월 7일' : 'Tue Oct 7'}</span><span>9:41</span></div></div>
 <div class="win editor"><header><i></i><i></i><i></i><span>useOffice.ts — agent-office</span></header><pre>${lines}</pre></div>
 <div class="win term"><header><i></i><i></i><i></i><span>~/projects/agent-office</span></header><pre><span class="d">$</span> npm test

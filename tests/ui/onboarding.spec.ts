@@ -160,7 +160,7 @@ test('setup actions reach the matching settings section and work cards and pets 
 test('English tour remains readable at small window sizes with trapped focus', async ({ page }) => {
   await page.setViewportSize({ width: 440, height: 580 });
   await page.goto('/?demo&onboarding&lang=en');
-  const guide = page.getByRole('dialog', { name: 'Your guide to Agent Office' });
+  const guide = page.getByRole('dialog', { name: 'Your guide to Agent Branch Office' });
   await expect(guide).toBeVisible();
   expect(await guide.innerText()).not.toMatch(/[가-힣]/);
   await guide.getByRole('button', { name: 'Next', exact: true }).click();

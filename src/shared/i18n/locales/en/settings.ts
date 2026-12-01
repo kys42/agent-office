@@ -41,7 +41,7 @@ export const settings = {
       },
     },
     restartHint:
-      'If macOS asks you to restart after a change, quit and reopen Agent Office. For repeated prompts, compare the build and developer identity before resetting permissions.',
+      'If macOS asks you to restart after a change, quit and reopen Agent Branch Office. For repeated prompts, compare the build and developer identity before resetting permissions.',
   },
   windowsSupport:
     'Windows preview: session browsing, search, notes and desk pets are available. Local terminal focus, sending and prompt answers are not supported yet. A remote office has its own host capabilities and permissions.',

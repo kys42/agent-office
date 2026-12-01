@@ -6,7 +6,7 @@ import path from 'node:path';
 import { workstation, buddy } from './workstation.mjs';
 import { showcaseCopy } from './showcase-copy.mjs';
 
-const origin = process.argv[2] || 'http://127.0.0.1:4797/agent-office';
+const origin = process.argv[2] || 'http://127.0.0.1:4797/agent-branch-office';
 const assets = origin + '/assets/';
 const browser = await chromium.launch(process.env.SHOWCASE_CHROME ? { channel: 'chrome' } : {});
 async function make(lang) {
@@ -37,11 +37,11 @@ async function make(lang) {
       .film-term{position:absolute;width:86%;right:3%;bottom:5%;border-radius:9px;box-shadow:0 12px 32px #17233199}
       .finish{background:linear-gradient(90deg,#18161c 12%,#18161c00 80%),url(${assets}night-office-1280.webp) right center/auto 100% no-repeat,#18161c;padding:150px 55px}.finish h2{font-size:78px;margin:10px 0;letter-spacing:-.06em}.finish p{font-size:26px;color:#ffbf99}
       #progress{position:absolute;bottom:0;left:0;height:4px;background:#ffb586;transform-origin:left;width:100%}
-    </style><div id="canvas"><div class="film-head"><b>Agent Office</b><span></span><h1></h1></div><div id="monitor">${shell}
+    </style><div id="canvas"><div class="film-head"><b>Agent Branch Office</b><span></span><h1></h1></div><div id="monitor">${shell}
     ${['floor', 'row', 'floor&tiny'].map((hash, i) => `<div class="layer ${i === 2 ? 'tiny' : ''}"><iframe title="${titles[i]}" src="${origin}/demo/?demo&lang=${lang}&shot=${i}#mini=${hash}"></iframe></div>`).join('')}
     <div class="layer">${['chat', 'reply'].map((n) => `<img class="film-chat" src="${art}${n}-${lang}.webp">`).join('')}<div class="film-pet">${buddy(lang, art)}</div></div>
     <div class="layer">${['terminal', 'release'].map((n) => `<img class="film-term" src="${art}${n}-${lang}.webp">`).join('')}</div>
-    <div class="layer finish"><p>Agent Office</p><h2>${ko ? '내 사무실 열기.' : 'Open your office.'}</h2><p>Claude Code · Codex · OpenClaw</p></div></div><div id="progress"></div></div></html>`;
+    <div class="layer finish"><p>Agent Branch Office</p><h2>${ko ? '내 사무실 열기.' : 'Open your office.'}</h2><p>Claude Code · Codex · OpenClaw</p></div></div><div id="progress"></div></div></html>`;
     await p.route(origin + '/film-stage', (route) =>
       route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }),
     );

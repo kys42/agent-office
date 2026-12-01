@@ -1,6 +1,6 @@
 # 원래 터미널로 이동·바로 보내기
 
-[골든 정책](../golden/GOLDEN-OFFICE-POLICY.md) · [아키텍처](ARCHITECTURE.md) · [문서 지도](../README.md) · 이슈 [#8](https://github.com/kys42/agent-office/issues/8)
+[골든 정책](../golden/GOLDEN-OFFICE-POLICY.md) · [아키텍처](ARCHITECTURE.md) · [문서 지도](../README.md) · 이슈 [#8](https://github.com/kys42/agent-branch-office/issues/8)
 
 업무 카드에서 확인한 세션에 바로 이어서 말하고, 부르는 세션의 질문·플랜 승인·권한 확인에 답한다(선택, [아래](#질문플랜권한-확인에-답하기-127)). 데스크탑 앱 전용이다. 웹 미리보기와 MCP에는 없다.
 

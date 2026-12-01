@@ -1,31 +1,35 @@
-# Agent Office
+# Agent Branch Office
 
-[English](README.md) · [홈페이지](https://kys42.github.io/agent-office/ko/) · [샘플 사무실 입장](https://kys42.github.io/agent-office/demo/?demo&lang=ko)
+[English](README.md) · [홈페이지](https://kys42.github.io/agent-branch-office/ko/) · [샘플 사무실 입장](https://kys42.github.io/agent-branch-office/demo/?demo&lang=ko)
 
-[![Agent Office. 각자의 터미널, 하나의 사무실. 야간 사무실에서 일하는 세 픽셀 동료.](website/assets/cover-ko.png)](https://kys42.github.io/agent-office/ko/)
+[![브라우저 아래에 출근한 픽셀 동료 14명. 두 시간째 일하는 클로드 코드 코코에게 불꽃이 올라요.](website/assets/press/branch-office-ko.png)](https://kys42.github.io/agent-branch-office/ko/)
 
-**에디터에서 일하다가, 나를 기다리는 동료만 돌아보세요.** Agent Office는 Claude Code, Codex, OpenClaw가 내 컴퓨터에 남긴 세션 기록을 읽어 픽셀 사무실을 만듭니다. 질문은 물어본 동료의 책상 위에 뜨고, 막 도착한 답변에는 내가 확인할 때까지 표시가 남습니다.
+**내 바탕화면에 AI 동료들이 지사를 열었습니다.** Claude Code, Codex, OpenClaw 세션이 프로젝트와 Git 브랜치별로 모여 앉아요. 나는 웹을 보고, 동료들은 화면 아래에서 일합니다. 말풍선이 뜨면 그 친구를 눌러 대화하거나 터미널을 열 수 있어요.
+
+[동료 14명 만나기](https://kys42.github.io/agent-branch-office/ko/) · [홍보용 이미지·영상·게시글 초안](https://kys42.github.io/agent-branch-office/press/#ko)
 
 ## 데스크톱 프리뷰 받기
 
+현재 배포 중인 프리뷰 설치 파일에는 이전 이름인 **Agent Office**가 표시됩니다.
+
 | 컴퓨터 | 다운로드 | 설치 |
 | --- | --- | --- |
-| macOS · Apple Silicon | [개발자 서명 및 Apple 공증 DMG](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Agent Office를 응용 프로그램 폴더로 옮기세요. |
-| Windows · x64 | [포터블 ZIP · 무서명](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | 폴더 전체를 풀고 `Agent Office.exe`를 실행하세요. |
+| macOS · Apple Silicon | [개발자 서명 및 Apple 공증 DMG](https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Agent Office를 응용 프로그램 폴더로 옮기세요. |
+| Windows · x64 | [포터블 ZIP · 무서명](https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | 폴더 전체를 풀고 `Agent Office.exe`를 실행하세요. |
 
-[릴리스 노트와 SHA-256 체크섬](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows 지원 범위](docs/development/WINDOWS.md) · [28초 데스크톱 하이라이트](https://kys42.github.io/agent-office/assets/showcase/desktop-highlights-ko.mp4)
+[릴리스 노트와 SHA-256 체크섬](https://github.com/kys42/agent-branch-office/releases/tag/v0.1.0-preview.1) · [Windows 지원 범위](docs/development/WINDOWS.md) · [28초 데스크톱 하이라이트](https://kys42.github.io/agent-branch-office/assets/showcase/desktop-highlights-ko.mp4)
 
 ## 직접 만져보는 바탕화면
 
-[![릴리스 메모를 쓰는 바탕화면. 화면 아래에는 쪼꼬미 동료들이 일하고 코코의 대화가 열려 있어요.](website/assets/showcase/features-ko.webp)](https://kys42.github.io/agent-office/ko/#desk-2)
+[![릴리스 메모를 쓰는 바탕화면. 화면 아래에는 쪼꼬미 동료들이 일하고 코코의 대화가 열려 있어요.](website/assets/showcase/features-ko.webp)](https://kys42.github.io/agent-branch-office/ko/#desk-2)
 
-**바탕화면 모드** · 깃발을 끌면 팀 전체가 이동해요. 에디터 밑에 책상을 한 줄로 펼치거나, 작은 상태 점이 붙은 쪼꼬미 책상으로 줄이거나, 구석에 펫 한 마리만 둘 수 있어요. 샘플 컴퓨터에서 릴리스 메모를 쓰다가 코코의 소식을 열어 보세요. 답장 뒤에도 메모와 체크리스트가 그대로예요. ‘이 모드 직접 써보기’에서는 앱과 같은 책상을 조작해요. [직접 보기](https://kys42.github.io/agent-office/ko/#desk-modes)
+**바탕화면 모드** · 깃발을 끌면 팀 전체가 이동해요. 에디터 밑에 책상을 한 줄로 펼치거나, 작은 상태 점이 붙은 쪼꼬미 책상으로 줄이거나, 구석에 펫 한 마리만 둘 수 있어요. 샘플 컴퓨터에서 릴리스 메모를 쓰다가 코코의 소식을 열어 보세요. 답장 뒤에도 메모와 체크리스트가 그대로예요. ‘이 모드 직접 써보기’에서는 앱과 같은 책상을 조작해요. [직접 보기](https://kys42.github.io/agent-branch-office/ko/#desk-modes)
 
-**팝업 채팅** · 책상을 누르면 내 요청과 진행 소식, 최종 답변이 작은 창에 모여요. 대화를 고정하고 산출물을 열거나 연결된 터미널에 후속 요청을 보내세요. 쓰던 초안은 동료별로 남아요. [직접 보기](https://kys42.github.io/agent-office/ko/#popup-chat)
+**팝업 채팅** · 책상을 누르면 내 요청과 진행 소식, 최종 답변이 작은 창에 모여요. 대화를 고정하고 산출물을 열거나 연결된 터미널에 후속 요청을 보내세요. 쓰던 초안은 동료별로 남아요. [직접 보기](https://kys42.github.io/agent-branch-office/ko/#popup-chat)
 
-**내장 터미널** · macOS·Linux의 실험 기능으로 Claude Code나 Codex를 시작해요. 창을 숨겼다가 작업 화면을 복원하고, 관리 창에서 프로젝트별로 세션을 전환하세요. 별도의 폴더 미니 셸은 tmux를 사용해요. [직접 보기](https://kys42.github.io/agent-office/ko/#terminal)
+**내장 터미널** · macOS·Linux의 실험 기능으로 Claude Code나 Codex를 시작해요. 창을 숨겼다가 작업 화면을 복원하고, 관리 창에서 프로젝트별로 세션을 전환하세요. 별도의 폴더 미니 셸은 tmux를 사용해요. [직접 보기](https://kys42.github.io/agent-branch-office/ko/#terminal)
 
-**기억과 연결** · 워크트리와 PR, 사용 한도와 세션별 추정 비용을 확인하세요. 대화 책갈피와 Markdown 인수인계를 남기거나, 동료를 꾸미고 다른 컴퓨터의 오피스를 연결할 수 있어요. [직접 보기](https://kys42.github.io/agent-office/ko/#field-guide)
+**기억과 연결** · 워크트리와 PR, 사용 한도와 세션별 추정 비용을 확인하세요. 대화 책갈피와 Markdown 인수인계를 남기거나, 동료를 꾸미고 다른 컴퓨터의 오피스를 연결할 수 있어요. [직접 보기](https://kys42.github.io/agent-branch-office/ko/#field-guide)
 
 ## 데이터가 저장되는 곳
 
@@ -40,8 +44,8 @@ MCP 서버를 연결하면 에이전트가 같은 색인에서 세션과 북마�
 Node.js 24 이상이 필요합니다. 앱을 한 번 열면 로컬 세션 수집을 시작합니다.
 
 ```bash
-git clone https://github.com/kys42/agent-office.git
-cd agent-office
+git clone https://github.com/kys42/agent-branch-office.git
+cd agent-branch-office
 npm ci
 npm run build
 npm start

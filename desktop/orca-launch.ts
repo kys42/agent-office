@@ -54,7 +54,7 @@ export interface OrcaLaunchDeps {
   orca: () => string;
   directory: (cwd: string) => Promise<boolean>;
   platform: string;
-  /** Agent Office's own environment: the agent home it reads conversations from. */
+  /** Agent Branch Office's own environment: the agent home it reads conversations from. */
   env?: NodeJS.ProcessEnv;
   /**
    * The agent CLI's absolute path, resolved the same way as a tmux launch; it throws when not
@@ -75,7 +75,7 @@ const CREATE_TIMEOUT = 35_000;
 const ADOPT_EVERY = 2000;
 export const ADOPT_LOOKS = 15;
 /** The plain tab that wakes a sleeping workspace (#380), closed again at once. */
-const WAKE_TITLE = 'Agent Office';
+const WAKE_TITLE = 'Agent Branch Office';
 /** Once awake, look for the conversation's own tab every 0.6 s for about 3 s (its agent restarts). */
 const WAKE_EVERY = 600;
 const WAKE_LOOKS = 5;
@@ -119,8 +119,8 @@ export function chdirWord(folder: string): string {
 }
 
 /**
- * The agent's home as Agent Office sees it, so the new tab resumes from the same place: set to
- * Agent Office's value, or unset (the default home) when Agent Office has none, whatever the
+ * The agent's home as Agent Branch Office sees it, so the new tab resumes from the same place: set to
+ * Agent Branch Office's value, or unset (the default home) when Agent Branch Office has none, whatever the
  * login shell exports. The same rule as a tmux launch. `chdir`: the folder the agent starts in
  * when it is not the tab's own (`env -C`, an option, so before any `NAME=value`).
  */

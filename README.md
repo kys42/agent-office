@@ -1,31 +1,35 @@
-# Agent Office
+# Agent Branch Office
 
-[한국어](README.ko.md) · [Homepage](https://kys42.github.io/agent-office/) · [Try the sample office](https://kys42.github.io/agent-office/demo/?demo&lang=en)
+[한국어](README.ko.md) · [Homepage](https://kys42.github.io/agent-branch-office/) · [Try the sample office](https://kys42.github.io/agent-branch-office/demo/?demo&lang=en)
 
-[![Agent Office. Your agents, under one roof. Three pixel teammates work in a lamp-lit studio.](website/assets/cover-en.png)](https://kys42.github.io/agent-office/)
+[![Fourteen pixel teammates work under a browser while Coco’s Claude Code session burns through its second hour.](website/assets/press/branch-office-en.png)](https://kys42.github.io/agent-branch-office/)
 
-**Know which agent needs you while you stay in your editor.** Agent Office reads the sessions Claude Code, Codex and OpenClaw already keep on your computer. Each session gets a desk. A question rises above the teammate who asked it, and a finished reply stays marked until you review it.
+**Your coding agents have a branch office. It’s on your desktop.** Claude Code, Codex and OpenClaw sessions share desks by project and Git branch. Keep browsing while they work. Click a coworker to read a question, send a reply or open its terminal.
+
+[Meet the fourteen coworkers](https://kys42.github.io/agent-branch-office/) · [Press kit, clips and post drafts](https://kys42.github.io/agent-branch-office/press/#en)
 
 ## Get the desktop preview
 
+The current preview installer uses the original **Agent Office** name.
+
 | Computer | Download | Install |
 | --- | --- | --- |
-| macOS · Apple Silicon | [Signed and notarized DMG](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Drag Agent Office to Applications. |
-| Windows · x64 | [Portable ZIP · unsigned](https://github.com/kys42/agent-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | Extract the whole folder, then open `Agent Office.exe`. |
+| macOS · Apple Silicon | [Signed and notarized DMG](https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg) | Drag Agent Office to Applications. |
+| Windows · x64 | [Portable ZIP · unsigned](https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/Agent-Office-0.1.0-Windows-x64-a32ca77.zip) | Extract the whole folder, then open `Agent Office.exe`. |
 
-[Release notes & SHA-256 checksums](https://github.com/kys42/agent-office/releases/tag/v0.1.0-preview.1) · [Windows feature support](docs/development/WINDOWS.md) · [Watch the 28-second desktop highlights](https://kys42.github.io/agent-office/assets/showcase/desktop-highlights-en.mp4)
+[Release notes & SHA-256 checksums](https://github.com/kys42/agent-branch-office/releases/tag/v0.1.0-preview.1) · [Windows feature support](docs/development/WINDOWS.md) · [Watch the 28-second desktop highlights](https://kys42.github.io/agent-branch-office/assets/showcase/desktop-highlights-en.mp4)
 
 ## A desktop you can play with
 
-[![A working desktop with release notes, tiny teammates and Coco’s open conversation.](website/assets/showcase/features-en.webp)](https://kys42.github.io/agent-office/#desk-2)
+[![A working desktop with release notes, tiny teammates and Coco’s open conversation.](website/assets/showcase/features-en.webp)](https://kys42.github.io/agent-branch-office/#desk-2)
 
-**Four desktop modes** · Drag a project flag to move the whole team. Line desks along your editor, shrink them to miniature desks with status dots, or keep a single pet in the corner. Write a release note, open Coco’s update and reply without losing the note or checklist. “Try this mode” opens the app’s actual dock renderer. [Explore](https://kys42.github.io/agent-office/#desk-modes)
+**Four desktop modes** · Drag a project flag to move the whole team. Line desks along your editor, shrink them to miniature desks with status dots, or keep a single pet in the corner. Write a release note, open Coco’s update and reply without losing the note or checklist. “Try this mode” opens the app’s actual dock renderer. [Explore](https://kys42.github.io/agent-branch-office/#desk-modes)
 
-**Popup chat** · Click a teammate to read your request, progress and the final reply. Pin the conversation, open its files and send a follow-up to a connected terminal. Each teammate keeps its own unfinished draft. [Explore](https://kys42.github.io/agent-office/#popup-chat)
+**Popup chat** · Click a teammate to read your request, progress and the final reply. Pin the conversation, open its files and send a follow-up to a connected terminal. Each teammate keeps its own unfinished draft. [Explore](https://kys42.github.io/agent-branch-office/#popup-chat)
 
-**Built-in terminal** · Launch Claude Code or Codex in the experimental terminal on macOS or Linux. Hide its window, restore the screen or switch sessions by project. The separate folder mini shell uses tmux. [Explore](https://kys42.github.io/agent-office/#terminal)
+**Built-in terminal** · Launch Claude Code or Codex in the experimental terminal on macOS or Linux. Hide its window, restore the screen or switch sessions by project. The separate folder mini shell uses tmux. [Explore](https://kys42.github.io/agent-branch-office/#terminal)
 
-**Memory and connections** · Inspect worktrees, PRs, reported usage limits and estimated session costs. Save a reply, copy a Markdown handoff, customize a pet or bring in colleagues from another computer. [Explore](https://kys42.github.io/agent-office/#field-guide)
+**Memory and connections** · Inspect worktrees, PRs, reported usage limits and estimated session costs. Save a reply, copy a Markdown handoff, customize a pet or bring in colleagues from another computer. [Explore](https://kys42.github.io/agent-branch-office/#field-guide)
 
 ## Where the data goes
 
@@ -40,8 +44,8 @@ The MCP server exposes read-only search, session details, bookmarks and handoffs
 Use Node.js 24 or later. Open the app once to collect your local sessions.
 
 ```bash
-git clone https://github.com/kys42/agent-office.git
-cd agent-office
+git clone https://github.com/kys42/agent-branch-office.git
+cd agent-branch-office
 npm ci
 npm run build
 npm start

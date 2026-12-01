@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(16), 0, dp(4), 0);
-        title = text("Agent Office", 16); title.setSingleLine(); title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        title = text("Agent Branch Office", 16); title.setSingleLine(); title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         bar.addView(title, new LinearLayout.LayoutParams(0, dp(56), 1)); title.setGravity(Gravity.CENTER_VERTICAL);
         Button reload = button("↻"); reload.setContentDescription("새로고침"); reload.setMinWidth(0); reload.setMinimumWidth(0);
         bar.addView(reload, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -88,7 +88,7 @@ public final class MainActivity extends Activity {
         removeOverlay();
         ScrollView scroll = new ScrollView(this); scroll.setTag("overlay"); scroll.setFillViewport(true);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(28), dp(32), dp(28), dp(24));
-        ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.office_icon); icon.setContentDescription("Agent Office 로봇");
+        ImageView icon = new ImageView(this); icon.setImageResource(R.drawable.office_icon); icon.setContentDescription("Agent Branch Office 로봇");
         panel.addView(icon, new LinearLayout.LayoutParams(dp(96), dp(96)));
         TextView heading = text("내 오피스 연결", 28); heading.setPadding(0, dp(24), 0, dp(12)); panel.addView(heading);
         TextView intro = text("컴퓨터에서 켜 둔 모바일 웹 주소를 입력하세요.\n다음부터는 이 오피스를 바로 열어요.", 16); intro.setTextColor(getColor(R.color.muted)); panel.addView(intro);
@@ -114,7 +114,7 @@ public final class MainActivity extends Activity {
         TextView help = text("Tailscale을 켜고 컴퓨터와 같은 네트워크에 연결해 주세요. 접속 코드는 다음 로그인 화면에서 입력해요.\n\n로그인 세션과 웹 저장소를 유지하며, 화면 파일을 캐시해 다시 열 때의 다운로드를 줄여요. 대화는 서버에 연결해 최신 상태로 읽어요.", 14);
         help.setTextColor(getColor(R.color.muted)); help.setPadding(0, dp(24), 0, 0); panel.addView(help);
         scroll.addView(panel); content.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        title.setText("Agent Office");
+        title.setText("Agent Branch Office");
     }
 
     private void changeServer(String next) {
@@ -223,7 +223,7 @@ public final class MainActivity extends Activity {
                 }).show();
     }
     private void enableNotifications() {
-        if (!ReplyPoller.permitted(this)) { toast("Android 설정에서 Agent Office 알림을 허용해 주세요."); return; }
+        if (!ReplyPoller.permitted(this)) { toast("Android 설정에서 Agent Branch Office 알림을 허용해 주세요."); return; }
         AppSettings.setNotifications(this, true); handler.removeCallbacks(tick); handler.post(tick); toast("지금부터 새 최종응답을 확인해요.");
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {

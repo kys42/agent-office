@@ -13,7 +13,7 @@ export const mobile = {
   helpAddress:
     'http://와 포트를 포함한 주소 전체를 복사해 주세요. 예전 주소나 https://로는 이 서버에 연결되지 않아요.',
   helpAwake:
-    '이 컴퓨터가 잠자기에 들어가지 않도록 하고 Agent Office를 켜두세요. Tailscale을 다시 연결했다면 서버 상태를 새로고침해 주세요.',
+    '이 컴퓨터가 잠자기에 들어가지 않도록 하고 Agent Branch Office를 켜두세요. Tailscale을 다시 연결했다면 서버 상태를 새로고침해 주세요.',
   helpCode:
     '로그인 화면이 뜨면 현재 접속 코드를 입력해 주세요. 앱을 재시작하거나 코드를 바꾸면 이전 로그인은 해제돼요.',
   helpBoundary:

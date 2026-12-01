@@ -90,12 +90,12 @@ export const prompts: Messages['prompts'] = {
     enable: '켜기',
     cancel: '취소',
     questions: {
-      message: '질문·플랜 승인에 Agent Office에서 답할까요?',
+      message: '질문·플랜 승인에 Agent Branch Office에서 답할까요?',
       detail:
         '고른 답을 Claude Code 터미널(Orca·tmux)에 그 질문 창의 키로 입력해요. 내가 직접 누른 것과 같고, 화면의 질문이 이 요청과 정확히 같을 때만 보내요. 플랜은 편집마다 다시 묻는 승인으로만 해요(auto mode로 바꾸지 않음). 승인하면 Claude가 바로 그 일을 시작해요.',
     },
     permissions: {
-      message: '권한 확인에 Agent Office에서 답할까요?',
+      message: '권한 확인에 Agent Branch Office에서 답할까요?',
       detail:
         '고른 답을 Claude Code 터미널(Orca·tmux)에 그 확인 창의 키로 입력해요. 화면이 정확히 이 호출을 보여 줄 때만 보내요. 한 번 허락(Yes)과 거절(No)만 여기서 고를 수 있고, 계속 허락하는 선택지는 터미널에 남겨 둬요. 허락하면 그 명령이나 편집이 바로 실행돼요. 내가 버튼을 누르지 않으면 아무것도 허락하지 않아요.',
     },

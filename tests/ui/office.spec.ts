@@ -478,14 +478,14 @@ test('Progress bubbles do not count as unread; reading a result preserves the bu
   page,
 }) => {
   await page.goto('/?demo');
-  await expect(page).toHaveTitle('(1) Agent Office');
+  await expect(page).toHaveTitle('(1) Agent Branch Office');
   await page.getByRole('button', { name: '코코 말풍선 접기', exact: true }).locator('..').hover();
   await page.getByRole('button', { name: '코코 말풍선 접기', exact: true }).click();
-  await expect(page).toHaveTitle('(1) Agent Office');
+  await expect(page).toHaveTitle('(1) Agent Branch Office');
   const results = page.locator('.group-results');
   await expect(results.locator('.session-row')).toContainText('모모');
   await results.getByRole('button', { name: '모두 읽음' }).click();
-  await expect(page).toHaveTitle('Agent Office · 우리 사무실');
+  await expect(page).toHaveTitle('Agent Branch Office · 우리 사무실');
   await expect(page.locator('.group-results')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '모모 말풍선 접기', exact: true })).toBeVisible();
 });

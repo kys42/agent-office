@@ -6,7 +6,7 @@
 
 Claude Code, Codex, OpenClaw에서 진행하는 실제 작업을 한 사무실에서 이해하고, 에이전트를 눌러 요청·진행·결과와 작업 기억을 이어받는다. 설치된 실행 파일 목록보다 **실제 로컬 세션과 공개 활동**이 중심이다. 공급자별 로그 포맷은 어댑터에서 끝내고 사무실은 하나의 공통 규격을 읽는다.
 
-사용자가 선택한 시안 E는 [원본 기획](../../references/design-source/docs/01-brief.md)과 [디자인 컨셉](../../references/design-source/docs/02-design-concepts.md)에 있다. 원본 출처는 `kys42/claude-skills`의 `claude/agent-desktop-pet-design-9aex2v` 브랜치, 조사 당시 커밋은 `9a644d65e651e55213af2fe409d09e37f12a849e`다. 현재 앱은 별도 `kys42/agent-office` 프로젝트다.
+사용자가 선택한 시안 E는 [원본 기획](../../references/design-source/docs/01-brief.md)과 [디자인 컨셉](../../references/design-source/docs/02-design-concepts.md)에 있다. 원본 출처는 `kys42/claude-skills`의 `claude/agent-desktop-pet-design-9aex2v` 브랜치, 조사 당시 커밋은 `9a644d65e651e55213af2fe409d09e37f12a849e`다. 현재 앱은 별도 `kys42/agent-branch-office` 프로젝트다.
 
 사용자 첨부 `agent_office_feature_catalog_2026-10-03.pdf`는 140개 기능 후보를 가진 조사 자료였다. 모든 후보의 구현 완료를 뜻하지 않는다. 원본 PDF 자체는 이 저장소에 포함하지 않았으며, 채택·미채택 범위는 아래 문서와 골든 정책에 기록한다.
 

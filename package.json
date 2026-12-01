@@ -1,10 +1,10 @@
 {
-  "name": "agent-office",
-  "productName": "Agent Office",
+  "name": "agent-branch-office",
+  "productName": "Agent Branch Office",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A small office for your real AI sessions",
+  "description": "A local-first pixel branch office for Claude Code, Codex and OpenClaw sessions",
   "author": "kys42",
   "license": "PolyForm-Noncommercial-1.0.0",
   "main": "dist-desktop/main.cjs",

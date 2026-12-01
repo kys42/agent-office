@@ -689,20 +689,15 @@ export default function App() {
     >
       {isDesktop && isWindows && (
         <div className="windows-titlebar">
-          <img src="./icon.png" alt="" width="18" height="18" />
-          <span>Agent Office</span>
+          <img src="./abo.svg" alt="" width="27" height="19" />
+          <span>Agent Branch Office</span>
         </div>
       )}
       <aside className="sidebar" id="main-menu" aria-label={t.app.mainMenu}>
         <div className="sidebar-top">
           <div className="brand">
-            <div className="brand-mark" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-            <b>Agent Office</b>
+            <img src="./abo.svg" alt="" width="32" height="24" />
+            <b title="Agent Branch Office">Branch Office</b>
             {demo && <span className="brand-tag">DEMO</span>}
           </div>
         </div>

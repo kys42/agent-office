@@ -39,7 +39,7 @@ export const launch = {
   terminalAppLaunched: 'Opened in a new Terminal window.',
   terminalAppFailed: "Couldn't open Terminal. Copy the command and run it in a terminal.",
   terminalAppDenied:
-    "Agent Office isn't allowed to control Terminal. Allow it in System Settings → Privacy & Security → Automation, or copy the command.",
+    "Agent Branch Office isn't allowed to control Terminal. Allow it in System Settings → Privacy & Security → Automation, or copy the command.",
   terminalAppUncertain:
     "Terminal didn't answer in time, so the start couldn't be confirmed. It may already be running in a Terminal window: check there before starting it again.",
   tmuxUncertain:

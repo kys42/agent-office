@@ -9,7 +9,10 @@ test('open the release, skip it across restarts, then see the next version', asy
       subscribe: () => () => {},
       startupRelease: async () => {
         const version = localStorage.getItem('fixture:latest') || '0.2.0';
-        return { version, url: 'https://github.com/kys42/agent-office/releases/tag/v' + version };
+        return {
+          version,
+          url: 'https://github.com/kys42/agent-branch-office/releases/tag/v' + version,
+        };
       },
       openLink: async (url: string) => sessionStorage.setItem('fixture:opened', url),
     };
@@ -19,7 +22,7 @@ test('open the release, skip it across restarts, then see the next version', asy
   await expect(banner).toContainText('0.2.0');
   await banner.getByRole('button', { name: '새 버전 보기' }).click();
   expect(await page.evaluate(() => sessionStorage.getItem('fixture:opened'))).toBe(
-    'https://github.com/kys42/agent-office/releases/tag/v0.2.0',
+    'https://github.com/kys42/agent-branch-office/releases/tag/v0.2.0',
   );
   await banner.getByRole('button', { name: '이 버전 건너뛰기' }).click();
   await expect(banner).toHaveCount(0);
@@ -60,7 +63,7 @@ test('with the update check off nothing is asked; turning it on in Settings chec
         w.asked++;
         return {
           version: '0.2.0',
-          url: 'https://github.com/kys42/agent-office/releases/tag/v0.2.0',
+          url: 'https://github.com/kys42/agent-branch-office/releases/tag/v0.2.0',
         };
       },
     };
