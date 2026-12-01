@@ -559,7 +559,8 @@ export class TermSleeper {
         const fresh = (await this.candidates(stats.id).catch(() => []))[0];
         if (!fresh || sleepBlock(fresh.candidate, this.now(), now.minutes * 60_000) !== null)
           continue;
-        if (await this.put(fresh.stats, fresh.candidate).catch(() => false)) slept.push(stats.id);
+        if (await this.put(fresh.stats, fresh.candidate, true).catch(() => false))
+          slept.push(stats.id);
       }
       return slept;
     } finally {
@@ -576,18 +577,48 @@ export class TermSleeper {
     return this.put(found.stats, found.candidate);
   }
 
-  /** Records it, then ends its agent; a failed end forgets the record again. */
-  private async put(stats: SessionStats, candidate: SleepCandidate): Promise<boolean> {
+  /**
+   * Records it, then ends its agent; a failed end forgets the record again. `auto` (the tick):
+   * right before, after every other lookup, the daemon is asked once more and the setting read
+   * again; anything changed since the decision (its counters, a view attached, a window opened,
+   * the option off or its wait now longer than its quiet) leaves it awake. Nothing is awaited
+   * between that last look and the end.
+   */
+  private async put(
+    stats: SessionStats,
+    candidate: SleepCandidate,
+    auto = false,
+  ): Promise<boolean> {
     const conversation = resumableConversation(candidate);
     // Being put to sleep already (the tick and a 지금 재우기, or two windows), or asleep: the
     // other one's record is never rolled back by this one.
     if (!conversation || this.putting.has(stats.id) || this.deps.store.get(stats.id)) return false;
     this.putting.add(stats.id);
     try {
+      const latest = (await this.deps.listing().catch(() => null))?.sessions.find(
+        (s) => s.id === stats.id,
+      );
+      if (!latest || latest.exit) return false;
+      if (auto && !this.unchanged(stats, latest, candidate)) return false;
       return await this.record(stats, candidate, conversation);
     } finally {
       this.putting.delete(stats.id);
     }
+  }
+
+  /** The tick's last look: the same session, untouched, the option still allowing it. */
+  private unchanged(before: SessionStats, latest: SessionStats, candidate: SleepCandidate) {
+    const prefs = this.deps.prefs();
+    const counters = (s: SessionStats) => `${s.bytesIn}:${s.bytesOut}:${s.bytesWritten}`;
+    return (
+      prefs.enabled &&
+      prefs.minutes > 0 &&
+      this.now() - candidate.lastActivity >= prefs.minutes * 60_000 &&
+      counters(latest) === counters(before) &&
+      latest.attached === before.attached &&
+      latest.attached === 0 &&
+      !this.deps.shown(before.id)
+    );
   }
 
   private async record(

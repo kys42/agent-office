@@ -369,6 +369,9 @@ function sleeper(
     status?: string;
     enabled?: boolean;
     tree?: ProcessTree;
+    /** Runs during each process-tree lookup / conversation lookup (what happens meanwhile). */
+    onTrees?: (t: { type: (id: string) => void }) => void;
+    onConversations?: (t: { disable: () => void }) => void;
     /** Runs as each session is ended (what happens meanwhile to the others). */
     onKill?: (id: string, t: { status: Map<string, string>; type: (id: string) => void }) => void;
   } = {},
@@ -384,11 +387,13 @@ function sleeper(
     void (sessions = sessions.map((x) =>
       x.id === id ? { ...x, bytesWritten: x.bytesWritten + 1 } : x,
     ));
+  let enabled = over.enabled ?? true;
   const s = new TermSleeper({
-    prefs: () => ({ enabled: over.enabled ?? true, minutes: 30 }),
+    prefs: () => ({ enabled, minutes: 30 }),
     listing: async () => list(sessions),
-    conversationsIn: async (ids) =>
-      new Map(
+    conversationsIn: async (ids) => {
+      over.onConversations?.({ disable: () => void (enabled = false) });
+      return new Map(
         ids.map(({ id }) => [
           id,
           [
@@ -399,9 +404,13 @@ function sleeper(
             }),
           ],
         ]),
-      ),
+      );
+    },
     shown: (id) => shown.has(id),
-    trees: async (pids) => new Map(pids.map((p) => [p, over.tree ?? 'quiet'])),
+    trees: async (pids) => {
+      over.onTrees?.({ type: typeInto });
+      return new Map(pids.map((p) => [p, over.tree ?? 'quiet']));
+    },
     kill: async (id) => {
       killed.push(id);
       over.onKill?.(id, { status, type: typeInto });
@@ -797,4 +806,29 @@ test('a helper is told by what it runs, never by its arguments or folders', () =
     [202, 201, 100, '/bin/sh -c npm run build'],
   );
   assert.equal(processTree(table, 100), 'busy');
+});
+
+test('the last look before the end: typed into during the tree lookup stays awake', async () => {
+  let armed = false;
+  const t = sleeper({ onTrees: (x) => armed && x.type('ao-1') });
+  await t.s.tick();
+  t.advance(31 * MIN);
+  armed = true;
+  assert.deepEqual(await t.s.tick(), []);
+  assert.deepEqual(t.killed, []);
+  assert.equal(t.s.has('ao-1'), false);
+});
+
+test('the last look before the end: the option turned off during the lookups stays awake', async () => {
+  let armed = false;
+  let calls = 0;
+  const t = sleeper({
+    // The first lookup of the tick decides; turned off during the look again right before.
+    onConversations: (x) => armed && ++calls === 2 && x.disable(),
+  });
+  await t.s.tick();
+  t.advance(31 * MIN);
+  armed = true;
+  assert.deepEqual(await t.s.tick(), []);
+  assert.deepEqual(t.killed, []);
 });
