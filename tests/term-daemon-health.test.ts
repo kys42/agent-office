@@ -943,3 +943,63 @@ test('the same crash or loss is notified under one key (the notifier holds repea
   }
   assert.deepEqual(keys, ['crashed', 'recovered', 'crashed']);
 });
+
+test('restoring retries a wake refused while the moved session is still exiting', async () => {
+  let refusals = 2;
+  const { deps, calls, records } = handoverDeps([]);
+  records.push({
+    id: 'ao-1',
+    provider: 'claude',
+    nativeId: conversation.nativeId,
+    cwd: '/w',
+    program: 'claude',
+    startedAt: 0,
+    at: NOW,
+    officeId: 's1',
+    name: '버터',
+    handover: {},
+  });
+  const wake = deps.wake;
+  deps.wake = async (id) => {
+    if (refusals-- > 0) throw new Error('still running');
+    return wake(id);
+  };
+  deps.retryMs = [1, 1, 1];
+  const result = await new DaemonHandover(deps).restore();
+  assert.equal(result.woke, 1);
+  assert.equal(result.failed, 0);
+  assert.deepEqual(calls, ['wake:ao-1']);
+  assert.equal(records.length, 0);
+});
+
+test('a first lookup without an answer keeps the watch looking until it is settled', async () => {
+  let looks = 0;
+  const { deps: h } = handoverDeps([]);
+  const ctl = new DaemonControl({
+    builtin: {
+      listing: async () => {
+        looks++;
+        throw new Error('no answer');
+      },
+      staleness: () => [],
+      lastScreen: async () => null,
+      shutdown: async () => false,
+    },
+    handover: h,
+    prefs: () => ({}),
+    notify: () => {},
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => false,
+    home: HOME,
+    platform: 'darwin',
+    packaged: true,
+    now: () => NOW,
+  });
+  await ctl.tick();
+  await ctl.tick();
+  await ctl.tick();
+  assert.equal(looks, 3);
+});

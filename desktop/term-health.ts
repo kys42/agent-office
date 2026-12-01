@@ -72,6 +72,11 @@ export class TermHealth {
     };
   }
 
+  /** The latest lookups went unanswered (confirmed or not yet): keep looking. */
+  get silent() {
+    return this.memory.silent > 0;
+  }
+
   /** It has not answered long enough to be called lost (a forced restart may end it). */
   get unresponsive() {
     return unresponsive(this.memory, this.now());

@@ -193,6 +193,8 @@ export class DaemonControl {
     const h = this.health.health;
     const watch =
       !this.looked ||
+      // Unanswered lookups wait for confirmation (or recovery): never left unwatched.
+      this.health.silent ||
       h.live > 0 ||
       h.state === 'disconnected' ||
       this.handover.pending ||

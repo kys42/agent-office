@@ -90,6 +90,11 @@ export interface HandoverDeps {
    * creating its session before the plan is taken; new ones wait for `settled`).
    */
   quiesce?(): Promise<void>;
+  /**
+   * Waits before waking a moved session back again (`restore`): its agent was only signalled,
+   * and until it has exited the duplicate check still finds it running. Default 1, 2, 4 s.
+   */
+  retryMs?: number[];
   /** Asleep records a handover left, to wake in the new daemon. */
   records(): SleptSession[];
   /** Resumes one in the new daemon; answers the new session's id (null: not seen yet). */
@@ -278,7 +283,19 @@ export class DaemonHandover {
     if (this.running || this.waking) return { woke: 0, failed: 0, errors: [] };
     this.waking = true;
     try {
-      return await this.wakeAll();
+      const total: WakeResult = { woke: 0, failed: 0, errors: [] };
+      // A session just ended is still exiting (up to its kill grace): a refused wake is tried
+      // again a few times before it is left asleep.
+      for (const delay of [0, ...(this.deps.retryMs ?? [1_000, 2_000, 4_000])]) {
+        if (!this.deps.records().length) break;
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        const round = await this.wakeAll();
+        total.woke += round.woke;
+        total.failed = round.failed;
+        total.errors = round.errors;
+        if (!round.failed) break;
+      }
+      return total;
     } finally {
       this.waking = false;
     }
