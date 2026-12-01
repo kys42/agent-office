@@ -24,12 +24,21 @@ export function popupBounds(
   const base = position
     ? clampInto({ ...position, ...size }, area)
     : cardBounds(anchor, area, size);
-  // Keep the existing pinned windows still and leave their headers reachable.
+  // A card opened above the desk (or bubble) it came from stays above it: its bottom edge never
+  // goes past where `cardBounds` put it, so it never covers the dock it was opened from.
+  const above = !position && base.y + base.height <= anchor.y;
+  const room = above ? { ...area, height: base.y + base.height - area.y } : area;
+  // Keep the existing pinned windows still and leave their headers reachable: step aside (and,
+  // above the dock, only upward).
   for (let step = 0; step <= occupied.length + 1; step++) {
     for (const sign of [1, -1]) {
       const next = clampInto(
-        { ...base, x: base.x + step * 40 * sign, y: base.y + step * 40 * sign },
-        area,
+        {
+          ...base,
+          x: base.x + step * 40 * sign,
+          y: base.y + step * 40 * (above ? -1 : sign),
+        },
+        room,
       );
       if (!occupied.some((r) => Math.abs(r.x - next.x) < 24 && Math.abs(r.y - next.y) < 24))
         return next;
@@ -88,6 +97,11 @@ export interface OtherAppWindow {
   minimized: boolean;
   /** Shown on every Space (`isVisibleOnAllWorkspaces`): the desk panel, a floating card. */
   allSpaces: boolean;
+  /**
+   * Known to be on the Space on screen now: shown or focused since the person last changed Spaces
+   * (desktop/spaces.ts, #442). Optional: unknown counts as maybe elsewhere.
+   */
+  here?: boolean;
 }
 
 /**
@@ -96,13 +110,14 @@ export interface OtherAppWindow {
  * is active. A card panel (`type: 'panel'`, non-activating) made key while another app is active
  * only blinks its cursor: the keys (and Korean composition) still go to that app. So a panel
  * activates the app too, unless that could move the screen: activating shows the Space of the
- * app's other windows (the big office's), so only when every other window shown is on every Space
- * or none is shown (the desk panel alone, the big office hidden). Otherwise the panel stays as it
- * is and takes the keys once pressed.
+ * app's other windows (the big office's), so only when every other window shown is on every Space,
+ * known to be on this one already, or none is shown (the desk panel alone, the big office
+ * hidden). A big office shown on this Space (as right after a start, beside the pinned cards it
+ * brought back) moves nothing. Otherwise the panel stays as it is and takes the keys once pressed.
  */
 export function cardActivatesApp(pin: CardPin, others: readonly OtherAppWindow[]) {
   if (cardOwnWindow(pin)) return true;
-  return others.every((w) => !w.visible || w.minimized || w.allSpaces);
+  return others.every((w) => !w.visible || w.minimized || w.allSpaces || w.here === true);
 }
 
 /**

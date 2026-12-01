@@ -267,15 +267,29 @@ try {
       (await appFocusCalls()) > 0,
       'pinned and on-top card panels, the big office hidden, still activate the app',
     );
-    // The big office shown (an ordinary window on one Space): no card panel activates the app,
-    // so the screen never moves to its Space (#386).
+    // The big office shown (an ordinary window on one Space): on the Space on screen, activating
+    // moves nothing, so card panels still do; once the person changes Spaces it may be elsewhere,
+    // and no card panel activates the app, so the screen never moves to its Space (#386).
     const mw = await app.browserWindow(main);
     assert.equal(await mw.evaluate((w) => w.isVisibleOnAllWorkspaces()), false, 'one Space');
     await mw.evaluate((w) => w.showInactive());
     await app.evaluate(() => (globalThis.cardAppFocusCalls = 0));
     await b.evaluate(() => window.office.card('focus'));
+    assert.ok((await appFocusCalls()) > 0, 'a big office shown on this Space lets a card activate');
+    await app.evaluate(({ systemPreferences }) =>
+      systemPreferences.postWorkspaceNotification(
+        'NSWorkspaceActiveSpaceDidChangeNotification',
+        {},
+      ),
+    );
+    await app.evaluate(() => (globalThis.cardAppFocusCalls = 0));
+    await b.evaluate(() => window.office.card('focus'));
     await a.evaluate(() => window.office.card('focus'));
-    assert.equal(await appFocusCalls(), 0, 'a shown big office keeps card panels from activating');
+    assert.equal(
+      await appFocusCalls(),
+      0,
+      'a big office maybe on another Space keeps card panels from activating',
+    );
     await mw.evaluate((w) => w.hide());
   }
   assert.equal(await aw.evaluate((w) => w.isAlwaysOnTop()), false, 'other pins stay ordinary');
@@ -320,6 +334,22 @@ try {
   await back.locator('.inspector-card').waitFor();
   assert.deepEqual(await bounds(back), pinnedAt, 'a pinned card reopens where it was');
   await expect(back.locator('.card-head .card-pin')).toHaveAttribute('data-pin', 'pinned');
+  // Brought back without the focus, beside the big office the start showed on this Space: a press
+  // into its text box activates the app as for a card just opened, so the keys reach it.
+  if (process.platform === 'darwin') {
+    await app.evaluate(({ app }) => {
+      globalThis.cardAppFocusCalls = 0;
+      const focus = app.focus.bind(app);
+      app.focus = (...args) => {
+        globalThis.cardAppFocusCalls++;
+        return focus(...args);
+      };
+    });
+    assert.equal(await (await app.browserWindow(restarted)).evaluate((w) => w.isVisible()), true);
+    await back.evaluate(() => window.office.card('focus'));
+    assert.ok((await appFocusCalls()) > 0, 'a restored card activates the app when pressed');
+    await back.waitForFunction(() => document.hasFocus());
+  }
   // Closed by the person, it stays closed on the next start.
   await back.evaluate(() => window.office.card('close')).catch(() => {});
   await expect.poll(() => back.isClosed()).toBe(true);
@@ -370,6 +400,7 @@ try {
       draftIsolation: true,
       positionRestart: true,
       pinnedRestore: true,
+      restoredFocus: true,
       positionOff: true,
       ipcIsolation: true,
       bookmarkFocus: true,
