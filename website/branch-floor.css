@@ -206,7 +206,6 @@
   display: block;
   width: var(--pet);
   height: var(--pet);
-  background-image: var(--sheet);
   background-size: 400% calc(var(--rows) * 100%);
   background-position: 0 calc(var(--pose) * 100% / (var(--rows) - 1));
   image-rendering: pixelated;
@@ -461,5 +460,52 @@
   }
   .branch-caption {
     font-size: 10px;
+  }
+}
+
+/* Keep the coworkers in the first frame on laptop displays. The press exports keep their own layout. */
+@media (min-width: 821px) and (max-height: 950px) {
+  .branch-hero {
+    padding-top: 24px;
+  }
+  .branch-lead {
+    margin-bottom: 19px;
+  }
+  html .branch-lead h1 {
+    font-size: clamp(52px, 5.1vw, 73px);
+  }
+  .branch-hero .branch-paper {
+    padding: 13px 6% 15px;
+  }
+  .branch-hero .journal-grid {
+    padding-top: 10px;
+  }
+  .branch-hero .journal-mast b {
+    font-size: 31px;
+  }
+  .branch-hero .journal-copy strong {
+    font-size: clamp(34px, 3.3vw, 48px);
+  }
+  .branch-hero .journal-copy > span {
+    display: none;
+  }
+  .branch-hero .journal-art svg {
+    max-height: 96px;
+  }
+}
+@media (max-width: 360px) {
+  html .branch-lead h1 {
+    font-size: 36px;
+  }
+  .branch-lead .lead {
+    font-size: 14px;
+    line-height: 1.42;
+  }
+  .branch-lead .actions {
+    gap: 9px;
+  }
+  .branch-lead .btn {
+    padding: 0 12px;
+    font-size: 13px;
   }
 }

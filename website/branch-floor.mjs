@@ -196,7 +196,7 @@ export function colleague(i, lang) {
   };
 }
 export function sprite(pet, root, i) {
-  return `<span class="branch-sprite" style="--sheet:url('${root}demo/sprites/${pet.sheet}.png');--rows:${pet.sheet.endsWith('_walk') ? 3 : 8};--pose:${pet.pose};--delay:-${(i * 97) % 530}ms" aria-hidden="true"></span>`;
+  return `<span class="branch-sprite" style="background-image:url('${root}demo/sprites/${pet.sheet}.png');--rows:${pet.sheet.endsWith('_walk') ? 3 : 8};--pose:${pet.pose};--delay:-${(i * 97) % 530}ms" aria-hidden="true"></span>`;
 }
 export function branchFloor(lang, root) {
   const c = sceneCopy[lang];
