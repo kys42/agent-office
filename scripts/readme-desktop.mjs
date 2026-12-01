@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 // README desktop scene: the real dock (demo data) on a mock desktop. The GIF starts from the desk
-// pet in the corner, unfolds the desk row and opens a bubble in place; the PNG is the open row.
+// pet in the corner, unfolds the desk row, opens a bubble in place and switches to floor desks;
+// the PNG is the final view.
 // Writes docs/images/<lang>/desktop.png and desktop.gif.
 // Usage: npm run dev, then `node scripts/readme-desktop.mjs [en|ko]`. Requires ffmpeg on PATH.
 const base = process.env.SCREENSHOT_URL ?? 'http://127.0.0.1:5173';
@@ -47,7 +48,8 @@ background:#0b0b1499;backdrop-filter:blur(18px);font-size:12.5px;color:#e9e7f5}
 .term{left:700px;top:170px;width:620px;height:440px;background:#101117e8;backdrop-filter:blur(8px)}
 .term pre{padding:14px 16px;font:12.5px/1.7 'JetBrains Mono',ui-monospace,Menlo,monospace;color:#cfd3e1}
 .g{color:#5fd69b}.d{color:#7b8199}.y{color:#f6c35b}
-iframe{position:absolute;left:0;bottom:0;width:${W}px;height:${DOCK}px;border:0;background:transparent}
+iframe{position:absolute;left:0;bottom:0;width:${W}px;height:${DOCK}px;border:0;background:transparent;
+/* Match the app root (light) so Chromium keeps the frame transparent. */color-scheme:light}
 </style></head><body>
 <div class="bar"><b>Agent Office</b><span>File</span><span>Edit</span><span>View</span><span>Window</span>
 <div class="r"><span>${ko ? '화 10월 7일' : 'Tue Oct 7'}</span><span>9:41</span></div></div>
@@ -121,11 +123,17 @@ try {
   await page.waitForTimeout(1400);
   const pet = dock.locator('.desk-pet');
   await glide(pet);
-  // The pet opens its colleague's card; its side button unfolds the desks.
+  // The pet opens its colleague's card; its view menu unfolds the desks.
+  const pickView = async (name) => {
+    const view = dock.locator('.dock-view-button').first();
+    await glide(view);
+    await view.click();
+    const item = dock.getByRole('menuitemradio', { name, exact: true });
+    await glide(item);
+    await item.click();
+  };
   await dock.locator('.dock-pet-anchor').hover();
-  const unfold = dock.locator('.dock-pet-tools button').nth(2);
-  await glide(unfold);
-  await unfold.click();
+  await pickView(ko ? '책상 줄' : 'Desk row');
   await dock.locator('.desk-row [data-station-id]').first().waitFor();
   await page.waitForTimeout(2200);
   // Unfold the first bubble in place to read the whole update.
@@ -135,6 +143,12 @@ try {
   await page.waitForTimeout(2600);
   await glide(dock.locator('.desk-row [data-station-id]').nth(3));
   await page.waitForTimeout(2000);
+  // Floor desks: the same team, standing on the screen edge with project flags.
+  await dock.locator('body').press('Escape');
+  await dock.locator('.desk-row').hover();
+  await pickView(ko ? '바닥' : 'Floor');
+  await dock.locator('.desk-floor [data-station-id]').first().waitFor();
+  await page.waitForTimeout(2400);
   await page.evaluate(() => {
     document.getElementById('tour-cursor').style.transform = 'translate(1080px, 300px)';
   });
@@ -142,7 +156,7 @@ try {
   recording = false;
   await recorder;
 
-  // The still: the open row with every bubble folded, cursor gone.
+  // The still: the final view, cursor gone.
   await page.evaluate(() => document.getElementById('tour-cursor')?.remove());
   await dock.locator('body').press('Escape');
   await page.mouse.move(700, 120);
