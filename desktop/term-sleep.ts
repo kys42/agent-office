@@ -447,9 +447,13 @@ export interface TermSleeperDeps {
   prefs(): SleepPrefs;
   /** The daemon's list, fresh (null: none runs). Never starts a daemon. */
   listing(): Promise<ListResult | null>;
-  /** The office conversations running in these sessions. */
+  /**
+   * The office conversations running in these sessions. `fresh`: located anew, no cached
+   * terminal lookups (the look right before a session is put to sleep).
+   */
   conversationsIn(
     sessions: { id: string; cwd: string }[],
+    fresh?: boolean,
   ): Promise<Map<string, SleepConversation[]>>;
   /** A window of the app shows it, or the terminal manager has it selected. */
   shown(session: string): boolean;
@@ -508,7 +512,11 @@ export class TermSleeper {
     );
     if (!live.length) return [];
     const [found, trees] = await Promise.all([
-      this.deps.conversationsIn(live.map((s) => ({ id: s.id, cwd: s.cwd }))),
+      // The look right before an end (`only`) locates its conversation anew.
+      this.deps.conversationsIn(
+        live.map((s) => ({ id: s.id, cwd: s.cwd })),
+        only !== undefined,
+      ),
       this.deps.trees(live.map((s) => s.pid)).catch(() => new Map<number, ProcessTree>()),
     ]);
     return live.map((stats) => ({
@@ -554,7 +562,7 @@ export class TermSleeper {
         ),
       );
       const slept: string[] = [];
-      for (const { stats } of all) {
+      for (const { stats, candidate } of all) {
         if (!ids.has(stats.id)) continue;
         // Looked at again right before: earlier lookups and kills took time, and meanwhile it may
         // have printed, been typed into, opened, or its conversation started working.
@@ -562,6 +570,9 @@ export class TermSleeper {
         if (!now.enabled) break;
         const fresh = (await this.candidates(stats.id).catch(() => []))[0];
         if (!fresh || sleepBlock(fresh.candidate, this.now(), now.minutes * 60_000) !== null)
+          continue;
+        // Located anew it must be the same conversation the decision was about.
+        if (resumableConversation(fresh.candidate)?.id !== resumableConversation(candidate)?.id)
           continue;
         if (await this.put(fresh.stats, fresh.candidate, true).catch(() => false))
           slept.push(stats.id);
@@ -618,7 +629,10 @@ export class TermSleeper {
     return (
       prefs.enabled &&
       prefs.minutes > 0 &&
+      // Both quiets against the wait as set now: its terminal's and its conversation's.
       this.now() - candidate.lastActivity >= prefs.minutes * 60_000 &&
+      this.now() - (resumableConversation(candidate)?.updatedAt ?? this.now()) >=
+        prefs.minutes * 60_000 &&
       counters(latest) === counters(before) &&
       latest.attached === before.attached &&
       latest.attached === 0 &&

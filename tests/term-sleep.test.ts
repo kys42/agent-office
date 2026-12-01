@@ -371,7 +371,14 @@ function sleeper(
     tree?: ProcessTree;
     /** Runs during each process-tree lookup / conversation lookup (what happens meanwhile). */
     onTrees?: (t: { type: (id: string) => void }) => void;
-    onConversations?: (t: { disable: () => void }) => void;
+    onConversations?: (t: {
+      disable: () => void;
+      minutes: (n: number) => void;
+      conversation: (id: string) => void;
+      fresh?: boolean;
+    }) => void;
+    /** Its conversation's latest activity (epoch ms). */
+    updatedAt?: number;
     /** Runs as each session is ended (what happens meanwhile to the others). */
     onKill?: (id: string, t: { status: Map<string, string>; type: (id: string) => void }) => void;
   } = {},
@@ -388,19 +395,28 @@ function sleeper(
       x.id === id ? { ...x, bytesWritten: x.bytesWritten + 1 } : x,
     ));
   let enabled = over.enabled ?? true;
+  let minutes = 30;
+  let conversationId: string | null = null;
+  const freshLooks: boolean[] = [];
   const s = new TermSleeper({
-    prefs: () => ({ enabled, minutes: 30 }),
+    prefs: () => ({ enabled, minutes }),
     listing: async () => list(sessions),
-    conversationsIn: async (ids) => {
-      over.onConversations?.({ disable: () => void (enabled = false) });
+    conversationsIn: async (ids, fresh) => {
+      freshLooks.push(!!fresh);
+      over.onConversations?.({
+        disable: () => void (enabled = false),
+        minutes: (n) => void (minutes = n),
+        conversation: (id) => void (conversationId = id),
+        fresh,
+      });
       return new Map(
         ids.map(({ id }) => [
           id,
           [
             conversation({
-              id: `c-${id}`,
+              id: conversationId ?? `c-${id}`,
               status: status.get(id) ?? over.status ?? 'ready',
-              updatedAt: NOW - 90 * MIN,
+              updatedAt: over.updatedAt ?? NOW - 90 * MIN,
             }),
           ],
         ]),
@@ -425,6 +441,7 @@ function sleeper(
   });
   return {
     s,
+    freshLooks,
     killed,
     resumed,
     store,
@@ -841,4 +858,33 @@ test('지금 재우기: activity during its lookups leaves it awake, with the re
   );
   assert.deepEqual(t.killed, []);
   assert.equal(t.s.has('ao-1'), false);
+});
+
+test('the look right before an end locates the conversation anew, and it must be the same one', async () => {
+  const t = sleeper({ onConversations: (x) => x.fresh && x.conversation('someone-else') });
+  await t.s.tick();
+  t.advance(31 * MIN);
+  assert.deepEqual(await t.s.tick(), [], 'another conversation runs there now');
+  assert.deepEqual(t.killed, []);
+  // The decision's lookups may use the cache; the last look never does.
+  assert.ok(t.freshLooks.includes(true));
+  assert.equal(t.freshLooks[0], false);
+  const ok = sleeper();
+  await ok.s.tick();
+  ok.advance(31 * MIN);
+  assert.deepEqual(await ok.s.tick(), ['ao-1']);
+});
+
+test('the last look reapplies both quiets to the wait as set now', async () => {
+  // Terminal quiet 100 minutes, conversation quiet 50: enough for 30, not for 60.
+  let armed = false;
+  const t = sleeper({
+    updatedAt: NOW + 50 * MIN,
+    onConversations: (x) => armed && x.fresh && x.minutes(60),
+  });
+  await t.s.tick();
+  t.advance(100 * MIN);
+  armed = true;
+  assert.deepEqual(await t.s.tick(), []);
+  assert.deepEqual(t.killed, []);
 });

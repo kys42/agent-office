@@ -1219,8 +1219,9 @@ function setupBuiltinViews(
   const sleeper = new TermSleeper({
     prefs: sleepPrefs,
     listing: () => builtin.listing(true),
-    conversationsIn: async (sessions) => {
-      const found = await agentsIn(sessions, false);
+    // Fresh (no cached terminal lookups) for the look right before an end.
+    conversationsIn: async (sessions, fresh) => {
+      const found = await agentsIn(sessions, !!fresh);
       const office = new Map((delivery.latest?.sessions ?? []).map((c) => [c.id, c]));
       // Its agent's collection not running (paused, missing, failing): its state may be old.
       const collecting = new Set(
