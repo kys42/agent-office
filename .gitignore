@@ -13,3 +13,8 @@ test-results/
 .env
 .env.*
 !.env.example
+
+# Personal campaign files belong outside the checkout. Guard the former publication paths.
+/docs/marketing/
+/website/assets/press/
+/website/press.html

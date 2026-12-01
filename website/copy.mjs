@@ -4,8 +4,8 @@ export const copy = {
       'See Claude Code, Codex and OpenClaw working side by side. A local-first desktop app with a pixel desk for every coding session.',
     keywords:
       'Agent Branch Office, ABO, AI coding agents, Claude Code, Codex, OpenClaw, desktop pets, Git worktrees, pixel art',
-    crewAlt: 'Fourteen pixel coworkers beneath a browser. Coco has been coding for two hours.',
-    pressLabel: 'Press kit',
+    officeShot: 'The app’s office view with sample sessions at desks grouped by project.',
+    officeCaption: 'Office view · sample sessions',
     skip: 'Skip to content',
     product: 'Inside the office',
     download: 'Downloads',
@@ -94,8 +94,8 @@ export const copy = {
       'Claude Code, Codex, OpenClaw의 실제 세션을 픽셀 사무실에서 만나세요. 누가 일하고 있고 어디에 답장이 필요한지 한눈에 볼 수 있어요.',
     keywords:
       '에이전트 브랜치 오피스, Agent Branch Office, ABO, 클로드 코드, 코덱스, 오픈클로, 데스크톱 펫, Git 워크트리, 픽셀 사무실',
-    crewAlt: '브라우저 아래 픽셀 동료 14명. 두 시간째 코딩 중인 코코에게 불꽃이 올라요.',
-    pressLabel: '홍보 자료',
+    officeShot: '프로젝트별 책상에서 세션 상태를 표시하는 실제 앱의 사무실 화면.',
+    officeCaption: '앱 화면 · 샘플 세션',
     skip: '본문으로 이동',
     product: '사무실 둘러보기',
     download: '다운로드',

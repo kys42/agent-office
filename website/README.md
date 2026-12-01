@@ -29,15 +29,3 @@ The desktop stage keeps one sample workspace mounted while visitors change dock 
 The four original desktop icons were made with the built-in image generator and optimized as `assets/showcase/icon-{computer,folder,notes,terminal}.webp`. The prompt follows.
 
 > Create one production-quality transparent PNG sprite atlas for an original pixel-art computer desktop. A single straight horizontal row of EXACTLY FOUR distinct isolated icons, each centered in its own equal-width cell with generous transparent gutters: (1) warm ivory 1980s compact computer with teal CRT glass, coral power LED and small keyboard; (2) a saturated blue open manila file folder with a cream sheet peeking out; (3) an ivory lined notepad with two copper binder rings, a mint corner and a little coral pencil; (4) a charcoal terminal monitor with a clean mint >_ prompt. Each icon has a strong silhouette at 48 pixels, straight front three-quarter angle, crisp stepped pixel edges, tasteful warm highlights, small dark outline. All four are the same optical scale. No shadows on the canvas, no floor, no backdrop, no words, no label, no badges, no text other than the fourth icon's >_. Wide horizontal 4:1 composition, true transparent background. Retro workstation accessories for the Agent Branch Office pixel desktop, elegant and tactile.
-
-## Branch office launch kit
-
-The browser article and fourteen teammates on the front page are original staged examples. The pets use the shipped 32-pixel, four-frame animation sheets under `public/sprites`. The launch kit is bilingual. Browse `press/` on the built site or see [post drafts and asset sizes](../docs/marketing/launch-kit.md).
-
-Run `node website/press-capture.mjs <local-site-url-with-trailing-slash>` with headless Playwright and FFmpeg. It writes the finished wide and portrait stills to `website/assets/press` and two silent 12-second high-quality source clips plus edit plans to `.local/press`. For each language, export the upload copy from the source at 1080 × 1350, H.264 and 12 fps. For example:
-
-```sh
-ffmpeg -i .local/press/shift-source-en.mp4 -an -c:v libx264 -crf 19 -pix_fmt yuv420p -movflags +faststart website/assets/press/shift-en.mp4
-```
-
-The four cuts begin at 0, 2, 6 and 9 seconds. The camera uses a separate portrait composition to keep the featured pet, the branch and the conversation readable on a phone.

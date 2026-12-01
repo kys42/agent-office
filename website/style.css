@@ -919,3 +919,64 @@ html[lang='ko'] .eyebrow {
     left: 50%;
   }
 }
+
+.branch-hero {
+  padding-block: clamp(24px, 4vw, 52px);
+}
+.branch-lead {
+  display: grid;
+  grid-template-columns: 1.12fr 0.88fr;
+  gap: 6%;
+  align-items: end;
+  margin-bottom: 28px;
+}
+.branch-lead h1 {
+  white-space: normal;
+}
+.branch-lead .lead {
+  margin: 0 0 15px;
+}
+.branch-brand {
+  white-space: nowrap;
+}
+.product-capture img {
+  width: 100%;
+  height: auto;
+  border: 1px solid #625861;
+  border-radius: 12px;
+}
+.product-capture figcaption {
+  color: #cec6cd;
+  margin-top: 8px;
+  font: 12px/1.5 var(--mono);
+}
+@media (max-width: 700px) {
+  .branch-lead {
+    display: block;
+  }
+  .branch-lead .lead {
+    margin: 16px 0;
+  }
+  html .branch-lead h1 {
+    font-size: clamp(38px, 9vw, 56px);
+  }
+  .top .branch-brand {
+    gap: 5px;
+    font-size: 16px;
+    letter-spacing: -0.04em;
+  }
+  .branch-brand img {
+    width: 30px;
+    height: auto;
+  }
+  .top.wrap {
+    width: calc(100% - 24px);
+    gap: 8px;
+  }
+  .top .tools {
+    gap: 8px;
+  }
+  .top .mobile-get {
+    display: none;
+  }
+}
