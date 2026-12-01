@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, EyeOff, PanelsLeftBottom, Power, RotateCw, SquareTerminal } from 'lucide-react';
+import {
+  AppWindow,
+  EyeOff,
+  Moon,
+  PanelsLeftBottom,
+  Power,
+  RotateCw,
+  SquareTerminal,
+  Sunrise,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { ago, shortPath } from '../lib/format';
@@ -7,6 +17,7 @@ import {
   BUILTIN_LIST_REFRESH_MS,
   formatBytes,
   groupRows,
+  rowSleepable,
   termRowTitle,
   type BuiltinListing,
   type BuiltinSessionAction,
@@ -22,8 +33,11 @@ import {
 export function BuiltinTerminals({
   enabled,
   privacy = false,
+  sleepOn = false,
 }: {
   enabled: boolean;
+  /** Sleeping idle sessions is on: rows offer 지금 재우기. */
+  sleepOn?: boolean;
   /** Screen content hidden now: masks a list already loaded before the next refresh. */
   privacy?: boolean;
 }) {
@@ -69,13 +83,16 @@ export function BuiltinTerminals({
   if (!service || (listing && !listing.supported)) return null;
   const hidden = privacy || !!listing?.hidden;
   // Off and nothing running: nothing to show.
-  if (!enabled && (!listing || (!listing.daemon && !listing.error))) return null;
+  if (!enabled && (!listing || (!listing.daemon && !listing.error && !listing.sessions.length)))
+    return null;
 
   const act = async (row: BuiltinSessionRow, action: BuiltinSessionAction) => {
     setBusy(`${row.id}:${action}`);
     setNote('');
     try {
-      await service.act(row.id, action);
+      const said = await service.act(row.id, action);
+      // A note from main (a wake whose start was not seen yet).
+      if (typeof said === 'string' && said) setNote(said);
     } catch (e) {
       setNote((e as Error).message);
     } finally {
@@ -122,7 +139,7 @@ export function BuiltinTerminals({
           <RotateCw size={13} />
         </button>
       </div>
-      {daemon && (
+      {(daemon || !!listing?.sessions.length) && (
         <>
           <p className="builtin-terms-hint">{hidden ? s.hidden : s.hint}</p>
           {listing!.sessions.length === 0 ? (
@@ -155,11 +172,21 @@ export function BuiltinTerminals({
                     const program = hidden ? '' : row.program;
                     const cwd = hidden ? '' : row.cwd;
                     const ended = !!row.exit;
+                    const asleep = !ended && !!row.asleep;
                     return (
                       <li
                         key={row.id}
                         data-term-session={row.id}
-                        data-state={ended ? 'ended' : row.windowOpen ? 'open' : 'background'}
+                        data-state={
+                          ended
+                            ? 'ended'
+                            : asleep
+                              ? 'asleep'
+                              : row.windowOpen
+                                ? 'open'
+                                : 'background'
+                        }
+                        title={asleep ? t.shell.term.asleepTitle : undefined}
                       >
                         <div className="builtin-terms-main">
                           <b
@@ -177,49 +204,102 @@ export function BuiltinTerminals({
                             </span>
                           )}
                           <span className="builtin-terms-meta">
-                            <span className="builtin-terms-state">
-                              {ended
-                                ? s.ended(row.exit!.code)
-                                : row.windowOpen
-                                  ? s.windowOpen
-                                  : s.background}
-                            </span>
-                            <span>{s.started(ago(row.startedAt))}</span>
-                            {row.rss !== undefined && <span>{s.memory(formatBytes(row.rss))}</span>}
-                            {!ended && <span>{s.pid(row.pid)}</span>}
+                            {asleep ? (
+                              <span className="builtin-terms-state term-asleep-badge">
+                                <Moon size={10} aria-hidden />
+                                {s.asleep}
+                              </span>
+                            ) : (
+                              <span className="builtin-terms-state">
+                                {ended
+                                  ? s.ended(row.exit!.code)
+                                  : row.windowOpen
+                                    ? s.windowOpen
+                                    : s.background}
+                              </span>
+                            )}
+                            {asleep ? (
+                              <span>{s.asleepAt(ago(row.asleep!.at))}</span>
+                            ) : (
+                              <span>{s.started(ago(row.startedAt))}</span>
+                            )}
+                            {!asleep && row.rss !== undefined && (
+                              <span>{s.memory(formatBytes(row.rss))}</span>
+                            )}
+                            {!ended && !asleep && <span>{s.pid(row.pid)}</span>}
                             {!linked && !hidden && !ended && <span>{s.unknown}</span>}
                           </span>
                         </div>
                         <div className="builtin-terms-actions">
-                          <button
-                            type="button"
-                            className="builtin-terms-btn"
-                            disabled={ended || !!busy}
-                            onClick={() => void act(row, 'open')}
-                          >
-                            <AppWindow size={12} />
-                            {s.open}
-                          </button>
-                          <button
-                            type="button"
-                            className="builtin-terms-btn"
-                            disabled={!row.windowOpen || !!busy}
-                            title={t.shell.term.hideTitle('')}
-                            onClick={() => void act(row, 'hide')}
-                          >
-                            <EyeOff size={12} />
-                            {s.hide}
-                          </button>
-                          <button
-                            type="button"
-                            className="builtin-terms-btn danger"
-                            disabled={ended || !!busy}
-                            title={t.shell.term.killTitle}
-                            onClick={() => void act(row, 'kill')}
-                          >
-                            <Power size={12} />
-                            {s.kill}
-                          </button>
+                          {asleep ? (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn"
+                              disabled={!!busy || !enabled}
+                              title={enabled ? t.shell.term.wakeTitle : t.shell.term.wakeOff}
+                              onClick={() => void act(row, 'wake')}
+                            >
+                              <Sunrise size={12} />
+                              {t.shell.term.wake}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn"
+                              disabled={ended || !!busy}
+                              onClick={() => void act(row, 'open')}
+                            >
+                              <AppWindow size={12} />
+                              {s.open}
+                            </button>
+                          )}
+                          {sleepOn && enabled && !hidden && rowSleepable(row) && (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn"
+                              disabled={!!busy}
+                              title={t.shell.term.sleepNowTitle}
+                              onClick={() => void act(row, 'sleep')}
+                            >
+                              <Moon size={12} />
+                              {t.shell.term.sleepNow}
+                            </button>
+                          )}
+                          {!asleep && (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn"
+                              disabled={!row.windowOpen || !!busy}
+                              title={t.shell.term.hideTitle('')}
+                              onClick={() => void act(row, 'hide')}
+                            >
+                              <EyeOff size={12} />
+                              {s.hide}
+                            </button>
+                          )}
+                          {asleep ? (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn"
+                              disabled={!!busy}
+                              title={t.shell.term.forget}
+                              aria-label={t.shell.term.forget}
+                              onClick={() => void act(row, 'kill')}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="builtin-terms-btn danger"
+                              disabled={ended || !!busy}
+                              title={t.shell.term.killTitle}
+                              onClick={() => void act(row, 'kill')}
+                            >
+                              <Power size={12} />
+                              {s.kill}
+                            </button>
+                          )}
                         </div>
                       </li>
                     );

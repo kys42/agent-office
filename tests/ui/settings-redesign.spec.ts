@@ -3,7 +3,7 @@ import { demoSnapshot } from '../../src/lib/demo';
 
 // Settings in categories (#87): the big office's page lists them on the left, the settings
 // window (`#settings`) shows them as top tabs. Same component, same controls, same deep links.
-const CATEGORIES = ['일반', '모습', '사무실', '공간', '연결', '기록'];
+const CATEGORIES = ['일반', '터미널', '모습', '사무실', '공간', '연결', '기록'];
 
 /** A desktop-like office: preferences save, the desktop-only switches and the window API. */
 async function desktop(page: Page) {
@@ -70,6 +70,7 @@ test('the page lists categories on the left and each category shows its controls
 
   const controls: Record<string, (string | RegExp)[]> = {
     일반: ['언어', '수집 일시정지', '화면 내용 숨기기', '터미널로 보내기', '질문·플랜에 답하기'],
+    터미널: ['내장 터미널(실험)', '터미널 글자 크기'],
     모습: ['Claude 캐릭터 꾸미기', '움직임 줄이기'],
     사무실: ['보관 공간 자동 이동', '말풍선 유지 시간', '퇴근까지 시간', '보관까지 기간'],
     공간: ['리서치 구역 이름'],
@@ -123,7 +124,7 @@ test('guide shortcuts and the office gear open the matching category and control
     ['캐릭터 고르기', '모습', 'appearance'],
     ['사무실 설정하기', '사무실', 'office'],
     ['설정 열기', '일반', 'privacy'],
-    ['답장 설정 보기', '일반', 'terminal'],
+    ['답장 설정 보기', '일반', 'answers'],
   ]) {
     await menu.click();
     await page.getByRole('dialog').getByRole('button', { name: action, exact: true }).click();
@@ -274,7 +275,7 @@ test('categories keep their state, the page remembers the last one, and keys fol
   await page.getByRole('button', { name: '연결과 설정', exact: true }).click();
   const tabs = page.getByRole('tablist', { name: '설정 분류' });
   // Every category stays drawn; only the open one is visible.
-  await expect(page.locator('.settings-category')).toHaveCount(6);
+  await expect(page.locator('.settings-category')).toHaveCount(7);
   await expect(page.locator('.settings-category:not([hidden])')).toHaveCount(1);
   // An unsaved edit in one category survives a trip to another.
   await tabs.getByRole('tab', { name: '공간', exact: true }).click();
@@ -313,11 +314,11 @@ test('categories keep their state, the page remembers the last one, and keys fol
     'true',
   );
   await page.keyboard.press('ArrowRight');
-  await expect(top.getByRole('tab', { name: '모습', exact: true })).toHaveAttribute(
+  await expect(top.getByRole('tab', { name: '터미널', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await expect(top.getByRole('tab', { name: '모습', exact: true })).toBeFocused();
+  await expect(top.getByRole('tab', { name: '터미널', exact: true })).toBeFocused();
 });
 
 test('a deep link to a section the browser preview does not draw lands on its category', async ({
@@ -380,6 +381,7 @@ test('the built-in terminal (experimental) is off by default and saves as a pref
   await desktop(page);
   await page.goto('/?lang=ko');
   await page.getByRole('button', { name: '연결과 설정', exact: true }).click();
+  await page.getByRole('tab', { name: '터미널', exact: true }).click();
   const row = page.locator('[data-setting="builtin-terminal"]');
   await expect(row.getByText('내장 터미널(실험)', { exact: true })).toBeVisible();
   await expect(row.getByText('tmux·Orca 없이 앱 안의 터미널', { exact: false })).toBeVisible();
@@ -403,5 +405,7 @@ test('Windows has no built-in terminal setting yet', async ({ page }) => {
   await page.goto('/?lang=ko');
   await page.getByRole('button', { name: '연결과 설정', exact: true }).click();
   await expect(page.getByText('터미널로 보내기', { exact: true }).first()).toBeVisible();
+  await page.getByRole('tab', { name: '터미널', exact: true }).click();
+  await expect(page.getByText('내장 터미널은 아직 macOS·Linux에서만 써요.')).toBeVisible();
   await expect(page.locator('[data-setting="builtin-terminal"]')).toHaveCount(0);
 });

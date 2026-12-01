@@ -214,6 +214,8 @@ export class LaunchCore {
     options: {
       confirm: (probe: DestinationProbe, check: DuplicateCheck) => Promise<boolean>;
       authorized?: () => void;
+      /** false: the destination is not kept as the person's choice (a wake from sleep). */
+      remember?: boolean;
     },
   ): Promise<LaunchOutcome & { sessionId?: string }> {
     const refusal = targetRefusal(target);
@@ -235,6 +237,7 @@ export class LaunchCore {
     });
     if (
       !target.background &&
+      options.remember !== false &&
       ['launched', 'uncertain', 'running', 'copied'].includes(outcome.state)
     )
       await Promise.resolve(this.deps.remember?.(id)).catch(() => undefined);

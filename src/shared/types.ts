@@ -583,6 +583,15 @@ export interface Preferences {
    * screen, or nothing. Missing: the message.
    */
   builtinTerminalPreview?: import('./term-list').TermPreviewMode;
+  /**
+   * Desktop: a built-in session left idle for `builtinTerminalSleepMinutes` (no output or
+   * input, no window or manager view on it, its conversation neither working nor waiting) is put
+   * to sleep: its agent ends to free memory and the session stays listed as asleep, resumed
+   * when opened. Only conversations that can be resumed sleep. Missing: off.
+   */
+  builtinTerminalSleep?: boolean;
+  /** Minutes of quiet before a built-in session sleeps (`BUILTIN_SLEEP_MINUTES`). Missing: 30. */
+  builtinTerminalSleepMinutes?: import('./term-list').BuiltinSleepMinutes;
   /** Size of reading text (#246) in every window. Missing: `normal`. */
   textSize?: TextSize;
   /** Font of reading text (#246); pixel lettering keeps its own. Missing: `system`. */
@@ -1251,7 +1260,11 @@ export interface OfficeAPI {
    */
   builtinTerminals?: {
     list: () => Promise<import('./term-list').BuiltinListing>;
-    act: (session: string, action: import('./term-list').BuiltinSessionAction) => Promise<boolean>;
+    /** true/false: done or not; a string: a note to show (a wake that may have started unseen). */
+    act: (
+      session: string,
+      action: import('./term-list').BuiltinSessionAction,
+    ) => Promise<boolean | string>;
     /** Opens (or brings forward) the terminal manager. */
     manager?: () => Promise<string>;
   };
@@ -1267,7 +1280,11 @@ export interface OfficeAPI {
     selected: () => Promise<string | null>;
     select: (session: string) => Promise<import('./term-view').TermTarget>;
     preview: (sessions: string[]) => Promise<Record<string, import('./term-list').TermPreview>>;
-    act: (session: string, action: import('./term-list').BuiltinSessionAction) => Promise<boolean>;
+    /** true/false: done or not; a string: a note to show (a wake that may have started unseen). */
+    act: (
+      session: string,
+      action: import('./term-list').BuiltinSessionAction,
+    ) => Promise<boolean | string>;
     /** Main chose a session for it (a jump while it was open). */
     onSelect: (cb: (session: string) => void) => () => void;
   };

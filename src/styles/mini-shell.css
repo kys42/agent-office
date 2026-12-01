@@ -411,6 +411,20 @@ body.shell-mode {
 li[data-state='ended'] .term-manager-row {
   color: var(--text-3);
 }
+/* Asleep (잠듦): dimmed, no memory shown; choosing it wakes it. */
+li[data-state='asleep'] .term-manager-row {
+  color: var(--text-3);
+  opacity: 0.7;
+}
+li[data-state='asleep'] .term-asleep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-2);
+}
 .term-manager-program {
   flex-shrink: 0;
   font-size: 10.5px;

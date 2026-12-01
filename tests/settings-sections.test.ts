@@ -20,7 +20,9 @@ test('Deep links keep their pre-category ids and land in the right category', ()
   assert.equal(settingsCategory('office'), 'office');
   assert.equal(settingsCategory('connections'), 'connections');
   assert.equal(settingsCategory('zones'), 'spaces');
-  assert.equal(settingsCategory('terminal'), 'general');
+  assert.equal(settingsCategory('terminal'), 'terminal');
+  assert.equal(settingsCategory('builtin'), 'terminal');
+  assert.equal(settingsCategory('answers'), 'general');
   assert.equal(settingsCategory('notifications'), 'general');
   assert.equal(settingsCategory('updates'), 'general');
   // The old long page's "rhythm" section moved into General's privacy section.

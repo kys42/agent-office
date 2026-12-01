@@ -38,11 +38,22 @@ import {
   type SessionWindows,
   type TermManagerDeps,
   officeAgentsIn,
+  conversationSaid,
   folderProject,
   psRss,
   type TerminalLocator,
 } from './term-list.js';
-import { parseBuiltinAction } from '../src/shared/term-list.js';
+import { builtinSleepMinutes, parseBuiltinAction } from '../src/shared/term-list.js';
+import {
+  asleepRow,
+  sleepFile,
+  SleepError,
+  SleepStore,
+  processTree,
+  TermSleeper,
+  type SleepConversation,
+  type SleptSession,
+} from './term-sleep.js';
 import { parseTermCommand, validTermInput } from '../src/shared/term-view.js';
 import { ReaderWindows } from './reader-windows.js';
 import {
@@ -111,6 +122,7 @@ import type {
   Snapshot,
   DuplicateCheck,
   OrcaRevealResult,
+  Provider,
 } from '../src/shared/types.js';
 import { parseArtifact } from '../src/shared/office.js';
 import { m, setLocale } from '../src/shared/i18n/index.js';
@@ -1055,7 +1067,10 @@ const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocato
  * main chose (a jump, a launch), attached through a connection of its own only while it is shown.
  * A window names nothing: it attaches, resizes, types into and ends only its own session.
  */
-function setupBuiltinViews(builtin: TermBuiltin) {
+function setupBuiltinViews(
+  builtin: TermBuiltin,
+  resumeAsleep: (record: SleptSession) => Promise<string | null>,
+) {
   const views = new TermViews({ connect: () => builtin.connectView() });
   app.on('before-quit', () => views.dispose());
   if (!builtinSupported()) return;
@@ -1183,6 +1198,124 @@ function setupBuiltinViews(builtin: TermBuiltin) {
     return builtin.kill(session);
   };
   /**
+   * Sleeping idle sessions (desktop/term-sleep.ts): with Settings › 터미널's option on, a quiet
+   * session whose conversation can be resumed has its agent ended and stays listed as asleep;
+   * opening it resumes the conversation in a new session. Asleep ones are kept in a file of the
+   * app's data folder, so they stay listed after a restart.
+   */
+  const sleepPrefs = () => {
+    const p = delivery.latest?.preferences;
+    return {
+      // Collection paused: the office's states are old, so nothing is judged idle from them.
+      enabled: p?.builtinTerminal === true && p?.builtinTerminalSleep === true && !p?.paused,
+      minutes: builtinSleepMinutes(p?.builtinTerminalSleepMinutes),
+    };
+  };
+  /** The 지금 재우기 and the rows' offer of it: the option itself, paused collection or not. */
+  const sleepOffered = () => {
+    const p = delivery.latest?.preferences;
+    return p?.builtinTerminal === true && p?.builtinTerminalSleep === true;
+  };
+  const sleeper = new TermSleeper({
+    prefs: sleepPrefs,
+    listing: () => builtin.listing(true),
+    // Fresh (no cached terminal lookups) for the look right before an end.
+    conversationsIn: async (sessions, fresh) => {
+      const found = await agentsIn(sessions, !!fresh);
+      const office = new Map((delivery.latest?.sessions ?? []).map((c) => [c.id, c]));
+      // Its agent's collection not running (paused, missing, failing): its state may be old.
+      const collecting = new Set(
+        delivery.latest?.preferences?.paused
+          ? []
+          : (delivery.latest?.connectors ?? [])
+              .filter((x) => x.state === 'connected')
+              .map((x) => x.provider),
+      );
+      const out = new Map<string, SleepConversation[]>();
+      for (const [session, agents] of found)
+        out.set(
+          session,
+          agents.flatMap((a) => {
+            const c = office.get(a.id);
+            if (!c || c.remote) return [];
+            return [
+              {
+                id: c.id,
+                provider: c.provider,
+                nativeId: c.nativeId,
+                status: c.status,
+                ...(c.runtime?.phase && { phase: c.runtime.phase }),
+                updatedAt: c.updatedAt,
+                ...(!collecting.has(c.provider) && { stale: true }),
+                name: a.name,
+                ...(a.alias && { alias: a.alias }),
+                ...(a.title && { title: a.title }),
+                ...(a.project && { project: a.project }),
+              },
+            ];
+          }),
+        );
+      return out;
+    },
+    shown: (id) => termWindows.has(id) || termManager.selected?.session === id,
+    // One process table for all of them: what runs under each agent (desktop/term-sleep.ts).
+    trees: async (pids) => {
+      const table = await runCommand('/bin/ps', ['-axo', 'pid=,ppid=,pgid=,command='], {
+        maxBuffer: 16_000_000,
+      }).catch(() => '');
+      return new Map(pids.map((pid) => [pid, table ? processTree(table, pid) : 'unknown']));
+    },
+    kill: (id) => builtin.kill(id),
+    resume: (record) => resumeAsleep(record),
+    store: new SleepStore(sleepFile(process.env.AGENT_OFFICE_DATA_DIR ?? app.getPath('userData'))),
+  });
+  // A look once a minute, only while the option is on (it never starts a daemon).
+  const sleepTimer = setInterval(() => void sleeper.tick().catch(() => undefined), 60_000);
+  sleepTimer.unref?.();
+  app.on('before-quit', () => clearInterval(sleepTimer));
+  /** 지금 재우기 and 깨우기 refused, in today's language. */
+  const sleepMessage = (error: unknown) => {
+    if (!(error instanceof SleepError)) return error;
+    const t = m().shell.term;
+    const text = {
+      busy: t.sleepBusy,
+      unknown: t.sleepUnknown,
+      gone: t.sleepGone,
+      ended: t.sleepGone,
+      waking: t.waking,
+      shown: t.sleepBusy,
+      active: t.sleepActive,
+    }[error.code];
+    return new Error(text);
+  };
+  /**
+   * A row's 지금 재우기 and 깨우기 (Settings, the manager). A woken session shows where "go to
+   * terminal" opens it, or in the manager when the manager asked.
+   */
+  const sleepActions = (inManager: boolean) => ({
+    asleep: (id: string) => sleeper.has(id),
+    forget: (id: string) => sleeper.forget(id),
+    sleep: (id: string) => {
+      // Only with the option on: a page that offers it while off is refused here too.
+      if (!sleepOffered()) throw new Error(m().shell.term.sleepOff);
+      return sleeper.sleep(id).catch((error) => {
+        throw sleepMessage(error);
+      });
+    },
+    wake: async (id: string): Promise<string | undefined> => {
+      if (delivery.latest?.preferences?.privacy) throw new Error(m().shell.term.hidden);
+      if (delivery.latest?.preferences?.builtinTerminal !== true)
+        throw new Error(m().shell.term.wakeOff);
+      const next = await sleeper.wake(id).catch((error) => {
+        throw sleepMessage(error);
+      });
+      // It may have started without being seen yet: said so, the row is gone (never twice).
+      if (!next) return m().launch.builtinUncertain;
+      await (inManager ? showManager(next) : builtin.show!(next));
+      return undefined;
+    },
+  });
+  /**
    * Settings › 내장 터미널: the daemon's sessions (desktop/term-list.ts) and the actions on one.
    * Only the office's own windows ask; nothing here starts a daemon.
    */
@@ -1193,8 +1326,11 @@ function setupBuiltinViews(builtin: TermBuiltin) {
     close: (id) => termWindows.close(id),
     has: (id) => termWindows.has(id),
   };
-  const listing = () =>
-    builtinListing({
+  const listing = async () => {
+    // An asleep record whose session still runs long after (the app stopped mid-sleep) is awake.
+    const daemon = await builtin.listing(false).catch(() => null);
+    if (daemon) sleeper.reconcile(daemon.sessions.filter((s) => !s.exit).map((s) => s.id));
+    const result = await builtinListing({
       supported: builtinSupported(),
       listing: (fresh) => builtin.listing(fresh),
       hidden: () => !!delivery.latest?.preferences?.privacy,
@@ -1208,7 +1344,26 @@ function setupBuiltinViews(builtin: TermBuiltin) {
           delivery.latest?.preferences?.zoneRules ?? [],
         ),
       preview: () => delivery.latest?.preferences?.builtinTerminalPreview,
+      asleep: () => {
+        const office = new Map((delivery.latest?.sessions ?? []).map((c) => [c.id, c]));
+        return sleeper.asleep().map((r) => {
+          const c = office.get(r.officeId);
+          return asleepRow(r, c && !c.remote ? conversationSaid(c) : '');
+        });
+      },
+      sleeping: () => sleepOffered(),
+      wakeable: () => delivery.latest?.preferences?.builtinTerminal === true,
     });
+    // An asleep conversation running again in a live session (resumed some other way) is
+    // forgotten: its row would only offer to start it twice.
+    if (!result.hidden)
+      sleeper.prune(
+        result.sessions
+          .filter((r) => !r.exit && !r.asleep)
+          .flatMap((r) => r.agents.map((a) => ({ session: r.id, conversation: a.id }))),
+      );
+    return result;
+  };
   ipcMain.handle(
     'office:builtin-terminals',
     async (e, op: unknown, session: unknown, act: unknown) => {
@@ -1226,7 +1381,7 @@ function setupBuiltinViews(builtin: TermBuiltin) {
       return builtinAction(
         // A row opens the session's own window (whatever "go to terminal" opens), so its
         // state and 숨기기 refer to that very window.
-        rowActions(ownWindows, (id) => confirmKill(id, e.sender)),
+        rowActions(ownWindows, (id) => confirmKill(id, e.sender), sleepActions(false)),
         request.session,
         request.action,
       );
@@ -1269,7 +1424,7 @@ function setupBuiltinViews(builtin: TermBuiltin) {
             throw new Error(m().desktop.badRequest);
           }
           return builtinAction(
-            rowActions(ownWindows, (id) => confirmKill(id, e.sender)),
+            rowActions(ownWindows, (id) => confirmKill(id, e.sender), sleepActions(true)),
             request.session,
             request.action,
           );
@@ -1754,7 +1909,7 @@ function setupIPC() {
   useBuiltinTerminals(builtinTerminals);
   // Its sessions keep running in the daemon: only this app's connection ends.
   app.on('before-quit', () => builtinTerminals.close());
-  setupBuiltinViews(builtinTerminals);
+  setupBuiltinViews(builtinTerminals, (record) => resumeAsleep(record));
   /** Every launch of this app (#318): one core, one queue, one pending record. */
   const launchCore = new LaunchCore({
     destinations: {
@@ -1767,10 +1922,14 @@ function setupIPC() {
         binary: defaultResumeDeps.binary,
         version: cliVersion,
         directory: defaultResumeDeps.directory,
-        // A new session's window opens unless the person chose to start it hidden.
-        opened: (id) =>
-          delivery.latest?.preferences?.builtinTerminalWindow !== false &&
-          void builtinTerminals.show?.(id).catch(() => undefined),
+        // A new session's window opens unless the person chose to start it hidden. A wake from
+        // sleep shows its session itself (where it was asked from).
+        opened: (id, target) => {
+          const wake = waking.get(`${target.provider}:${target.nativeId ?? ''}`);
+          if (wake) return wake(id);
+          if (delivery.latest?.preferences?.builtinTerminalWindow !== false)
+            void builtinTerminals.show?.(id).catch(() => undefined);
+        },
       }),
       terminalApp: terminalAppDestination(shellDeps),
       copy: copyDestination(shellDeps),
@@ -1783,6 +1942,59 @@ function setupIPC() {
         await bridge.call('preferences', [{ launchDestination: destination }]);
     },
   });
+  /** Wakes from sleep under way, by conversation: told the new session's id once it starts. */
+  const waking = new Map<string, (session: string) => void>();
+  /**
+   * Wakes an asleep built-in session (desktop/term-sleep.ts): its conversation resumed through
+   * the built-in destination, in its folder, by the one launch pipeline (queue, duplicate check,
+   * pending record). The person asked by opening it, so no sheet is shown; a conversation that
+   * runs or is open somewhere else is refused with the reason, never started twice. The
+   * destination is not remembered as the person's choice.
+   */
+  const resumeAsleep = async (record: SleptSession): Promise<string | null> => {
+    const provider = record.provider as Provider;
+    const known: Session | null = await bridge.call('detail', [record.officeId]).catch(() => null);
+    const from =
+      known && known.provider === provider && known.nativeId === record.nativeId && !known.remote
+        ? known
+        : undefined;
+    // Without its saved session the whole duplicate check (its process, Orca tab, own tmux)
+    // cannot run: never started blind.
+    if (!from) throw new Error(m().launch.noConversation);
+    const target: LaunchTarget = {
+      kind: 'resume',
+      provider,
+      nativeId: record.nativeId,
+      cwd: record.cwd,
+      name: from.alias || record.alias,
+      title: from.title ?? record.title,
+      // As it ran before it slept (its own skip flag), never today's setting; unknown: prompts.
+      skipPermissions: record.skipPermissions === true,
+      from,
+    };
+    const key = `${provider}:${record.nativeId}`;
+    if (waking.has(key)) throw new Error(m().shell.term.waking);
+    let started: string | null = null;
+    let seen: DuplicateCheck | null = null;
+    waking.set(key, (id) => void (started = id));
+    try {
+      const outcome = await launchCore.start(target, 'builtin', {
+        // Open somewhere already (an Orca tab, a launch still starting): not started twice.
+        // Not verified either way (`unknown`): never started blind, the reason is said.
+        confirm: async (_probe, check) => {
+          seen = check;
+          return check.state === 'none';
+        },
+        remember: false,
+      });
+      if (outcome.state === 'refused') throw outcome.error;
+      if (outcome.state === 'cancelled')
+        throw new Error(duplicateNote(seen ?? { state: 'unknown' }).trim() || m().shell.gone);
+      return started;
+    } finally {
+      waking.delete(key);
+    }
+  };
   /** The launch of a window's intent, resolved from saved sessions only. */
   const launchTarget = async (raw: unknown): Promise<LaunchTarget> => {
     const parsed = launchIntentSchema.safeParse(raw);
