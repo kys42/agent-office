@@ -25,6 +25,7 @@ import { MOODS } from '../shared/types';
 import { m, setLocale, resolveLocale, getLocale } from '../shared/i18n';
 import { applyAccent } from '../lib/useAccent';
 import '../styles/tokens.css';
+import '../styles/accent.css';
 import './mobile.css';
 setLocale(resolveLocale('auto', navigator.languages));
 document.documentElement.lang = getLocale();

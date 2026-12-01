@@ -96,7 +96,8 @@ const block = (selector: string, tokens: Record<string, string>) =>
     .join('')}}`;
 
 /**
- * The stylesheet behind every non-default accent, for every appearance a window can be in: the
+ * The rules of styles/accent.css (tests/accent.test.ts keeps the file equal to this; regenerate
+ * it from here when a palette changes). The stylesheet behind every non-default accent, for every appearance a window can be in: the
  * light page, the dark page (system dark), and the dock's HUD windows that are dark in both
  * (`body.dock-mode`, native.css). Each selector outranks the one it overrides, so the order of
  * stylesheets does not matter.

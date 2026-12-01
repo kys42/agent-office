@@ -1,19 +1,13 @@
 import { useEffect } from 'react';
 import type { AccentColor, Preferences } from '../shared/types';
-import { DEFAULT_ACCENT, accentColor, accentStylesheet, isAccentColor } from '../shared/accent';
+import { DEFAULT_ACCENT, accentColor, isAccentColor } from '../shared/accent';
 
 const CACHE_KEY = 'office:accent:v1';
 
-/** Every window carries the palettes once; the root's `data-accent` picks one. */
-function ensureStylesheet() {
-  if (document.getElementById('office-accent')) return;
-  const style = document.createElement('style');
-  style.id = 'office-accent';
-  style.textContent = accentStylesheet();
-  document.head.appendChild(style);
-}
-
-/** Marks this window's root with the accent; blue (the default) is tokens.css as it was. */
+/**
+ * Marks this window's root with the accent; styles/accent.css draws it. Blue (the default) is
+ * tokens.css as it was.
+ */
 function apply(accent: AccentColor) {
   const root = document.documentElement;
   if (accent === DEFAULT_ACCENT) delete root.dataset.accent;
@@ -35,7 +29,6 @@ function cached(): AccentColor {
  * shell) follow the choice through the same cache when another window writes it.
  */
 export function bootAccent() {
-  ensureStylesheet();
   apply(cached());
   addEventListener('storage', (event) => {
     if (event.key === CACHE_KEY || event.key === null) apply(cached());
@@ -63,6 +56,5 @@ export function useAccent(
 
 /** For a window that has no office snapshot but was handed the choice another way (mobile). */
 export function applyAccent(accent: AccentColor | undefined) {
-  ensureStylesheet();
   apply(isAccentColor(accent) ? accent : DEFAULT_ACCENT);
 }

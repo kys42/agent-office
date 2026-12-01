@@ -15,6 +15,7 @@ import {
 const styles = path.join(import.meta.dirname, '..', 'src', 'styles');
 const tokens = readFileSync(path.join(styles, 'tokens.css'), 'utf8');
 const native = readFileSync(path.join(styles, 'native.css'), 'utf8');
+const accentCss = readFileSync(path.join(styles, 'accent.css'), 'utf8');
 
 /** The chrome surfaces accent text sits on, per appearance (tokens.css). */
 const SURFACES = {
@@ -97,6 +98,11 @@ test('the stylesheet covers every non-default accent in light, dark and the dock
     );
     assert.ok(darkPart.includes(`:root[data-accent='${id}']{--accent:${dark.accent};`), id);
   }
+});
+
+test('styles/accent.css is exactly the generated palettes (a file: the mobile CSP)', () => {
+  const squash = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, '');
+  assert.equal(squash(accentCss), squash(accentStylesheet()));
 });
 
 test('nothing paints white text straight onto the accent; it uses --accent-ink', () => {

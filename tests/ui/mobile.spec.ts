@@ -28,7 +28,7 @@ const remote: MobileAgent = {
 };
 async function mock(
   page: import('@playwright/test').Page,
-  options: { failSend?: boolean; privacy?: boolean } = {},
+  options: { failSend?: boolean; privacy?: boolean; accent?: string } = {},
 ) {
   let auth = false;
   const sends: any[] = [];
@@ -49,6 +49,7 @@ async function mock(
         sendEnabled: true,
         at: Date.now(),
         lastSync: Date.now(),
+        ...(options.accent ? { accent: options.accent } : {}),
       });
     if (name === 'targets')
       return reply({ [input.ids[0]]: { canSend: true, desktop: true, queues: false } });
@@ -663,4 +664,14 @@ test('mobile reading labels and controls remain legible in light and dark Englis
       await context.close();
     }
   }
+});
+
+test('the phone page takes the office accent from its state', async ({ page }) => {
+  await mock(page, { accent: 'green' });
+  await login(page);
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'green');
+  const accent = await page.evaluate(() =>
+    getComputedStyle(document.body).getPropertyValue('--accent').trim(),
+  );
+  expect(['#157034', '#3dd068']).toContain(accent);
 });
