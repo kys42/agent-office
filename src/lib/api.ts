@@ -53,6 +53,9 @@ export const api: OfficeAPI = window.office ?? {
   bookmarkById: (id) => rpc('bookmarkById', id),
   // Listed only: the web preview never opens or reads an output (#350).
   outputs: (query) => rpc('outputs', query),
+  brief: (sessionId) => rpc('brief', sessionId),
+  briefRefresh: (sessionId) => rpc('briefRefresh', sessionId),
+  briefUsage: () => rpc('briefUsage'),
   handoff: (id, r) => rpc('handoff', id, r),
   preferences: (p) => rpc('preferences', p),
   subscribe: (cb, since, health) => {

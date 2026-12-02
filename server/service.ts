@@ -19,7 +19,10 @@ import type {
   Snapshot,
   WorkspaceIdentity,
 } from '../src/shared/types.js';
-import { OfficeStore } from './store.js';
+import { OfficeStore, defaultDataDir } from './store.js';
+import { BriefManager } from './brief/manager.js';
+import { internalRunDirs, isInternalRun } from './internal-runs.js';
+import { BRIEF_ENGINES, BRIEF_SECTIONS } from '../src/shared/brief.js';
 import { discover, type SourceFile } from './adapters/files.js';
 import { RecordWindowCache } from './adapters/record-window.js';
 import { parseRecords, hash } from './adapters/normalize.js';
@@ -167,8 +170,27 @@ const viewsSchema = z
       .optional(),
   })
   .strict();
+/** A model name goes into a CLI's argv: letters first, so it can never read as a flag. */
+const briefModelSchema = z
+  .string()
+  .max(80)
+  .regex(/^(?:[A-Za-z0-9][\w.:@/\[\]-]*)?$/);
+const sessionBriefSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    engine: z.enum(BRIEF_ENGINES).optional(),
+    claudeModel: briefModelSchema.optional(),
+    codexModel: briefModelSchema.optional(),
+    minIntervalMinutes: z.number().int().min(1).max(60).optional(),
+    concurrency: z.number().int().min(1).max(2).optional(),
+    noticeSeen: z.boolean().optional(),
+    startCollapsed: z.boolean().optional(),
+    hidden: z.array(z.enum(BRIEF_SECTIONS)).max(BRIEF_SECTIONS.length).optional(),
+  })
+  .strict();
 const prefsSchema = z
   .object({
+    sessionBrief: sessionBriefSchema.optional(),
     paused: z.boolean().optional(),
     privacy: z.boolean().optional(),
     reducedMotion: z.boolean().optional(),
@@ -479,9 +501,38 @@ export class OfficeService extends EventEmitter {
   private unwatchable = new Set<string>();
   /** Parsed live-process records by file name, re-read only when a file moves. */
   private liveFiles = new Map<string, { stamp: string; record: ClaudeProcess | null }>();
+  /** The session brief beta (#462): holds nothing and runs nothing while it is off. */
+  readonly briefs: BriefManager;
+  /** Where the app runs agent CLIs itself: sessions there are never colleagues. */
+  private internalDirs: string[];
   constructor(dir?: string, home = os.homedir()) {
     super();
     this.store = new OfficeStore(dir);
+    const dataDir = dir ?? defaultDataDir();
+    this.internalDirs = internalRunDirs(dataDir);
+    this.briefs = new BriefManager({
+      dataDir,
+      prefs: () => this.store.preferences(),
+      session: (id) => {
+        try {
+          return this.store.get(id);
+        } catch {
+          return null;
+        }
+      },
+    });
+    this.briefs.sync(this.store.preferences());
+    // A brief written, or a run starting or ending, goes out with the office (`briefStamp`).
+    // Several changes at once (many briefs queued together) go out as one office.
+    let briefEmit = false;
+    this.briefs.on('change', () => {
+      if (briefEmit) return;
+      briefEmit = true;
+      setImmediate(() => {
+        briefEmit = false;
+        if (!this.stopped && !this.stopping && !this.closed) this.emitSnapshot();
+      });
+    });
     syncLocale(this.store.preferences().locale);
     const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? path.join(home, '.claude');
     this.live = defaultLiveDeps(path.join(claudeHome, 'sessions'));
@@ -531,6 +582,8 @@ export class OfficeService extends EventEmitter {
         bookmarked: this.store.bookmarkMarks(sessions.map((x) => x.id)),
         bookmarkStamp: this.store.bookmarkStamp(),
         outputStamp: this.store.outputStamp(),
+        // Only while the brief beta is on: off, the office is exactly what it was before it.
+        ...(this.briefs.stamp() !== undefined && { briefStamp: this.briefs.stamp() }),
         lastSync: this.lastSync,
         error: this.error,
         version: this.version,
@@ -593,6 +646,7 @@ export class OfficeService extends EventEmitter {
       this.patchBytes = 0;
     }
     this.emit('snapshot', s, patch);
+    this.briefs.observe(s.sessions, s.notices);
     return s;
   }
   /**
@@ -743,8 +797,9 @@ export class OfficeService extends EventEmitter {
   async shutdown() {
     // No new passes from here; the ones in flight run to their end (and stage what they read).
     this.stopping = true;
+    const briefs = this.briefs.shutdown();
     this.clearTimers();
-    await Promise.allSettled([this.pending, this.hotRun]);
+    await Promise.allSettled([this.pending, this.hotRun, briefs]);
     this.halt();
     this.close();
   }
@@ -757,6 +812,7 @@ export class OfficeService extends EventEmitter {
   }
   private halt() {
     this.stopped = true;
+    void this.briefs.shutdown();
     this.clearTimers();
     this.hotSet.clear();
     this.syncWatches();
@@ -781,6 +837,8 @@ export class OfficeService extends EventEmitter {
   }
   private async collect(): Promise<Snapshot> {
     const prefs = this.store.preferences();
+    // Another collector on the same data may have turned the brief beta on or off.
+    this.briefs.sync(prefs);
     if (prefs.paused) {
       this.connectors = this.connectors.map((c) => ({ ...c, state: 'paused' }));
       for (const c of this.connectors) this.say(c, () => m().server.connector.paused);
@@ -817,7 +875,7 @@ export class OfficeService extends EventEmitter {
             prefs.maxSessions,
             this.clawCache,
           );
-          sessions = r.sessions;
+          sessions = r.sessions.filter((s) => !isInternalRun(s.cwd, this.internalDirs));
           errors = r.errors;
           for (const s of r.sessions) fromDatabase.add(s.id);
         }
@@ -1002,6 +1060,8 @@ export class OfficeService extends EventEmitter {
       // and the lead's transcript can appear after the member's.
       if (s.relation?.team) s = await claudeTeammateLink(s, this.roots.claude);
     }
+    // The app's own summarizer runs (#462) are never colleagues, whatever the provider wrote.
+    if (isInternalRun(s.cwd, this.internalDirs)) return null;
     return s;
   }
   /** Parse cache with a size cap as a safety net; pruning to discovered files keeps it far below. */
@@ -1346,10 +1406,27 @@ export class OfficeService extends EventEmitter {
       case 'identities':
         // Read-only and no more than `detail` already returns, for the desktop's terminal lookup.
         return this.store.identities(z.array(z.string().max(400)).max(500).parse(args[0]));
-      case 'preferences':
-        if (syncLocale(this.store.preferences(prefsSchema.parse(args[0])).locale))
-          this.relocalize();
+      case 'preferences': {
+        const prefs = this.store.preferences(prefsSchema.parse(args[0]));
+        if (syncLocale(prefs.locale)) this.relocalize();
+        this.briefs.sync(prefs);
         return this.emitSnapshot();
+      }
+      // The session brief beta (#462). Off, nothing is read, run or written.
+      case 'brief': {
+        const id = z.string().max(400).parse(args[0]);
+        if (!this.briefs.enabled) return this.briefs.view(id);
+        this.store.get(id); // Visible sessions only (excluded projects, disabled providers).
+        return this.briefs.view(id);
+      }
+      case 'briefRefresh': {
+        const id = z.string().max(400).parse(args[0]);
+        this.store.get(id);
+        this.briefs.refresh(id);
+        return this.briefs.view(id);
+      }
+      case 'briefUsage':
+        return this.briefs.usage();
       case 'search':
         return this.store.search(
           z.string().max(200).parse(args[0]),

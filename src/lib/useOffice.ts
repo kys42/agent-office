@@ -1,3 +1,4 @@
+import { mergeBriefSettings } from '../shared/brief';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import { isRemoteId } from '../shared/federation';
@@ -322,6 +323,9 @@ export function useOffice(
                   ? mergeDeskCustomization(s.preferences.deskAppearance, p.deskAppearance)
                   : s.preferences.deskAppearance,
                 views: p.views ? mergeViews(s.preferences.views, p.views) : s.preferences.views,
+                sessionBrief: p.sessionBrief
+                  ? mergeBriefSettings(s.preferences.sessionBrief, p.sessionBrief)
+                  : s.preferences.sessionBrief,
               },
             })
           : s,

@@ -1,0 +1,1 @@
+{"type": "result", "subtype": "error_max_budget_usd", "is_error": true, "duration_ms": 900, "num_turns": 1, "result": "", "session_id": "00000000-0000-4000-8000-000000000001", "total_cost_usd": 0.51, "usage": {"input_tokens": 100, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 5}}

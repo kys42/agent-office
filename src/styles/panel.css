@@ -1280,3 +1280,409 @@
 .modal .zone-editor-head {
   display: none;
 }
+
+/* Session brief beta (#462): its own side panel. In the big office a column left of the card,
+   over the office; in the card popup a drawer over the card's left side. */
+.brief-side {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg-1);
+  color: var(--text-2);
+  font-size: calc(12.5px * var(--read-scale, 1));
+  animation: brief-in 0.18s var(--ease-out);
+}
+@keyframes brief-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+.brief-beside {
+  top: 0;
+  bottom: 0;
+  right: var(--dock-w);
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  box-shadow: -18px 0 40px -24px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 1100px) {
+  .brief-beside {
+    top: 52px;
+    bottom: 28px;
+  }
+}
+/* Narrow: the card fills the window, so the panel floats over its left side like the drawer. */
+@media (max-width: 860px) {
+  .brief-beside {
+    position: fixed;
+    z-index: 70;
+    top: 60px;
+    bottom: 8px;
+    left: 8px;
+    right: auto;
+    max-width: calc(100vw - 16px);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.45);
+  }
+}
+.dock-card {
+  position: relative;
+}
+.brief-drawer {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 88%;
+  border-right: 1px solid var(--line-2);
+  border-radius: 12px 0 0 12px;
+  box-shadow: 18px 0 40px -18px rgba(0, 0, 0, 0.45);
+  animation-name: brief-drawer-in;
+}
+@keyframes brief-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+.brief-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 1;
+  outline: none;
+}
+.brief-beside .brief-resize {
+  left: -3px;
+}
+.brief-drawer .brief-resize {
+  right: -3px;
+}
+.brief-resize:hover,
+.brief-resize:focus-visible {
+  background: var(--accent-soft);
+}
+.brief-side-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--bar-h, 44px);
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+.brief-side-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.brief-beta {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 16px;
+}
+.brief-side-head .brief-refresh {
+  margin-left: auto;
+}
+.brief-side-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+.brief-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.brief-goal {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-soft), transparent 75%), var(--bg-2);
+  border: 1px solid var(--accent-line);
+}
+.brief-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.brief-goal h3 {
+  margin: 4px 0 6px;
+  color: var(--text);
+  font-size: calc(15px * var(--read-scale, 1));
+  font-weight: 680;
+  line-height: 1.35;
+}
+.brief-meta {
+  color: var(--text-4);
+  font-size: 11px;
+}
+.brief-card {
+  border-radius: 11px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.brief-card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px 8px 12px;
+  color: var(--text);
+  text-align: left;
+}
+.brief-card-head:hover {
+  background: var(--bg-3);
+}
+.brief-card-icon {
+  display: inline-flex;
+  color: var(--text-3);
+}
+.brief-card-title {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 620;
+}
+.brief-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-4);
+  color: var(--text-2);
+  font-size: 10.5px;
+  line-height: 18px;
+  text-align: center;
+}
+.brief-card-chevron {
+  color: var(--text-4);
+  transition: transform 0.15s var(--ease-out);
+}
+.brief-card-head[aria-expanded='false'] .brief-card-chevron {
+  transform: rotate(-90deg);
+}
+.brief-card-body {
+  padding: 0 12px 10px;
+  line-height: 1.45;
+}
+.brief-card.tone-ask {
+  border-color: color-mix(in srgb, var(--st-call) 45%, var(--line));
+  background: color-mix(in srgb, var(--st-call) 9%, var(--bg-2));
+}
+.brief-card.tone-ask .brief-card-icon {
+  color: var(--st-call);
+}
+.brief-card.tone-ask .brief-count {
+  background: var(--st-call);
+  color: #fff;
+}
+.brief-status {
+  margin: 0;
+}
+.brief-list {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.brief-list li + li,
+.brief-checklist li + li {
+  margin-top: 4px;
+}
+.brief-list.is-answered {
+  margin-top: 4px;
+  color: var(--text-4);
+  text-decoration: line-through;
+}
+.brief-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brief-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.brief-checklist svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text-3);
+}
+.brief-checklist li.is-done {
+  color: var(--text-4);
+}
+.brief-checklist li.is-done .brief-text {
+  text-decoration: line-through;
+}
+.brief-checklist li.is-done svg {
+  color: var(--st-done);
+}
+.brief-text {
+  cursor: default;
+}
+.brief-text.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+.brief-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brief-chips li {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+}
+.brief-card-refs .output-chips {
+  margin: 0 0 6px;
+}
+.brief-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.brief-none {
+  margin: 0;
+  color: var(--text-3);
+}
+.brief-more {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.brief-more:hover {
+  color: var(--text);
+}
+.brief-running,
+.brief-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.brief-error {
+  color: var(--st-error);
+  background: color-mix(in srgb, var(--st-error) 10%, var(--bg-2));
+}
+.brief-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+.brief-empty b {
+  color: var(--text);
+}
+.brief-empty p {
+  margin: 0;
+  max-width: 240px;
+  line-height: 1.45;
+}
+.brief-toggle.is-on {
+  color: var(--accent);
+}
+
+/* Settings › 기록 › 세션 브리핑 (#462) */
+.brief-settings .brief-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.brief-settings .brief-row select,
+.brief-settings .brief-model {
+  min-width: 140px;
+}
+.brief-settings .brief-model[aria-invalid='true'] {
+  border-color: var(--st-error);
+}
+.brief-display {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.brief-display legend {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.brief-display label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.brief-usage {
+  margin-top: 12px;
+}
+.brief-usage p {
+  margin: 2px 0 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.brief-usage table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.brief-usage th,
+.brief-usage td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.brief-usage th {
+  color: var(--text-2);
+}
+.brief-notice p {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+
+.brief-notice-engine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}

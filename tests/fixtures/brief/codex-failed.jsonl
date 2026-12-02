@@ -1,0 +1,4 @@
+{"type": "thread.started", "thread_id": "x"}
+{"type": "turn.started"}
+{"type": "error", "message": "stream disconnected"}
+{"type": "turn.failed", "error": {"message": "unexpected status 401 Unauthorized"}}

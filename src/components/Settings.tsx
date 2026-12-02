@@ -9,6 +9,7 @@ import { zoneLabel } from '../shared/zones';
 import { MobileSettings } from './MobileSettings';
 import { FederationSettings } from './FederationSettings';
 import { AppHealth } from './AppHealth';
+import { BriefSettings } from './BriefSettings';
 import { BuiltinTerminals } from './BuiltinTerminals';
 import { BUILTIN_SLEEP_MINUTES, builtinSleepMinutes } from '../shared/term-list';
 import { daemonUpdateMode } from '../shared/term-daemon';
@@ -1636,6 +1637,13 @@ export function Settings({
           ))}
         </div>
       </section>
+      <BriefSettings
+        value={p.sessionBrief}
+        stamp={snapshot.briefStamp}
+        active={category === 'records'}
+        demo={demo}
+        onPrefs={onPrefs}
+      />
       <section className="settings-section mcp-card" data-guide-section="mcp" tabIndex={-1}>
         <span className="eyebrow">MEMORY, WITH YOUR AGENTS</span>
         <h2>{s.mcp.title}</h2>
