@@ -49,9 +49,10 @@ export interface BriefEngineAdapter {
  * would drop that routing and send the conversation to the default provider instead.
  */
 export function codexCustomRouting(toml: string): boolean {
-  return /^\s*(model_provider|openai_base_url|chatgpt_base_url|profile)\s*=|^\s*\[(model_providers|profiles)[.\]]|^\s*base_url\s*=/m.test(
-    toml,
-  );
+  // Bare, quoted or dotted keys (`model_provider =`, `"openai_base_url" =`,
+  // `model_providers.x.base_url =`) and table headers (`[model_providers.x]`, `[profiles.x]`).
+  const key = String.raw`["']?(model_provider|openai_base_url|chatgpt_base_url|base_url|profile|model_providers|profiles)["']?`;
+  return new RegExp(String.raw`^\s*(${key}\s*[=.]|\[\s*${key}\s*[.\]])`, 'm').test(toml);
 }
 const NO_USAGE: BriefUsage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: null };
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
@@ -195,7 +196,14 @@ export const codexEngine: BriefEngineAdapter = {
   // A config.toml that routes to another provider: refuse rather than send to the default one.
   async preflight(env, home) {
     const file = path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml');
-    const toml = await readFile(file, 'utf8').catch(() => '');
+    let toml: string;
+    try {
+      toml = await readFile(file, 'utf8');
+    } catch (e) {
+      // No config: the default provider is the person's own. Unreadable: not known, so not sent.
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      return 'codex-provider';
+    }
     return codexCustomRouting(toml) ? 'codex-provider' : null;
   },
   // No separate system prompt in `codex exec`: the instructions lead the data.

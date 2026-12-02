@@ -28,8 +28,10 @@ export const BRIEF_SECTIONS = [
 export type BriefSection = (typeof BRIEF_SECTIONS)[number];
 
 export interface SessionBriefSettings {
-  enabled: boolean;
-  engine: BriefEngine;
+  /** Missing: off. */
+  enabled?: boolean;
+  /** Missing: Claude Code. */
+  engine?: BriefEngine;
   /** `--model` for Claude Code. Missing: `haiku`. */
   claudeModel?: string;
   /** `--model` for Codex. Missing or empty: the CLI's own default. */
@@ -64,6 +66,16 @@ export const BRIEF_CONCURRENCY = 1;
 /** A run that takes longer is stopped. */
 export const BRIEF_TIMEOUT_MS = 120_000;
 
+/**
+ * A change merged into the saved settings: a screen sends only the fields it changed, so an
+ * older copy of the rest (another window turned the beta off meanwhile) never comes back.
+ */
+export function mergeBriefSettings(
+  saved: SessionBriefSettings | undefined,
+  patch: SessionBriefSettings,
+): SessionBriefSettings {
+  return { ...saved, ...patch };
+}
 /** The settings with every default filled in. */
 export function briefSettings(value: Partial<SessionBriefSettings> | undefined) {
   const engine: BriefEngine = BRIEF_ENGINES.includes(value?.engine as BriefEngine)
@@ -534,11 +546,20 @@ export const averageInput = (t: BriefUsageTotals) =>
 export const briefMessages = (events: readonly OfficeEvent[]) =>
   conversationEvents(events.filter((e) => isBriefTrigger(e) && e.text.trim()));
 /**
+ * User-role records that are not the person's words: a Codex `!` shell command with its output
+ * (`<user_shell_command>`), Claude Code's `!` bash and local command output, and the context and
+ * instruction blocks a CLI injects. Never sent, never a trigger.
+ */
+const SOURCE_ENVELOPE =
+  /^\s*<(user_shell_command|environment_context|user_instructions|turn_aborted|local-command-stdout|local-command-stderr|command-name|command-message|bash-input|bash-stdout|bash-stderr)\b/;
+/**
  * The events a brief follows: the person's message, and the agent's answer with completion
  * evidence (`final`). A turn still at work is never briefed as if it had ended.
  */
 export const isBriefTrigger = (e: OfficeEvent) =>
-  e.kind === 'user' || (e.kind === 'assistant' && e.phase === 'final');
+  (e.kind === 'user' && !SOURCE_ENVELOPE.test(e.text)) ||
+  (e.kind === 'assistant' && e.phase === 'final');
+
 /** The newest event a brief follows, or null when the session has none. */
 export function latestBriefMessage(events: readonly OfficeEvent[]) {
   const all = briefMessages(events);

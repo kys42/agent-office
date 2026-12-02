@@ -43,8 +43,8 @@ export function BriefSettings({
   const s = t.brief.settings;
   const resolved = briefSettings(value);
   const current: SessionBriefSettings = { enabled: false, engine: 'claude', ...value };
-  const save = (patch: Partial<SessionBriefSettings>) =>
-    onPrefs({ sessionBrief: { ...current, ...patch } });
+  // Only what changed: the store merges it into the saved settings (never this window's copy).
+  const save = (patch: SessionBriefSettings) => onPrefs({ sessionBrief: patch });
   const [asking, setAsking] = useState(false);
   // The engine the note asks about: chosen before anything is sent.
   const [consentEngine, setConsentEngine] = useState<BriefEngine>('claude');

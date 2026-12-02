@@ -1,3 +1,4 @@
+import { mergeBriefSettings } from '../src/shared/brief.js';
 import { NoticeIndex, prepareNoticeIndex, type NoticeLatestCache } from './notice-index.js';
 import { summarizeCost } from './pricing.js';
 import {
@@ -233,7 +234,11 @@ export class OfficeStore {
         ? mergeDeskCustomization(prefs.deskAppearance, patch.deskAppearance)
         : prefs.deskAppearance;
       const views = patch.views ? mergeViews(prefs.views, patch.views) : prefs.views;
+      const sessionBrief = patch.sessionBrief
+        ? mergeBriefSettings(prefs.sessionBrief, patch.sessionBrief)
+        : prefs.sessionBrief;
       Object.assign(prefs, patch, { petAppearance, deskAppearance, views });
+      if (sessionBrief) prefs.sessionBrief = sessionBrief;
       if (!views) delete prefs.views;
       if (patch.excludedProjects)
         prefs.excludedProjects = [...new Set(patch.excludedProjects.map(canonicalProject))];

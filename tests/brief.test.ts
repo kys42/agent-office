@@ -1303,3 +1303,65 @@ test('an empty first answer leaves no brief, so a manual refresh can try again',
   await flush();
   assert.equal(calls.length, 2);
 });
+
+// ── Sixth review ─────────────────────────────────────────────────────────────
+
+test('shell commands and injected blocks in user records are never sent or followed', () => {
+  const events = [
+    event('u1', 1000, 'user', 'fix the login'),
+    event(
+      'sh',
+      1500,
+      'user',
+      '<user_shell_command>\n<command>cat .env</command>\n<result>SECRET=1</result>\n</user_shell_command>',
+    ),
+    event('env', 1600, 'user', '<environment_context>cwd</environment_context>'),
+    event('bash', 1700, 'user', '<bash-stdout>secret output</bash-stdout>'),
+  ];
+  const input = buildBriefInput({ events, previous: null, locale: 'en' })!;
+  assert.equal(input.messages, 1);
+  assert.doesNotMatch(input.prompt, /cat \.env|SECRET|cwd|secret output/);
+  assert.equal(input.source.id, 'u1');
+});
+
+test('codex routing check: quoted and dotted keys count; an unreadable config is not safe', async () => {
+  for (const toml of [
+    '"openai_base_url" = "https://proxy.example"',
+    "'model_provider' = 'x'",
+    'model_providers.local.base_url = "http://localhost"',
+    '[ model_providers.local ]',
+  ])
+    assert.equal(codexCustomRouting(toml), true, toml);
+  assert.equal(codexEngine.preflight !== undefined, true);
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-cfg-'));
+  assert.equal(await codexEngine.preflight!({ CODEX_HOME: path.join(temp, 'none') }, temp), null);
+  // A directory where the file should be: unreadable, so refused.
+  await mkdir(path.join(temp, 'bad', 'config.toml'), { recursive: true });
+  assert.equal(
+    await codexEngine.preflight!({ CODEX_HOME: path.join(temp, 'bad') }, temp),
+    'codex-provider',
+  );
+});
+
+test('a settings edit merges into the saved settings: an older copy never turns briefs back on', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-merge-'));
+  const service = new OfficeService(path.join(temp, 'data'), temp);
+  service.store.preferences({ enabledProviders: [] });
+  try {
+    await service.call('preferences', [
+      { sessionBrief: { enabled: true, engine: 'codex', noticeSeen: true } },
+    ]);
+    // Another window turned it off; this one then changes a display option.
+    await service.call('preferences', [{ sessionBrief: { enabled: false } }]);
+    await service.call('preferences', [{ sessionBrief: { startCollapsed: true } }]);
+    assert.deepEqual(service.store.preferences().sessionBrief, {
+      enabled: false,
+      engine: 'codex',
+      noticeSeen: true,
+      startCollapsed: true,
+    });
+    assert.equal(service.briefs.enabled, false);
+  } finally {
+    service.stop();
+  }
+});

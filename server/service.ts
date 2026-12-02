@@ -177,8 +177,8 @@ const briefModelSchema = z
   .regex(/^(?:[A-Za-z0-9][\w.:@/\[\]-]*)?$/);
 const sessionBriefSchema = z
   .object({
-    enabled: z.boolean(),
-    engine: z.enum(BRIEF_ENGINES),
+    enabled: z.boolean().optional(),
+    engine: z.enum(BRIEF_ENGINES).optional(),
     claudeModel: briefModelSchema.optional(),
     codexModel: briefModelSchema.optional(),
     minIntervalMinutes: z.number().int().min(1).max(60).optional(),

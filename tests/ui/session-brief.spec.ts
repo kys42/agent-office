@@ -69,7 +69,11 @@ async function bridge(page: Page, snapshot: Snapshot) {
         },
         preferences: async (p: any) => {
           w.saved.push(p);
-          w.fixture.preferences = { ...w.fixture.preferences, ...p };
+          // Like the store: a brief change merges into the saved settings.
+          const sessionBrief = p.sessionBrief
+            ? { ...w.fixture.preferences.sessionBrief, ...p.sessionBrief }
+            : w.fixture.preferences.sessionBrief;
+          w.fixture.preferences = { ...w.fixture.preferences, ...p, sessionBrief };
           w.publish();
           return structuredClone(w.fixture);
         },
