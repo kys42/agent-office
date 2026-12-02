@@ -90,6 +90,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  Notification,
   Tray,
   Menu,
   nativeImage,
@@ -2052,15 +2053,56 @@ function setupIPC() {
   });
   // Settings › General › Updates (default on). Off: no request leaves the app. Before the first
   // pushed snapshot the collector is asked, so a launch never checks while the setting is off.
+  let macBuild;
+  if (process.platform === 'darwin') {
+    try {
+      const metadata = JSON.parse(
+        readFileSync(path.join(process.resourcesPath, 'release.json'), 'utf8'),
+      );
+      macBuild = {
+        ...buildDetails(metadata),
+        arch: process.arch,
+        preview: metadata.channel === 'preview',
+      };
+    } catch {
+      macBuild = { commit: null, builtAt: null, arch: process.arch, preview: false };
+    }
+  }
   const latestRelease = startupRelease(
     app.getVersion(),
     async () => (delivery.latest ?? ((await bridge.call('snapshot')) as Snapshot))?.preferences,
+    fetch,
+    macBuild,
   );
-  ipcMain.handle('office:startup-release', (e) => {
+  let notifiedRelease: string | undefined;
+  ipcMain.handle('office:startup-release', async (e, manual, skipped) => {
     trusted(e);
-    if (e.sender !== main?.webContents || !app.isPackaged || quiet || recordNotifications)
+    if (
+      (e.sender !== main?.webContents && e.sender !== settingsWindow?.webContents) ||
+      !app.isPackaged ||
+      quiet ||
+      recordNotifications
+    )
       return null;
-    return latestRelease();
+    const release = await latestRelease(manual === true);
+    if (
+      release &&
+      !manual &&
+      main &&
+      !onScreen(main) &&
+      release.version !== skipped &&
+      release.version !== notifiedRelease &&
+      Notification.isSupported()
+    ) {
+      notifiedRelease = release.version;
+      const note = new Notification({
+        title: app.getName(),
+        body: m().app.releaseNotice.available(release.version),
+      });
+      note.on('click', () => showMain(undefined, { keepDock: true }));
+      note.show();
+    }
+    return release;
   });
   // Whether this page's window is on screen right now (the page also hears each change).
   ipcMain.handle('office:visible', (e) => {

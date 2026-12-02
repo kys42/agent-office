@@ -87,3 +87,27 @@ test('the renderer and main read the setting the same way', () => {
   assert.equal(wantsReleaseCheck({ startupUpdateCheck: true }), true);
   assert.equal(wantsReleaseCheck({ startupUpdateCheck: false }), false);
 });
+
+test('Mac previews find a newer same-version DMG for this architecture and skip the installed build', async () => {
+  const dmg = 'Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg';
+  const result = {
+    ...published,
+    tag_name: 'v0.1.0-preview.1',
+    prerelease: true,
+    published_at: '2026-11-30T16:09:52Z',
+    assets: [{ name: dmg, state: 'uploaded' }],
+  };
+  const mac = { arch: 'arm64', preview: true, builtAt: '2026-11-15T10:00:00Z', commit: 'abcdef0' };
+  const fetchRelease = async () => Response.json([result]);
+  assert.equal(
+    (await startupRelease('0.1.0', on, fetchRelease, mac)())?.url,
+    'https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/' + dmg,
+  );
+  for (const change of [
+    { arch: 'x64' },
+    { preview: false },
+    { commit: 'a32ca77' },
+    { builtAt: '2026-12-01T00:00:00Z' },
+  ])
+    assert.equal(await startupRelease('0.1.0', on, fetchRelease, { ...mac, ...change })(), null);
+});
