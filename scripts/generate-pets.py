@@ -249,9 +249,55 @@ def sheet(render, states, size=32):
             result.paste(render(state, frame), (frame * size, row * size))
     return result
 
+COLLEAGUES = ('calico', 'tux', 'otter', 'bud')
+
+def colleague_frame(portrait, state, frame):
+    canvas = Image.new('RGBA', (128, 128))
+    dx, dy = pose(state, frame, '')
+    width, height = portrait.size
+    if state.startswith('walk') or state == 'leave':
+        width -= (0, 3, 0, 3)[frame]
+    if state == 'sleep':
+        height -= 12
+    if state == 'work':
+        height -= (0, 3, 0, 3)[frame]
+    body = portrait.resize((width, height), Image.Resampling.NEAREST)
+    canvas.alpha_composite(body, ((128 - width) // 2 + dx * 4, 121 - height + dy * 4))
+    props = Canvas()
+    if state == 'sleep':
+        props.pattern(25, 4 + frame % 2, ['xxx', '..x', '.x.', 'xxx'], {'x': CREAM})
+    elif state == 'done':
+        props.pattern(26, 5 + frame % 2, ['.x.', 'xxx', '.x.'], {'x': (255, 209, 98)})
+    elif state == 'call':
+        props.pattern(26, 5 + frame % 2, ['x', 'x', '.', 'x'], {'x': PINK})
+    canvas.alpha_composite(props.image().resize((128, 128), Image.Resampling.NEAREST))
+    return canvas
+
+def generate_colleagues():
+    for name in COLLEAGUES:
+        portrait = Image.open(ROOT / 'references/pets/office-colleagues' / f'{name}.png').convert('RGBA')
+        for color in ['original', *COLORS]:
+            art = portrait
+            if color != 'original':
+                art = portrait.copy()
+                tint = COLORS[color][0]
+                art.putdata([
+                    (*[round(v * .65 + t * .35) for v, t in zip((r, g, b), tint)], a)
+                    if max(r, g, b) > 65 and min(r, g, b) < 230 else (r, g, b, a)
+                    for r, g, b, a in portrait.getdata()
+                ])
+            stem = name if color == 'original' else f'{name}-{color}'
+            for suffix, states in [('', STATES), ('_walk', WALKS)]:
+                sheet(lambda state, frame: colleague_frame(art, state, frame), states, 128).save(OUT / f'{stem}{suffix}.png')
+        for accessory in ['beret', 'crown', 'sprout', 'ribbon', 'glasses']:
+            for suffix, states in [('', STATES), ('_walk', WALKS)]:
+                sheet(lambda state, frame: wardrobe(name, state, frame, accessory), states).save(OUT / 'wardrobe' / f'{name}-{accessory}{suffix}.png')
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     (OUT / 'wardrobe').mkdir(exist_ok=True)
+    generate_colleagues()
     # Regenerate alternate palettes from drawing instructions, never hue-shift props or eyes.
     for name, native in original.SPECIES.items():
         if name == 'gemini': continue
