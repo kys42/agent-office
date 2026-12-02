@@ -365,6 +365,7 @@ test('Isolated local collector reports all providers without opening personal re
   expect(response.ok()).toBeTruthy();
   const { result } = await response.json();
   expect(result.connectors.map((c: any) => c.provider).sort()).toEqual([
+    'antigravity',
     'claude',
     'codex',
     'openclaw',

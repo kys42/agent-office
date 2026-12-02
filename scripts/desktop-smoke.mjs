@@ -92,6 +92,7 @@ try {
       CLAUDE_CONFIG_DIR: sources.claude,
       CODEX_HOME: sources.codex,
       OPENCLAW_STATE_DIR: sources.openclaw,
+      AGENT_OFFICE_GEMINI_DIR: path.join(sources.openclaw, '..', 'gemini'),
     },
   });
   const page = await app.firstWindow();

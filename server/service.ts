@@ -495,7 +495,8 @@ export class OfficeService extends EventEmitter {
       codex: path.join(process.env.CODEX_HOME ?? path.join(home, '.codex'), 'sessions'),
       openclaw: path.join(process.env.OPENCLAW_STATE_DIR ?? path.join(home, '.openclaw'), 'agents'),
       // The surfaces' folders under it (src/shared/antigravity.ts); nothing else there is read.
-      antigravity: path.join(home, '.gemini'),
+      // AGENT_OFFICE_GEMINI_DIR points tests at a folder of their own (agy has no home variable).
+      antigravity: process.env.AGENT_OFFICE_GEMINI_DIR ?? path.join(home, '.gemini'),
     };
     this.connectors = PROVIDER_IDS.map((provider) => ({
       provider,

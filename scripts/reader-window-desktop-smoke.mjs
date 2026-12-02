@@ -83,6 +83,7 @@ try {
       CLAUDE_CONFIG_DIR: claude,
       CODEX_HOME: path.join(temp, 'codex'),
       OPENCLAW_STATE_DIR: path.join(temp, 'openclaw'),
+      AGENT_OFFICE_GEMINI_DIR: path.join(path.join(temp, 'openclaw'), '..', 'gemini'),
     },
   });
   const page = await app.firstWindow();
