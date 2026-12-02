@@ -176,8 +176,11 @@ export type Request =
   | { op: 'screen'; sessionId: string }
   | { op: 'resize'; sessionId: string; cols: number; rows: number }
   | { op: 'kill'; sessionId: string; signal?: string }
-  /** Ends every session and stops the daemon. */
-  | { op: 'shutdown' };
+  /**
+   * Ends every session and stops the daemon. `pid` / `allow` (#458): refused (`refused`) unless
+   * this is that daemon and every live session is in `allow`. A daemon from before ignores them.
+   */
+  | { op: 'shutdown'; pid?: number; allow?: string[] };
 
 export type RequestMessage = Request & { t: 'req'; id: number };
 
@@ -191,7 +194,8 @@ export type ErrorCode =
   | 'spawn-failed'
   | 'unavailable'
   | 'limit'
-  | 'closed';
+  | 'closed'
+  | 'refused';
 
 export type ResponseMessage =
   | { t: 'res'; id: number; ok: true; result: unknown }

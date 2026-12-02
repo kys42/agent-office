@@ -95,18 +95,22 @@ export function daemonPids(table: string, socket: string, known?: number): numbe
     const match = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (match) rows.push({ pid: Number(match[1]), command: match[2] });
   }
-  // A terminal host by what it runs: its process title, or (before the title is set, or run
-  // from source) its entry script. Never a mere mention of "term-host" in some other command.
-  const host = (command: string) =>
-    /^agent-office-term-host(\s|$)/.test(command) ||
-    /(^|\s|\/)term-host\.cjs(\s|$)/.test(command) ||
-    /(^|\s|\/)term-host\/daemon\.ts(\s|$)/.test(command);
+  // A terminal host by its process title (`agent-office-term-host`, with its socket since #458).
+  const titled = (command: string) => /^agent-office-term-host(\s|$)/.test(command);
+  // Run from source or before the title is set: its entry script as the first argument after
+  // the runtime's options. Only together with this socket (an editor showing the file is not).
+  const scripted = (command: string) =>
+    /\s(--[\w-]+(=\S+)?\s+|--import\s+\S+\s+)*\S*(\/term-host\.cjs|\/term-host\/daemon\.ts)(\s|$)/.test(
+      command,
+    );
   // Its title (or, from source, its arguments) names its socket: `… --socket <path>`.
   const ours = (command: string) => `${command} `.includes(` --socket ${socket} `);
   const named = (command: string) => / --socket /.test(command);
+  const host = (command: string) => titled(command) || (scripted(command) && ours(command));
   if (known) {
-    // The pid it reported, unless that process is gone (never a stranger found by socket
-    // instead: that may be a new daemon), now serves another socket, or is no daemon.
+    // The pid it reported, only while that process is still a terminal host of this socket
+    // (a title without one is an earlier daemon's). Gone or anything else: nothing — never a
+    // stranger found by the socket instead, which may be a new daemon.
     const row = rows.find((r) => r.pid === known);
     return row && host(row.command) && (!named(row.command) || ours(row.command)) ? [known] : [];
   }
@@ -126,6 +130,8 @@ export class DaemonControl {
   readonly handover: DaemonHandover;
   readonly health: TermHealth;
   private readonly failures = new Map<string, LaunchFailure>();
+  /** Sessions the person ended (종료): their quick end is no failure. */
+  private readonly requested = new Set<string>();
   private readonly now: () => number;
   private looked = false;
   /** Built-in launches between their preflight and their session's creation. */
@@ -138,7 +144,7 @@ export class DaemonControl {
     this.now = deps.now ?? Date.now;
     this.handover = new DaemonHandover({
       ...deps.handover,
-      shutdown: () => this.stop(false),
+      shutdown: (allow) => this.stop(false, allow),
       quiesce: () => this.quiet(),
       now: this.now,
     });
@@ -175,11 +181,26 @@ export class DaemonControl {
    * Stops the old daemon by asking it. Ending its process (`kill`) only for a daemon confirmed
    * not answering for a while, on the person's restart: never for one that may be busy.
    */
-  private async stop(kill: boolean): Promise<boolean> {
+  private async stop(kill: boolean, allow?: string[]): Promise<boolean> {
     this.health.expectStop();
-    let gone = await this.deps.builtin.shutdown().catch(() => false);
+    const pid = this.health.health.pid;
+    // Only the daemon planned for, and only with the sessions planned for (it refuses else).
+    let gone = await this.deps.builtin
+      .shutdown(undefined, allow && pid !== undefined ? { pid, allow } : undefined)
+      .catch(() => false);
     if (!gone && kill && this.health.unresponsive) gone = await this.deps.terminate();
     // Stopped on purpose: no longer "disconnected" (a crash said before is settled).
+    if (gone) this.health.settle();
+    return gone;
+  }
+
+  /**
+   * Ends a daemon confirmed not answering (the person's restart), by its process only: no
+   * shutdown request, which a daemon that recovered meanwhile would take with all its sessions.
+   */
+  private async terminateStuck(): Promise<boolean> {
+    this.health.expectStop();
+    const gone = await this.deps.terminate();
     if (gone) this.health.settle();
     return gone;
   }
@@ -301,7 +322,12 @@ export class DaemonControl {
         cancelId: 0,
       });
       if (answer !== 1) return { done: false, note: '' };
-      const gone = await this.stop(true);
+      // The dialog may have stayed open: a daemon answering now (recovered or replaced) is
+      // never force-ended; it is updated the usual way instead.
+      const now = await this.health.look();
+      if (now.state === 'current' || now.state === 'outdated' || !this.health.unresponsive)
+        return { done: false, note: t.answersAgain };
+      const gone = await this.terminateStuck();
       await this.health.look().catch(() => undefined);
       this.syncTray();
       return { done: gone, note: gone ? t.updated(0) : t.updateFailed };
@@ -422,7 +448,11 @@ export class DaemonControl {
     const said = {
       outdated: {
         title: t.notifyOutdated,
-        body: this.mode() === 'auto' ? t.notifyOutdatedAuto : t.notifyOutdatedBody,
+        // Promised only when it will: auto, allowed here, and a reason it acts on by itself.
+        body:
+          this.mode() === 'auto' && this.autoAllowed() && updatesByItself(health.reasons)
+            ? t.notifyOutdatedAuto
+            : t.notifyOutdatedBody,
       },
       crashed: { title: t.notifyCrashed, body: t.notifyCrashedBody },
       lost: { title: t.notifyLost, body: t.notifyLostBody },
@@ -461,28 +491,35 @@ export class DaemonControl {
    * to leave the launch. Answers a release the launch calls once its session is created (or
    * failed): a handover waits for launches under way, as launches wait for a handover.
    */
-  async preflight(target: LaunchTarget, ask: Ask | null): Promise<() => void> {
+  async preflight(
+    target: LaunchTarget,
+    ask: Ask | null,
+  ): Promise<{ release: () => void; waited: boolean }> {
     // Nothing starts while a handover runs: it would start in the daemon about to stop.
+    let waited = this.handover.busy;
     await this.handover.settled();
     // Sessions a handover moved, woken back where they were: no check, no handover again.
-    if (!this.handover.restoring) await this.check(target, ask);
+    if (!this.handover.restoring && (await this.check(target, ask))) waited = true;
+    if (this.handover.busy) waited = true;
     await this.handover.settled();
     this.launching++;
     let released = false;
-    return () => {
+    const release = () => {
       if (released) return;
       released = true;
       this.launching--;
       if (!this.launching) for (const resolve of this.launched.splice(0)) resolve();
     };
+    return { release, waited };
   }
 
-  private async check(target: LaunchTarget, ask: Ask | null): Promise<void> {
-    if (this.deps.platform !== 'darwin') return;
+  /** The protected-folder check; answers whether it waited (a handover, a dialog). */
+  private async check(target: LaunchTarget, ask: Ask | null): Promise<boolean> {
+    if (this.deps.platform !== 'darwin') return false;
     const folder = protectedFolder(target.cwd, this.deps.home);
-    if (!folder) return;
+    if (!folder) return false;
     const health = await this.health.look().catch(() => null);
-    if (health?.state !== 'outdated') return;
+    if (health?.state !== 'outdated') return false;
     const t = m().termDaemon;
     if (this.mode() === 'auto' && updatesByItself(health.reasons) && this.autoAllowed()) {
       // By itself only when every session has been quiet as long as an automatic one needs.
@@ -492,11 +529,11 @@ export class DaemonControl {
           deferWake: true,
           auto: true,
         });
-        if (result.done) return;
+        if (result.done) return true;
       }
     }
     // A remote office's launch never asks anything on this computer: it goes ahead.
-    if (!ask || target.background) return;
+    if (!ask || target.background) return false;
     const answer = await ask({
       type: 'warning',
       title: t.preflightTitle,
@@ -506,10 +543,11 @@ export class DaemonControl {
       defaultId: 2,
       cancelId: 0,
     });
-    if (answer === 1) return;
+    if (answer === 1) return true;
     if (answer !== 2) throw new Error(t.preflightCancelled);
     const result = await this.update(ask, { deferWake: true });
     if (!result.done) throw new Error(result.note || t.preflightCancelled);
+    return true;
   }
 
   /**
@@ -517,6 +555,7 @@ export class DaemonControl {
    * is not kept any more). Kept once found: the card and the launch say the same.
    */
   async diagnose(session: string): Promise<LaunchFailure | null> {
+    if (this.requested.has(session)) return null;
     const known = this.failures.get(session);
     if (known) return known;
     const last = await this.deps.builtin.lastScreen(session).catch(() => null);
@@ -548,6 +587,20 @@ export class DaemonControl {
     const failure = await this.diagnose(session);
     if (!failure) return null;
     return this.deps.prefs()?.privacy ? hiddenFailure(failure) : failure;
+  }
+
+  /** The person ended this session (종료): a quick end of it is never a launch failure. */
+  endedOnRequest(session: string) {
+    this.requested.add(session);
+    for (const id of this.requested) {
+      if (this.requested.size <= 100) break;
+      this.requested.delete(id);
+    }
+  }
+
+  /** Whether the person ended it. */
+  endedByRequest(session: string) {
+    return this.requested.has(session);
   }
 
   /** A failure already found for this session (a list row's badge), without reading anything. */

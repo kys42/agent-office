@@ -83,8 +83,11 @@ export interface HandoverDeps {
     force: boolean,
     quietMs: number,
   ): Promise<boolean>;
-  /** Stops the old daemon (ending whatever still runs there); answers whether it is gone. */
-  shutdown(): Promise<boolean>;
+  /**
+   * Stops the old daemon (ending whatever still runs there); answers whether it is gone. `allow`:
+   * the live sessions it may end (moved, or agreed to): it refuses when any other runs.
+   */
+  shutdown(allow: string[]): Promise<boolean>;
   /**
    * Resolves once no built-in launch is under way (one started before the handover must finish
    * creating its session before the plan is taken; new ones wait for `settled`).
@@ -244,12 +247,11 @@ export class DaemonHandover {
           if (await this.deps.handOver(s.id, this.deps.view(s.id), force, quietMs)) {
             moved++;
             ended.add(s.id);
-          } else if (!force) throw new SleepError('active');
-          else lost++;
+          } else throw new SleepError('active');
         } catch (error) {
-          // Changed since the plan (it became busy, it printed): never ended without asking.
-          if (!force) return blocked(plan, moved, (error as Error).message);
-          lost++;
+          // Changed since the plan (it became busy, it printed), or not recorded to come back:
+          // never ended without asking (consent to interrupt is no consent to lose it).
+          return blocked(plan, moved, (error as Error).message);
         }
       }
       // The last look: every live session left is one the person agreed to end.
@@ -259,7 +261,9 @@ export class DaemonHandover {
         (left ?? []).some((c) => c.live && !ended.has(c.id) && !agreed(c.id))
       )
         return blocked(plan, moved, 'changed');
-      if (!(await this.deps.shutdown())) {
+      if (
+        !(await this.deps.shutdown([...ended, ...[...consented].filter((id) => !ended.has(id))]))
+      ) {
         this.lastError = 'shutdown';
         // The old daemon still runs: what moved comes back there.
         restore = moved > 0;
@@ -308,9 +312,12 @@ export class DaemonHandover {
 
   /** The waiting handover, when nothing waits any more (a look now and then); else null. */
   async tick(): Promise<HandoverResult | null> {
-    if (!this.waiting || this.running || this.waking) return null;
-    const { consented, quietMs } = this.waiting;
+    const waiting = this.waiting;
+    if (!waiting || this.running || this.waking) return null;
+    const { consented, quietMs } = waiting;
     const plan = await this.plan(quietMs).catch(() => null);
+    // Stopped (기다리지 않기) or replaced while it looked: that wait is over.
+    if (this.waiting !== waiting) return null;
     if (!plan || !planAllowed(plan, consented)) return null;
     return this.run({ consented, quietMs });
   }

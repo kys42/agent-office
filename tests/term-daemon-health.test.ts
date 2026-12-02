@@ -836,7 +836,7 @@ test('a waiting handover keeps the quiet it was chosen with', async () => {
 
 test('a handover waits for a launch under way, and a launch waits for a handover', async () => {
   const c = control({ list: listing({ execPath: '/x' }) });
-  const release = await c.control.preflight(
+  const { release } = await c.control.preflight(
     { kind: 'new', provider: 'claude', cwd: '/w' } as never,
     c.ask,
   );
@@ -1090,4 +1090,144 @@ test('an ended row resumes (이어서 다시 열기) or is closed (닫기); an a
   assert.deepEqual(done, ['reopen:ao-3', 'dismiss:ao-3']);
   assert.deepEqual(parseBuiltinAction('ao-3', 'reopen'), { session: 'ao-3', action: 'reopen' });
   assert.deepEqual(parseBuiltinAction('ao-3', 'dismiss'), { session: 'ao-3', action: 'dismiss' });
+});
+
+test('forced, a resumable session that could not be recorded is not lost: nothing stops', async () => {
+  const work = candidate({ id: 'ao-2', conversations: [{ ...conversation, status: 'work' }] });
+  const { deps, calls } = handoverDeps([candidate(), work]);
+  const original = deps.handOver;
+  deps.handOver = async (id, view, force, quietMs) =>
+    id === 'ao-2' ? false : original(id, view, force, quietMs);
+  const result = await new DaemonHandover(deps).run({ force: true, consented: new Set(['ao-2']) });
+  assert.equal(result.state, 'blocked');
+  assert.ok(!calls.includes('shutdown'));
+});
+
+test('a wait stopped while it looked does not go ahead', async () => {
+  const { deps, calls } = handoverDeps([]);
+  let handover!: DaemonHandover;
+  deps.look = async () => {
+    handover.cancel();
+    return [candidate()];
+  };
+  handover = new DaemonHandover(deps);
+  handover.waitForQuiet([], 1);
+  assert.equal(await handover.tick(), null);
+  assert.deepEqual(calls, []);
+});
+
+test('the old daemon is asked to stop only with the sessions planned', async () => {
+  let allowed: string[] = [];
+  const { deps } = handoverDeps(
+    [
+      candidate(),
+      candidate({ id: 'ao-3', program: 'zsh', command: '/bin/zsh', conversations: [] }),
+    ],
+    {
+      shutdown: async (allow) => {
+        allowed = allow;
+        return true;
+      },
+    },
+  );
+  await new DaemonHandover(deps).run({ consented: new Set(['ao-3']) });
+  assert.deepEqual(allowed.sort(), ['ao-1', 'ao-3']);
+});
+
+test('a session the person ended is never a launch failure', async () => {
+  const c = control();
+  c.control.endedOnRequest('ao-9');
+  assert.equal(await c.control.diagnose('ao-9'), null);
+  assert.equal(c.control.endedByRequest('ao-9'), true);
+});
+
+test('the outdated notice promises an update by itself only when it will happen', () => {
+  for (const [packaged, reasons, auto] of [
+    [true, ['replaced'], true],
+    [false, ['replaced'], false],
+    [true, ['moved'], false],
+  ] as const) {
+    const bodies: string[] = [];
+    const { deps: h } = handoverDeps([]);
+    const ctl = new DaemonControl({
+      builtin: {
+        listing: async () => null,
+        staleness: () => [...reasons],
+        lastScreen: async () => null,
+        shutdown: async () => true,
+      },
+      handover: h,
+      prefs: () => ({ builtinTerminal: true, builtinTerminalDaemonUpdate: 'auto' }),
+      notify: (n) => bodies.push(n.body),
+      openSettings: () => {},
+      show: async () => {},
+      openSystem: async () => {},
+      tray: () => {},
+      terminate: async () => false,
+      home: HOME,
+      platform: 'darwin',
+      packaged,
+      now: () => NOW,
+    });
+    ctl.observe(listing({ execPath: '/x' }));
+    assert.equal(
+      bodies[0],
+      auto
+        ? 'It updates by itself once every session is quiet.'
+        : 'Open Settings › Terminal, or the terminal manager, to update it.',
+    );
+  }
+});
+
+test('a daemon that answers again while the restart dialog is open is not ended', async () => {
+  let answers = false;
+  const now = { t: NOW };
+  const { deps: h, calls } = handoverDeps([]);
+  const ctl = new DaemonControl({
+    builtin: {
+      listing: async () => {
+        if (!answers) throw new Error('no answer');
+        return listing({ execPath: '/x' });
+      },
+      staleness: () => [],
+      lastScreen: async () => null,
+      shutdown: async () => {
+        calls.push('shutdown');
+        return true;
+      },
+    },
+    handover: {
+      ...h,
+      look: async () => {
+        if (!answers) throw new Error('no answer');
+        return [];
+      },
+    },
+    prefs: () => ({ builtinTerminal: true }),
+    notify: () => {},
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => {
+      calls.push('terminate');
+      return true;
+    },
+    home: HOME,
+    platform: 'darwin',
+    packaged: true,
+    now: () => now.t,
+  });
+  ctl.observe(listing({ execPath: '/x' }));
+  for (let i = 0; i < 4; i++) {
+    now.t += 15_000;
+    await ctl.health.look();
+  }
+  assert.equal(ctl.health.health.state, 'disconnected');
+  const note = await ctl.act('restart', async () => {
+    answers = true; // recovered while the dialog was open
+    return 1;
+  });
+  assert.match(note, /answers again/);
+  assert.deepEqual(calls, []);
 });

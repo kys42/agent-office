@@ -245,9 +245,10 @@ export interface BuiltinDestinationDeps {
   /**
    * Right before the session is created (#458): may hand the daemon over first (an earlier
    * install's daemon cannot read protected folders), or throw to cancel with the reason.
-   * Answers a release, called once the session is created or failed (a handover waits for it).
+   * Answers a release, called once the session is created or failed (a handover waits for it),
+   * and whether it waited (a dialog, a handover): the last launch checks then run again.
    */
-  preflight?: (target: LaunchTarget) => Promise<(() => void) | void>;
+  preflight?: (target: LaunchTarget) => Promise<{ release: () => void; waited: boolean } | void>;
   /**
    * Why a session that ended right after it started ended, in the person's words (its last
    * screen, classified; null when it cannot be told).
@@ -370,7 +371,16 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
     async start(t, context) {
       const plan = context.probe.detail as BuiltinPlan;
       context.authorized?.();
-      const release = await deps.preflight?.(t);
+      const pre = await deps.preflight?.(t);
+      const release = pre ? pre.release : undefined;
+      if (pre?.waited && context.recheck) {
+        try {
+          await context.recheck();
+        } catch (error) {
+          release?.();
+          throw error;
+        }
+      }
       let id: string;
       try {
         id = (await deps.terminals.create(plan.spec)).id;

@@ -483,6 +483,8 @@ async function terminateDaemon(builtin: TermBuiltin, knownPid?: number): Promise
 }
 /** Opens the terminal manager (set once the built-in terminal views exist). */
 let openTermManager: (() => Promise<unknown>) | undefined;
+/** Remembers which conversation a built-in launch started in a session (#458, set with the views). */
+let rememberLaunch: ((session: string, target: LaunchTarget) => void) | undefined;
 /** The tray's line while the terminal daemon needs the person (#458): an earlier version, no answer. */
 let trayDaemon: { label: string; click: () => void } | null = null;
 function setTrayDaemon(item: { label: string; click: () => void } | null) {
@@ -1272,6 +1274,8 @@ function setupBuiltinViews(
     if (response.response !== 1) return false;
     // The person agreed to end that very session: still the same one now (ids are unique).
     if (!(await builtin.session(session))) throw new Error(m().shell.gone);
+    // Ended on request: never reported as a launch that failed.
+    daemonCtl.endedOnRequest(session);
     return builtin.kill(session);
   };
   /**
@@ -1441,6 +1445,20 @@ function setupBuiltinViews(
     packaged: app.isPackaged,
   });
   builtin.observer = (list) => daemonCtl.observe(list);
+  // A resume knows its conversation before any list finds it (an ended row can still resume it).
+  rememberLaunch = (session, target) => {
+    const from = target.from;
+    if (target.kind !== 'resume' || !from || from.remote) return;
+    ranIn.set(session, [
+      {
+        id: from.id,
+        name: from.alias || from.title || from.provider,
+        provider: from.provider,
+        ...(from.alias && { alias: from.alias }),
+        ...(from.title && { title: from.title }),
+      },
+    ]);
+  };
   // A first look shortly after start (an earlier install's daemon is found then), then only
   // while there is something to watch (an idle daemon is left alone to exit).
   const daemonStart = setTimeout(() => {
@@ -1622,12 +1640,16 @@ function setupBuiltinViews(
     // started (a failure the card explains).
     result.health = daemonCtl.status();
     for (const row of result.sessions)
-      if (row.exit && quickExit(row)) row.failed = daemonCtl.known(row.id)?.kind ?? 'generic';
+      if (row.exit && quickExit(row) && !daemonCtl.endedByRequest(row.id))
+        row.failed = daemonCtl.known(row.id)?.kind ?? 'generic';
     // Ended rows: closed ones left out, the conversation that ran there kept (#458).
-    const listed = new Set(result.sessions.map((r) => r.id));
-    for (const id of dismissed) if (!listed.has(id)) dismissed.delete(id);
-    for (const id of [...ranIn.keys()]) if (!listed.has(id)) ranIn.delete(id);
-    for (const id of [...restartAsked.keys()]) if (!listed.has(id)) restartAsked.delete(id);
+    // Forgotten only once the daemon's own list (not a failed one) no longer has them.
+    if (!result.error && result.daemon) {
+      const listed = new Set(result.sessions.map((r) => r.id));
+      for (const id of dismissed) if (!listed.has(id)) dismissed.delete(id);
+      for (const id of [...ranIn.keys()]) if (!listed.has(id)) ranIn.delete(id);
+      for (const id of [...restartAsked.keys()]) if (!listed.has(id)) restartAsked.delete(id);
+    }
     result.sessions = result.sessions.filter((r) => !(r.exit && dismissed.has(r.id)));
     const resumable = delivery.latest?.preferences?.builtinTerminal === true;
     for (const row of result.sessions) {
@@ -1750,7 +1772,8 @@ function setupBuiltinViews(
       const session = termWindows.target(e.sender).session;
       if (what === 'ended') {
         if (delivery.latest?.preferences?.privacy) return { reopen: false, restart: false };
-        const ended = (await builtin.listing(false).catch(() => null))?.sessions.find(
+        // Asked on its exit event: a fresh list (a cached one may still show it running).
+        const ended = (await builtin.listing(true).catch(() => null))?.sessions.find(
           (s) => s.id === session && s.exit,
         );
         if (!ended) return null;
@@ -2260,6 +2283,7 @@ function setupIPC() {
         opened: (id, target) => {
           // Ended right after it started: said, and its window or the manager says why.
           daemonControl?.watchLaunch(id);
+          rememberLaunch?.(id, target);
           const wake = waking.get(`${target.provider}:${target.nativeId ?? ''}`);
           if (wake) return wake(id);
           if (delivery.latest?.preferences?.builtinTerminalWindow !== false)
@@ -2313,7 +2337,15 @@ function setupIPC() {
     // its own recent built-in start is no duplicate (one anywhere else still is).
     const reserved = { provider, nativeId: record.nativeId, cwd: record.cwd };
     // The same for an ended session resumed from its row (이어서 다시 열기): it ended.
-    if ((record.handover || ended) && orcaLaunch.pending.where(reserved) === 'builtin')
+    // Only a reservation of that very session's start (made before it was created): one made
+    // after it belongs to a newer launch of the conversation and still guards it.
+    const since = orcaLaunch.pending.since(reserved);
+    if (
+      (record.handover || ended) &&
+      orcaLaunch.pending.where(reserved) === 'builtin' &&
+      since !== undefined &&
+      since <= record.startedAt + 2_000
+    )
       orcaLaunch.pending.clear(reserved);
     let started: string | null = null;
     let seen: DuplicateCheck | null = null;

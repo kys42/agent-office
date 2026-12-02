@@ -152,7 +152,8 @@ export function TermManagerWindow() {
 
   // The session shown left the list (the daemon dropped it, or it was closed): the next one.
   useEffect(() => {
-    if (!listing) return;
+    // Only a list the daemon answered says a session left (a failed one omits them all).
+    if (!listing || listing.error) return;
     const next = nextSelection(rows, selectedRef.current);
     if (next === undefined) return;
     wanted.current = null;
@@ -251,6 +252,14 @@ export function TermManagerWindow() {
     // Enter on an ended session (nothing takes keys there any more): 이어서 다시 열기.
     const onEnter = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing)
+        return;
+      // A focused control (a row, a button, a field) takes its own Enter.
+      // (The terminal's own key field is no such control: Enter there resumes.)
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('.xterm') &&
+        e.target.closest('button, a, input, textarea, select, [role="button"]')
+      )
         return;
       const row = rowsRef.current.find((r) => r.id === selectedRef.current);
       if (!row?.exit) return;

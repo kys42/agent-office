@@ -139,9 +139,12 @@ export class TermHostClient {
     });
   }
 
-  /** Ends every session and stops the daemon. */
-  async shutdown() {
-    await this.request({ op: 'shutdown' });
+  /**
+   * Ends every session and stops the daemon. `only` (#458): refused unless it is that daemon
+   * and every live session is one of `allow`.
+   */
+  async shutdown(only?: { pid: number; allow: string[] }) {
+    await this.request({ op: 'shutdown', ...(only && { pid: only.pid, allow: only.allow }) });
   }
 
   onOutput(listener: Listener<[sessionId: string, data: Buffer]>) {

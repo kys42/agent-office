@@ -328,10 +328,22 @@ export class TermHost implements SessionEvents {
         }
         return { killed: session.kill(signal as NodeJS.Signals) };
       }
-      case 'shutdown':
+      case 'shutdown': {
+        // Conditional (#458, a handover): only the daemon the app planned for, and only when
+        // every live session is one it moved or the person agreed to end. A session someone
+        // started after its last look is never ended by it. Without these, as before.
+        if (message.pid !== undefined && message.pid !== process.pid)
+          throw new RequestError('refused', 'another daemon');
+        if (Array.isArray(message.allow)) {
+          const allowed = new Set(message.allow.filter((x): x is string => typeof x === 'string'));
+          for (const session of this.sessions.values())
+            if (session.live && !allowed.has(session.id))
+              throw new RequestError('refused', `session ${session.id} was not planned`);
+        }
         // After this answer is written.
         setImmediate(() => void this.shutdown().then(() => this.deps.onIdle?.()));
         return null;
+      }
       default:
         throw new RequestError('bad-request', `unknown op ${String(message.op)}`);
     }

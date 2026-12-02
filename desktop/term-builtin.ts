@@ -244,7 +244,7 @@ export class TermBuiltin implements BuiltinTerminals {
    * Stops the daemon that runs (it ends every session still there) and waits until it is gone,
    * up to `ms`. Never starts one; answers whether it is gone.
    */
-  async shutdown(ms = 10_000): Promise<boolean> {
+  async shutdown(ms = 10_000, only?: { pid: number; allow: readonly string[] }): Promise<boolean> {
     let client: TermHostClient;
     try {
       client = await this.connection(false);
@@ -253,10 +253,16 @@ export class TermBuiltin implements BuiltinTerminals {
       throw error;
     }
     // The daemon asked to stop: a new one serving the socket afterwards is not it.
-    const before = await this.timed(client, client.list()).catch(() => null);
-    const pid = before?.daemon.pid;
-    // The answer may not come: the daemon closes connections as it exits.
-    await this.timed(client, client.shutdown()).catch(() => undefined);
+    let pid = only?.pid;
+    if (pid === undefined)
+      pid = (await this.timed(client, client.list()).catch(() => null))?.daemon.pid;
+    try {
+      // The answer may not come: the daemon closes connections as it exits.
+      await this.timed(client, client.shutdown(only && { pid: only.pid, allow: [...only.allow] }));
+    } catch (error) {
+      // Refused (another daemon, or a session nobody planned for): it keeps running.
+      if (error instanceof TermHostError && error.code === 'refused') return false;
+    }
     this.close();
     this.cached = null;
     const end = this.now() + ms;

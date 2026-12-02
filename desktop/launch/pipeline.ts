@@ -31,6 +31,11 @@ export interface StartContext<D = unknown> {
    * confirmed is looked for, or once it may have started unseen.
    */
   hold(): void;
+  /**
+   * The last checks again (the destination available, no duplicate opened meanwhile), for a
+   * start that waited before creating anything (a dialog, a daemon handover). Throws the reason.
+   */
+  recheck?(): Promise<void>;
 }
 
 /**
@@ -154,10 +159,20 @@ export function runLaunch<T, D, R>(
       const hold = () => {
         if (pending && key) pending.add(key, destination.place ?? 'other');
       };
+      const recheck = async () => {
+        const again = await destination.probe(target, true);
+        if (!again.available) throw new Error(again.reason ?? '');
+        if (options.check) {
+          const check = await options.check(true);
+          if (check.state === 'running' || check.state === 'open')
+            throw new DuplicateLaunchError(check);
+        }
+      };
       const result = await destination.start(target, {
         probe,
         authorized: options.authorized,
         hold,
+        recheck,
       });
       if (pending && key && destination.launches) {
         // Still unseen: the guard runs its full window from now. Handed over: reserved while the

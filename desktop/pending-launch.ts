@@ -61,6 +61,11 @@ export class PendingLaunches {
   clear(target: PendingLaunchTarget) {
     this.until.delete(pendingLaunchKey(target));
   }
+  /** When the launch held pending was added (epoch ms); `undefined` when none is. */
+  since(target: PendingLaunchTarget): number | undefined {
+    if (!this.has(target)) return undefined;
+    return this.until.get(pendingLaunchKey(target))!.until - this.ttl;
+  }
   /** The launch of it held pending; `undefined` when none is. */
   state(target: PendingLaunchTarget): PendingState | undefined {
     const key = pendingLaunchKey(target);
