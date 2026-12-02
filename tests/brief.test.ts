@@ -117,6 +117,10 @@ function clock(start = 1_000_000) {
     },
   };
 }
+/** Waits (up to 2 s) for real file I/O, e.g. an engine reading its own config. */
+const until = async (check: () => unknown) => {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+};
 const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 };
@@ -904,7 +908,7 @@ test('on: a failed run keeps the last brief and reports the error; turning off k
   m.sync({ sessionBrief: { enabled: true, engine: 'codex' } });
   m.observe([...sessions.values()]);
   m.refresh('claude:s1');
-  await flush();
+  await until(() => calls.length);
   assert.equal(calls[0].command, '/fake/codex');
   calls[0].child.close(1, fixture('codex-failed.jsonl'));
   await flush();
@@ -912,7 +916,7 @@ test('on: a failed run keeps the last brief and reports the error; turning off k
   assert.equal(view.brief, null);
   assert.match(view.error!.message, /401/);
   m.refresh('claude:s1');
-  await flush();
+  await until(() => calls.length > 1);
   m.sync({ sessionBrief: { enabled: false, engine: 'codex' } });
   assert.deepEqual(calls[1].child.killed, ['SIGTERM']);
 });
@@ -1262,7 +1266,7 @@ test('codex: a config that routes elsewhere refuses the run before anything is s
   m.sync({ sessionBrief: { enabled: true, engine: 'codex' } });
   m.observe([...sessions.values()]);
   m.refresh('claude:s1');
-  await flush();
+  await until(() => m.view('claude:s1').error);
   assert.equal(calls.length, 0);
   assert.equal(m.view('claude:s1').error?.message, 'codex-provider');
 });
