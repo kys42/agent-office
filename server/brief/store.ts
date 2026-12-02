@@ -1,4 +1,14 @@
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
@@ -48,6 +58,35 @@ export class BriefStore {
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, JSON.stringify(brief), { mode: 0o600 });
     renameSync(temp, file);
+  }
+  /**
+   * One collector at a time writes a session's brief: a desktop app and a dev collector on the
+   * same data folder never both bill the same messages. A claim older than `staleMs` (a crash)
+   * is taken over.
+   */
+  claim(sessionId: string, staleMs: number, now = Date.now()): (() => void) | null {
+    this.ensure();
+    const lock = this.file(sessionId).replace(/\.json$/, '.lock');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        closeSync(openSync(lock, 'wx', 0o600));
+        return () => {
+          try {
+            unlinkSync(lock);
+          } catch {
+            /* already gone */
+          }
+        };
+      } catch {
+        try {
+          if (now - statSync(lock).mtimeMs < staleMs) return null;
+          unlinkSync(lock);
+        } catch {
+          /* raced with its owner: try once more */
+        }
+      }
+    }
+    return null;
   }
   appendUsage(record: BriefUsageRecord) {
     this.ensure();

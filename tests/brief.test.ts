@@ -354,6 +354,9 @@ test('codex adapter: exec --json, ephemeral, read-only, schema file, stdin promp
   for (const flag of ['--json', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config'])
     assert.ok(argv.includes(flag), flag);
   assert.equal(argv[argv.indexOf('--sandbox') + 1], 'read-only');
+  // No tools: the shell and code mode are switched off, not just sandboxed.
+  for (const feature of ['shell_tool', 'code_mode_host', 'apps', 'plugins'])
+    assert.equal(argv[argv.indexOf(feature) - 1], '--disable', feature);
   assert.equal(argv[argv.indexOf('-C') + 1], run.runnerDir);
   assert.equal(argv[argv.indexOf('--output-schema') + 1], run.schemaFile);
   assert.ok(!argv.includes('--model'), 'empty model: the CLI default');
@@ -374,7 +377,11 @@ test('codex adapter parses the agent message and turn usage (no cost)', () => {
   const failed = codexEngine.parse(fixture('codex-failed.jsonl'));
   assert.equal(failed.brief, null);
   assert.match(failed.error!, /401/);
-  assert.equal(codexEngine.parse('').error, 'no-answer');
+  assert.equal(codexEngine.parse('').error, 'incomplete');
+  // A stream error the turn recovered from does not throw the answer away.
+  const lines = fixture('codex-exec.jsonl').trim().split('\n');
+  lines.splice(2, 0, JSON.stringify({ type: 'error', message: 'Reconnecting... 1/5' }));
+  assert.deepEqual(codexEngine.parse(lines.join('\n')).brief, BRIEF);
 });
 
 // ── Runner ───────────────────────────────────────────────────────────────────
@@ -783,7 +790,7 @@ test('brief files bind to a recorded output only when it is that file', () => {
     outputs,
     's1',
   ).map((o) => o.id);
-  assert.deepEqual(ids, ['brief:index.ts', 'c', 'b', 'brief:/elsewhere/x.md']);
+  assert.deepEqual(ids, ['brief:index.ts', 'brief:docs/plan.md', 'b', 'brief:/elsewhere/x.md']);
 });
 
 test('findCli looks for .exe on Windows and skips the macOS native paths there', async () => {
@@ -794,4 +801,54 @@ test('findCli looks for .exe on Windows and skips the macOS native paths there',
     path.join(temp, 'claude.exe'),
   );
   assert.equal(await findCli('claude', { PATH: temp }, temp, 'linux'), null);
+});
+
+test('turned off while the CLI is looked up: nothing is spawned', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-gen-'));
+  const sessions = new Map([['s1', session()]]);
+  const { spawn, calls } = fakeSpawn();
+  let resolveCli!: (v: string) => void;
+  const m = new BriefManager({
+    dataDir: temp,
+    session: (id) => sessions.get(id) ?? null,
+    runner: new BriefRunner(spawn, () => ({})),
+    findCli: () => new Promise((r) => (resolveCli = r)),
+  });
+  m.sync({ sessionBrief: { enabled: true, engine: 'claude' } });
+  m.refresh('s1');
+  await flush();
+  m.sync({ sessionBrief: { enabled: false, engine: 'claude' } });
+  m.sync({ sessionBrief: { enabled: true, engine: 'claude' } });
+  resolveCli('/fake/claude');
+  await flush();
+  assert.equal(calls.length, 0);
+});
+
+test('two collectors on one data folder never brief the same session at once', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-claim-'));
+  const sessions = new Map([['s1', session()]]);
+  const a = manager(temp, sessions);
+  const b = manager(temp, sessions);
+  for (const x of [a, b]) x.m.sync({ sessionBrief: { enabled: true, engine: 'claude' } });
+  a.m.refresh('s1');
+  b.m.refresh('s1');
+  await flush();
+  assert.equal(a.calls.length + b.calls.length, 1);
+  (a.calls[0] ?? b.calls[0]).child.close(0, fixture('claude-result.json'));
+  await flush();
+  assert.deepEqual(a.m.view('s1').brief?.content, BRIEF);
+});
+
+test('a manual refresh of an archived or helper session sends nothing', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-elig-'));
+  const sessions = new Map([
+    ['arch', session({ id: 'arch', archived: true })],
+    ['sub', session({ id: 'sub', relation: { kind: 'subagent' } as Session['relation'] })],
+  ]);
+  const { m, calls } = manager(temp, sessions);
+  m.sync({ sessionBrief: { enabled: true, engine: 'claude' } });
+  m.refresh('arch');
+  m.refresh('sub');
+  await flush();
+  assert.equal(calls.length, 0);
 });

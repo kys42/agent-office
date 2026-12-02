@@ -12,7 +12,7 @@ export interface RunOutcome extends EngineResult {
 export type Spawn = (
   command: string,
   args: string[],
-  options: { cwd: string; env: NodeJS.ProcessEnv },
+  options: { cwd: string; env: NodeJS.ProcessEnv; windowsHide: boolean },
 ) => Pick<ChildProcess, 'stdout' | 'stderr' | 'stdin' | 'on' | 'kill' | 'exitCode'>;
 
 const OUTPUT_CAP = 4 * 1048576;
@@ -91,7 +91,12 @@ export class BriefRunner {
     return new Promise((resolve) => {
       let child: ReturnType<Spawn>;
       try {
-        child = this.spawn(binary, adapter.argv(run), { cwd: run.runnerDir, env: this.env() });
+        child = this.spawn(binary, adapter.argv(run), {
+          cwd: run.runnerDir,
+          env: this.env(),
+          // A background run never opens a console window (packaged Windows app).
+          windowsHide: true,
+        });
       } catch (e) {
         resolve({
           ...adapter.parse(''),

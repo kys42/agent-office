@@ -510,6 +510,7 @@ export class OfficeService extends EventEmitter {
     this.internalDirs = internalRunDirs(dataDir);
     this.briefs = new BriefManager({
       dataDir,
+      prefs: () => this.store.preferences(),
       session: (id) => {
         try {
           return this.store.get(id);
@@ -520,8 +521,15 @@ export class OfficeService extends EventEmitter {
     });
     this.briefs.sync(this.store.preferences());
     // A brief written, or a run starting or ending, goes out with the office (`briefStamp`).
+    // Several changes at once (many briefs queued together) go out as one office.
+    let briefEmit = false;
     this.briefs.on('change', () => {
-      if (!this.stopped && !this.stopping && !this.closed) this.emitSnapshot();
+      if (briefEmit) return;
+      briefEmit = true;
+      setImmediate(() => {
+        briefEmit = false;
+        if (!this.stopped && !this.stopping && !this.closed) this.emitSnapshot();
+      });
     });
     syncLocale(this.store.preferences().locale);
     const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? path.join(home, '.claude');

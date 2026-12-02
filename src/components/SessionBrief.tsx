@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import type { Session, SessionOutput } from '../shared/types';
 import {
+  briefEligible,
   briefFileChips,
   briefSettings,
   type BriefSection,
@@ -45,7 +46,8 @@ export function SessionBriefPanel({
   notify: (s: string) => void;
 }) {
   const settings = briefSettings(value);
-  const enabled = settings.enabled && !privacy && !session.remote;
+  // Only where a brief is kept (not a helper, a scheduled run or an archived desk).
+  const enabled = settings.enabled && !privacy && briefEligible(session);
   const { view, failed, refresh } = useSessionBrief({ session, enabled, stamp, demo });
   const [open, setOpen] = useState(!settings.startCollapsed);
   useEffect(() => setOpen(!settings.startCollapsed), [settings.startCollapsed]);

@@ -111,6 +111,19 @@ export const claudeEngine: BriefEngineAdapter = {
  *   in CODEX_HOME still applies), `--ignore-rules`, `--skip-git-repo-check`.
  * - `--output-schema <file>`: the answer must match the brief's JSON Schema.
  */
+export const CODEX_TOOLS_OFF = [
+  'shell_tool',
+  'code_mode_host',
+  'apps',
+  'plugins',
+  'browser_use',
+  'computer_use',
+  'in_app_browser',
+  'image_generation',
+  'skill_search',
+  'multi_agent',
+  'hooks',
+] as const;
 export const codexEngine: BriefEngineAdapter = {
   id: 'codex',
   command: 'codex',
@@ -125,6 +138,8 @@ export const codexEngine: BriefEngineAdapter = {
     '--ignore-rules',
     '--color',
     'never',
+    // No tools: `codex features list` (0.173) names these; read-only alone still lets a shell read.
+    ...CODEX_TOOLS_OFF.flatMap((feature) => ['--disable', feature]),
     '-C',
     runnerDir,
     '--output-schema',
@@ -136,7 +151,9 @@ export const codexEngine: BriefEngineAdapter = {
   parse(stdout) {
     let text: string | null = null;
     let usage: BriefUsage = NO_USAGE;
-    let error: string | null = null;
+    let failed: string | null = null;
+    let streamError: string | null = null;
+    let completed = false;
     for (const line of stdout.split('\n')) {
       if (!line.trim().startsWith('{')) continue;
       let event: Record<string, unknown>;
@@ -149,6 +166,7 @@ export const codexEngine: BriefEngineAdapter = {
       if (event.type === 'item.completed' && item.type === 'agent_message')
         text = typeof item.text === 'string' ? item.text : text;
       else if (event.type === 'turn.completed') {
+        completed = true;
         const u = record(event.usage);
         usage = {
           inputTokens: num(u.input_tokens),
@@ -157,11 +175,14 @@ export const codexEngine: BriefEngineAdapter = {
           costUsd: null,
         };
       } else if (event.type === 'turn.failed')
-        error = String(record(event.error).message || 'turn-failed').slice(0, 300);
-      else if (event.type === 'error') error = String(event.message || 'error').slice(0, 300);
+        failed = String(record(event.error).message || 'turn-failed').slice(0, 300);
+      // A stream error can be recovered from (a reconnect): only the turn's end decides.
+      else if (event.type === 'error') streamError = String(event.message || 'error').slice(0, 300);
     }
-    // A turn that failed (or reported an error) has no brief, whatever it printed before.
-    const brief = text && !error ? briefFromText(text) : null;
+    // Only a completed turn counts: a failed one has no brief, whatever it printed before.
+    const ok = completed && !failed;
+    const error = failed ?? (ok ? null : (streamError ?? (completed ? null : 'incomplete')));
+    const brief = text && ok ? briefFromText(text) : null;
     return {
       brief,
       usage,

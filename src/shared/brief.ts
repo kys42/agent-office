@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { OfficeEvent, SessionOutput } from './types';
+import type { OfficeEvent, Session, SessionOutput } from './types';
+import { isBackground, isHelper } from './residents';
 
 /**
  * Session briefs (beta, #462): a light model keeps a short brief of each recently active session
@@ -295,12 +296,11 @@ export function briefFileChips(files: string[], outputs: SessionOutput[], sessio
     // The same file only: the exact path, or the one recorded path a home-relative (`~/…`) or
     // relative mention can mean. Ambiguous mentions stay name-only chips (never the wrong file).
     const exact = recorded.find((o) => o.path === f);
+    // A relative mention cannot prove which file it is: it stays name-only.
     const relative = !f.startsWith('/') && !f.startsWith('~');
-    const tails = recorded.filter((o) =>
-      relative
-        ? o.path.endsWith(`/${f.replace(/^\.\//, '')}`)
-        : o.path.startsWith('~/') && f.endsWith(o.path.slice(1)),
-    );
+    const tails = relative
+      ? []
+      : recorded.filter((o) => o.path.startsWith('~/') && f.endsWith(o.path.slice(1)));
     const match = exact ?? (tails.length === 1 ? tails[0] : undefined);
     if (match) return match;
     const name = base(f);
@@ -317,4 +317,17 @@ export function briefFileChips(files: string[], outputs: SessionOutput[], sessio
       source: { provider: 'claude', project: '', title: '', alias: '' },
     } as SessionOutput;
   });
+}
+
+/** Whether a session is one a brief is kept for: local, not archived, not a helper or a scheduled run. */
+export function briefEligible(s: Session) {
+  return (
+    !s.remote &&
+    !s.archived &&
+    // A fork is a conversation of its own; other sessions with a parent are helpers.
+    (!s.parentId || s.relation?.kind === 'fork') &&
+    !s.attachedTo &&
+    !isHelper(s) &&
+    !isBackground(s)
+  );
 }

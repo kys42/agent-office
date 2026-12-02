@@ -236,7 +236,11 @@ function BriefUsage({ stamp }: { stamp?: string }) {
     let live = true;
     api
       .briefUsage()
-      .then((u) => live && setUsage(u))
+      .then((u) => {
+        if (!live) return;
+        setUsage(u);
+        setFailed(false);
+      })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;

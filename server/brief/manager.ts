@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { OfficeNotice, Preferences, Session } from '../../src/shared/types.js';
-import { isBackground, isHelper } from '../../src/shared/residents.js';
 import { isVeiled } from '../../src/shared/veil.js';
 import {
   BRIEF_DEBOUNCE_MS,
@@ -10,6 +9,7 @@ import {
   BRIEF_RECENT_MS,
   BRIEF_TIMEOUT_MS,
   aggregateBriefUsage,
+  briefEligible,
   briefModel,
   briefSettings,
   latestBriefMessage,
@@ -34,6 +34,8 @@ export interface BriefManagerDeps {
   adapters?: Record<BriefEngine, BriefEngineAdapter>;
   runner?: BriefRunner;
   findCli?: (name: string) => Promise<string | null>;
+  /** The saved preferences (another collector on the same data may have changed them). */
+  prefs?: () => Pick<Preferences, 'sessionBrief'>;
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
@@ -46,12 +48,7 @@ export function briefCandidates(
   return sessions
     .filter(
       (s) =>
-        !s.remote &&
-        !s.archived &&
-        !s.parentId &&
-        !s.attachedTo &&
-        !isHelper(s) &&
-        !isBackground(s) &&
+        briefEligible(s) &&
         // Hidden by the person, by the office's own rule (a new conversation brings it back).
         !isVeiled([s], notices as OfficeNotice[]),
     )
@@ -78,12 +75,15 @@ export class BriefManager extends EventEmitter {
   /** The message each stored brief covers, read from disk once per session. */
   private coveredIds = new Map<string, string | null>();
   private version = 0;
+  /** Bumped when turned off, quit or switched: work prepared before it never starts. */
+  private generation = 0;
   readonly store: BriefStore;
   readonly runnerDir: string;
   constructor(private deps: BriefManagerDeps) {
     super();
     this.store = new BriefStore(path.join(deps.dataDir, 'briefs'));
-    this.runnerDir = path.join(deps.dataDir, BRIEF_RUNNER_DIR);
+    // Absolute: Codex gets it again in argv (`-C`, `--output-schema`) from inside it.
+    this.runnerDir = path.resolve(deps.dataDir, BRIEF_RUNNER_DIR);
     this.runner = deps.runner ?? new BriefRunner();
     this.adapters = deps.adapters ?? BRIEF_ENGINE_ADAPTERS;
   }
@@ -98,6 +98,8 @@ export class BriefManager extends EventEmitter {
     const next = briefSettings(prefs.sessionBrief);
     const was = this.settings;
     this.settings = next;
+    if (!next.enabled || was.engine !== next.engine || briefModel(was) !== briefModel(next))
+      this.generation++;
     if (!next.enabled) {
       if (this.scheduler) {
         this.scheduler.stop();
@@ -114,7 +116,12 @@ export class BriefManager extends EventEmitter {
       recentMs: BRIEF_RECENT_MS,
     };
     if (this.scheduler) {
-      this.scheduler.configure(options);
+      if (
+        was.minIntervalMs !== next.minIntervalMs ||
+        was.concurrency !== next.concurrency ||
+        !was.enabled
+      )
+        this.scheduler.configure(options);
       if (was.engine !== next.engine) this.bump();
       return;
     }
@@ -168,10 +175,15 @@ export class BriefManager extends EventEmitter {
   }
   /** One brief: skipped when there is nothing new; one engine run otherwise. */
   private async write(id: string, manual: boolean) {
+    if (this.deps.prefs) this.sync(this.deps.prefs());
     const settings = this.settings;
+    const generation = this.generation;
     if (!settings.enabled) return;
     const session = this.deps.session(id);
-    if (!session) return;
+    // Checked again now: it may have been archived, hidden or started working while it waited.
+    if (!session || !briefEligible(session)) return;
+    if (!manual && session.status === 'work') return;
+    if (!manual && session.status === 'think') return;
     const previous = this.store.read(id);
     const input = buildBriefInput({
       events: session.events,
@@ -188,6 +200,24 @@ export class BriefManager extends EventEmitter {
     const adapter = this.adapters[settings.engine];
     const binary = await (this.deps.findCli ?? findCli)(adapter.command);
     if (!binary) return this.fail(id, `cli-missing:${adapter.command}`);
+    // Turned off (or switched) while the CLI was looked up: nothing is sent.
+    if (generation !== this.generation || !this.settings.enabled) return;
+    const release = this.store.claim(id, BRIEF_TIMEOUT_MS + 60_000, this.now());
+    if (!release) return;
+    try {
+      await this.spawnBrief(id, adapter, binary, settings, input, generation);
+    } finally {
+      release();
+    }
+  }
+  private async spawnBrief(
+    id: string,
+    adapter: BriefEngineAdapter,
+    binary: string,
+    settings: ResolvedBriefSettings,
+    input: NonNullable<ReturnType<typeof buildBriefInput>>,
+    generation: number,
+  ) {
     const schemaFile = path.join(this.runnerDir, 'brief.schema.json');
     try {
       mkdirSync(this.runnerDir, { recursive: true, mode: 0o700 });
@@ -196,6 +226,9 @@ export class BriefManager extends EventEmitter {
       return this.fail(id, 'runner-dir');
     }
     const model = briefModel(settings);
+    if (generation !== this.generation) return;
+    // These messages were tried: not again on their own, whatever the outcome.
+    this.coveredIds.set(id, input.source.id);
     const outcome = await this.runner.run(
       adapter,
       binary,
@@ -204,7 +237,7 @@ export class BriefManager extends EventEmitter {
       BRIEF_TIMEOUT_MS,
     );
     // Turned off while it ran: keep nothing.
-    if (!this.settings.enabled) return;
+    if (!this.settings.enabled || generation !== this.generation) return;
     try {
       this.store.appendUsage({
         at: this.now(),
@@ -234,6 +267,7 @@ export class BriefManager extends EventEmitter {
     this.errors.delete(id);
   }
   shutdown() {
+    this.generation++;
     this.coveredIds.clear();
     this.scheduler?.stop();
     this.scheduler = null;
