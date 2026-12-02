@@ -7,6 +7,7 @@ export const palette = {
     suggested: 'Teammates to check',
     actions: 'Navigate & settings',
     records: 'Search records',
+    recent: 'Recent sessions',
   },
   hidden: 'Hidden',
   deep: (query: string) => `Search Memory for ‘${query}’`,
@@ -16,6 +17,23 @@ export const palette = {
     move: 'Move',
     open: 'Open',
     all: 'All shortcuts',
+    close: 'Close',
+  },
+  quickSwitch: {
+    dialog: 'Quick switch',
+    search: 'Search sessions to switch to',
+    placeholder: 'Teammate, project, a word you remember…',
+    settingTitle: 'Quick switch shortcut',
+    settingHint: (keys: string) =>
+      `While the desk pet, desk row or floor is shown, ${keys} opens a session switcher from any app. Inside the dock or a card, ⌘K opens it too.`,
+    toggle: 'Quick switch shortcut',
+    record: 'Change',
+    recording: 'Press the new keys…',
+    recordHint: 'Use at least one of ⌘, ⌃ or ⌥. Esc cancels.',
+    reset: 'Default',
+    keysLabel: (keys: string) => `Shortcut: ${keys}`,
+    taken: (keys: string) =>
+      `${keys} could not be registered: another app may use it. Record another one.`,
   },
   actions: {
     office: 'Go to Office',
