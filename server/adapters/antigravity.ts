@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { OfficeEvent, OutputCandidate, Session } from '../../src/shared/types.js';
@@ -307,91 +307,165 @@ export function antigravitySteps(raw: Obj[]): {
   return { records, model, running: last?.status === 'RUNNING', dropped };
 }
 
+/** A brain artifact as listed (`*.md`) with its sidecar's stamp: names and times only. */
+interface Artifact {
+  name: string;
+  file: string;
+  mtime: number;
+  size: number;
+  /** `<name>.metadata.json`'s stamp, when there is one. */
+  meta?: string;
+}
+
 /** One conversation found on disk, before it is read. */
 interface Found {
   surface: AntigravitySurface;
   base: string;
+  /** `base` with links resolved: every file read must resolve inside it (`opened`). */
+  root: string;
   id: string;
   row?: SummaryRow;
+  summaries?: string;
   transcript?: { path: string; mtime: number; size: number };
   /** The older app's encrypted `conversations/<id>.pb` (never opened). */
-  encrypted?: { mtime: number; size: number };
-  brainAt?: number;
+  encrypted?: { path: string; mtime: number; size: number };
+  brain?: { path: string; mtime: number };
+  artifacts: Artifact[];
   at: number;
 }
 
-const safeReaddir = (dir: string) =>
-  readdir(dir, { withFileTypes: true }).catch(() => [] as import('node:fs').Dirent[]);
+/**
+ * An allow-listed file as it may be opened: its real path (links resolved) must still be inside
+ * the surface folder and still match the allow-list, so a link never leads to another file
+ * (an account file, a credential). Null when it is not there.
+ */
+async function opened(root: string, base: string, relative: string): Promise<string | null> {
+  const file = readable(base, relative);
+  let real: string;
+  try {
+    real = await realpath(file);
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return null;
+    throw e;
+  }
+  const inside = path.relative(root, real);
+  if (inside.startsWith('..') || path.isAbsolute(inside))
+    throw new Error(`outside the surface: ${relative}`);
+  if (!antigravityReadable(inside.split(path.sep).join('/')))
+    throw new Error(`not readable: ${relative}`);
+  return real;
+}
+
+/** A folder's entries: a missing one is empty; any other failure is counted (`fail`). */
+async function listing(dir: string, fail: () => void) {
+  try {
+    return await readdir(dir, { withFileTypes: true });
+  } catch (e) {
+    if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) fail();
+    return [];
+  }
+}
+
+const ARTIFACT = /^[A-Za-z0-9][A-Za-z0-9_. -]{0,120}\.md$/;
+const stampOf = (info: { mtimeMs: number; size: number } | null) =>
+  info ? `${info.mtimeMs}:${info.size}` : undefined;
 
 /** The conversations of one surface: its list, its brain folders and its conversation files. */
 async function survey(surface: AntigravitySurface, base: string, limit: number) {
+  let errors = 0;
+  const fail = () => void errors++;
+  const root = await realpath(base);
   const found = new Map<string, Found>();
   const note = (id: string, at: number) => {
     const key = id.toLowerCase();
-    const item = found.get(key) ?? { surface, base, id: key, at: 0 };
+    const item = found.get(key) ?? { surface, base, root, id: key, artifacts: [], at: 0 };
     item.at = Math.max(item.at, at);
     found.set(key, item);
     return item;
   };
-  let errors = 0;
   let rows: SummaryRow[] | null = null;
-  const summaries = readable(base, 'conversation_summaries.db');
-  if (await stat(summaries).catch(() => null)) {
-    try {
-      rows = readSummaries(summaries, limit);
-    } catch {
-      errors++;
-    }
+  let summaries: string | null = null;
+  try {
+    summaries = await opened(root, base, 'conversation_summaries.db');
+    if (summaries) rows = readSummaries(summaries, limit);
+  } catch {
+    fail();
   }
-  for (const row of rows ?? []) note(row.id, row.modifiedAt ?? 0).row = row;
-  for (const entry of await safeReaddir(path.join(base, 'brain'))) {
+  for (const row of rows ?? []) {
+    const item = note(row.id, row.modifiedAt ?? 0);
+    item.row = row;
+    item.summaries = summaries ?? undefined;
+  }
+  for (const entry of await listing(path.join(base, 'brain'), fail)) {
     if (!entry.isDirectory() || !CONVERSATION.test(entry.name)) continue;
-    const folder = await stat(path.join(base, 'brain', entry.name)).catch(() => null);
-    const item = note(entry.name, folder?.mtimeMs ?? 0);
-    item.brainAt = folder?.mtimeMs;
-    const logs = readable(base, `brain/${entry.name}/.system_generated/logs/transcript.jsonl`);
-    const t = await stat(logs).catch(() => null);
-    if (t?.isFile()) {
-      item.transcript = { path: logs, mtime: t.mtimeMs, size: t.size };
-      item.at = Math.max(item.at, t.mtimeMs);
+    const dir = path.join(base, 'brain', entry.name);
+    const folder = await stat(dir).catch(() => null);
+    if (!folder) continue;
+    const item = note(entry.name, folder.mtimeMs);
+    item.brain = { path: dir, mtime: folder.mtimeMs };
+    try {
+      const logs = await opened(
+        root,
+        base,
+        `brain/${entry.name}/.system_generated/logs/transcript.jsonl`,
+      );
+      const t = logs ? await stat(logs) : null;
+      if (logs && t?.isFile()) {
+        item.transcript = { path: logs, mtime: t.mtimeMs, size: t.size };
+        item.at = Math.max(item.at, t.mtimeMs);
+      }
+    } catch {
+      fail();
+    }
+    // Artifacts by name, size and time (their sidecars' too, so an edit in place is seen).
+    for (const file of await listing(dir, fail)) {
+      if (!file.isFile() || !ARTIFACT.test(file.name)) continue;
+      const info = await stat(path.join(dir, file.name)).catch(() => null);
+      if (!info) continue;
+      const meta = await stat(path.join(dir, `${file.name}.metadata.json`)).catch(() => null);
+      item.artifacts.push({
+        name: file.name,
+        file: path.join(dir, file.name),
+        mtime: info.mtimeMs,
+        size: info.size,
+        meta: stampOf(meta),
+      });
     }
   }
   // Names, sizes and times only: an older app's `.pb` is encrypted, a newer `.db` is protobuf.
-  for (const entry of await safeReaddir(path.join(base, 'conversations'))) {
+  for (const entry of await listing(path.join(base, 'conversations'), fail)) {
     const match = new RegExp(`^(${UUID})\\.(pb|db)$`, 'i').exec(entry.name);
     if (!match || !entry.isFile()) continue;
-    const file = await stat(path.join(base, 'conversations', entry.name)).catch(() => null);
-    if (!file) continue;
-    const item = note(match[1], file.mtimeMs);
-    if (match[2].toLowerCase() === 'pb') item.encrypted = { mtime: file.mtimeMs, size: file.size };
+    const file = path.join(base, 'conversations', entry.name);
+    const info = await stat(file).catch(() => null);
+    if (!info) continue;
+    const item = note(match[1], info.mtimeMs);
+    if (match[2].toLowerCase() === 'pb')
+      item.encrypted = { path: file, mtime: info.mtimeMs, size: info.size };
   }
   return { found: [...found.values()], errors };
 }
 
-/** The task, plan and walkthrough files of a conversation, newest first (names only listed). */
+/** The task, plan and walkthrough files of a conversation with their sidecars' summaries. */
 async function artifacts(found: Found) {
-  const dir = path.join(found.base, 'brain', found.id);
   const out: { name: string; file: string; at: number; summary?: string }[] = [];
-  for (const entry of await safeReaddir(dir)) {
-    if (!entry.isFile() || !/^[A-Za-z0-9][A-Za-z0-9_. -]{0,120}\.md$/.test(entry.name)) continue;
-    const file = path.join(dir, entry.name);
-    const info = await stat(file).catch(() => null);
-    if (!info) continue;
+  for (const a of found.artifacts) {
     let summary: string | undefined;
-    let at = info.mtimeMs;
+    let at = a.mtime;
     try {
-      const meta = readable(found.base, `brain/${found.id}/${entry.name}.metadata.json`);
-      const size = (await stat(meta)).size;
-      if (size <= METADATA_MAX_BYTES) {
+      const meta = a.meta
+        ? await opened(found.root, found.base, `brain/${found.id}/${a.name}.metadata.json`)
+        : null;
+      if (meta && (await stat(meta)).size <= METADATA_MAX_BYTES) {
         const parsed = JSON.parse(await readFile(meta, 'utf8'));
         summary = text(parsed?.summary)?.slice(0, 1200);
         const updated = Date.parse(String(parsed?.updatedAt ?? ''));
         if (Number.isFinite(updated)) at = updated;
       }
     } catch {
-      /* no sidecar, or one that does not parse: the file alone */
+      /* no sidecar, one that does not parse, or one that leads elsewhere: the file alone */
     }
-    out.push({ name: entry.name, file, at, summary });
+    out.push({ name: a.name, file: a.file, at, summary });
   }
   return out.sort((a, b) => b.at - a.at).slice(0, ARTIFACTS_MAX);
 }
@@ -419,7 +493,13 @@ async function readOne(found: Found, now: number): Promise<Session> {
     steps = antigravitySteps(read.records);
     partial = read.partial || steps.dropped;
   }
-  const sourcePath = found.transcript?.path ?? path.join(found.base, 'brain', found.id);
+  // Where it really is, to reveal: its record, its brain folder, its encrypted file, its list.
+  const sourcePath =
+    found.transcript?.path ??
+    found.brain?.path ??
+    found.encrypted?.path ??
+    found.summaries ??
+    found.base;
   const s = parseRecords(steps?.records ?? [], {
     provider: 'antigravity',
     sourcePath,
@@ -478,15 +558,19 @@ async function readOne(found: Found, now: number): Promise<Session> {
   const listed = listedStatus(row);
   let observed = s.observedStatus ?? s.status;
   let reason = s.statusReason;
-  if ((listed === 'running' || steps?.running) && now - s.updatedAt < 120_000) {
-    observed = 'work';
-    reason = t.reason.antigravityRunning;
-  } else if (listed === 'idle' && ['work', 'think'].includes(observed)) {
-    observed = 'idle';
-    reason = t.reason.antigravityIdle;
-  } else if (listed === 'killed') {
+  // A stopped or idle list row wins over a last step still marked RUNNING (agy killed mid-tool);
+  // the step's own status counts only when the list says nothing.
+  if (listed === 'killed') {
     observed = 'idle';
     reason = t.reason.antigravityKilled;
+  } else if (listed === 'idle') {
+    if (['work', 'think'].includes(observed)) {
+      observed = 'idle';
+      reason = t.reason.antigravityIdle;
+    }
+  } else if ((listed === 'running' || steps?.running) && now - s.updatedAt < 120_000) {
+    observed = 'work';
+    reason = t.reason.antigravityRunning;
   }
   if (found.surface !== 'cli' && !steps)
     reason =
@@ -525,9 +609,13 @@ export async function readAntigravity(
   let errors = 0;
   const all: Found[] = [];
   for (const [surface, base] of surfaces) {
-    const r = await survey(surface, base, limit);
-    errors += r.errors;
-    all.push(...r.found);
+    try {
+      const r = await survey(surface, base, limit);
+      errors += r.errors;
+      all.push(...r.found);
+    } catch {
+      errors++;
+    }
   }
   all.sort((a, b) => b.at - a.at);
   const sessions: Session[] = [];
@@ -538,7 +626,7 @@ export async function readAntigravity(
     // A read is reused while nothing it was built from moved. Ageing (work going quiet, rest)
     // is derived on read from the times, as for every agent.
     const revision = hash(
-      `office-v14:antigravity:${JSON.stringify([found.row, found.transcript, found.encrypted, found.brainAt, found.at])}`,
+      `office-v14:antigravity:${JSON.stringify([found.row, found.transcript, found.encrypted, found.brain, found.artifacts, found.at])}`,
     );
     const prior = cache.get(key);
     if (prior?.revision === revision) {

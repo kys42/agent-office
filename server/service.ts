@@ -451,7 +451,7 @@ export class OfficeService extends EventEmitter {
   windows = new RecordWindowCache();
   clawCache = new BoundedCache<string, Session>(16 * 1048576, 1000);
   /** Antigravity sessions as last read, by surface and conversation (adapters/antigravity.ts). */
-  antigravityCache = new Map<string, Session>();
+  antigravityCache = new BoundedCache<string, Session>(16 * 1048576, 1000);
   timer: ReturnType<typeof setTimeout> | null = null;
   pending: Promise<Snapshot> | null = null;
   stopped = false;

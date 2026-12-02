@@ -5,7 +5,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import type { OfficeStore } from '../store.js';
-import { idSchema, wireId, type ExportConfig } from './protocol.js';
+import { federated, idSchema, wireId, type ExportConfig } from './protocol.js';
 import { nativePeerSender, type PeerSender } from './sender.js';
 import { launchSpecSchema } from '../../src/shared/remote-launch.js';
 import { resumeDirectory } from './wake.js';
@@ -86,6 +86,8 @@ export class PeerCommands {
     const shared = new Map(
       this.store
         .list()
+        // The same sessions a snapshot shares: an agent protocol 1 cannot carry never is one.
+        .filter(federated)
         .filter((s) => c.projects.includes('*') || c.projects.includes(s.project))
         .map((s) => [wireId(s.id), s]),
     );

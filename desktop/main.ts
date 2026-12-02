@@ -3385,8 +3385,11 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
   const attach =
     s.provider === 'claude' ? await claudeAttachCommand(s.nativeId).catch(() => null) : null;
   if (attach) return { action: 'copy', text: attach };
+  // A conversation the office only reads (an Antigravity app one): why, never a copy.
+  const refusal = agentRefusal({ kind: 'resume', ...s });
+  if (refusal && s.provider === 'antigravity') throw new Error(refusal);
   // Otherwise the command that resumes it, where the office can start the agent at all.
-  const words = agentRefusal({ kind: 'resume', ...s })
+  const words = refusal
     ? null
     : agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
   return {
@@ -3396,9 +3399,7 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
         [agentBin(s.provider), ...words.map((w) => (w === s.nativeId ? shellQuote(w) : w))].join(
           ' ',
         )
-      : s.provider === 'antigravity'
-        ? m().launch.antigravityApp
-        : m().desktop.openclawSession(s.nativeId),
+      : m().desktop.openclawSession(s.nativeId),
   };
 }
 app.on('activate', () => showMain());

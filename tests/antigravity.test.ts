@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -267,6 +277,98 @@ test('Antigravity is a no-op where it is not installed', async () => {
       code: 'ENOENT',
     });
   } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('Antigravity: a stopped list row beats a running step; reveal points at what exists', async () => {
+  const { dir, gemini } = await home();
+  try {
+    const db = new DatabaseSync(path.join(gemini, 'antigravity-cli', 'conversation_summaries.db'));
+    db.prepare(
+      'UPDATE conversation_summaries SET killed=1, not_fully_idle=0 WHERE conversation_id=?',
+    ).run(C2);
+    db.close();
+    const r = await readAntigravity(gemini, 50, new Map(), now);
+    const byId = new Map(r.sessions.map((s) => [s.nativeId, s]));
+    assert.equal(byId.get(C2)!.observedStatus, 'idle');
+    assert.match(byId.get(C2)!.statusReason, /종료/);
+    assert.equal(
+      byId.get(`app-${A2}`)!.sourcePath,
+      path.join(gemini, 'antigravity', 'conversations', `${A2}.pb`),
+    );
+    assert.equal(
+      byId.get(`ide-${I1}`)!.sourcePath,
+      await realpath(path.join(gemini, 'antigravity-ide', 'conversation_summaries.db')),
+    );
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('Antigravity: an artifact sidecar edited in place is read again', async () => {
+  const { dir, gemini } = await home();
+  try {
+    const cache = new Map();
+    const sidecar = path.join(
+      gemini,
+      'antigravity',
+      'brain',
+      A1,
+      'implementation_plan.md.metadata.json',
+    );
+    const first = await readAntigravity(gemini, 50, cache, now);
+    assert.match(
+      first.sessions.find((s) => s.nativeId === `app-${A1}`)!.events[0].text,
+      /new queue/,
+    );
+    await writeFile(
+      sidecar,
+      JSON.stringify({ summary: 'Revised plan', updatedAt: '2026-11-29T10:00:00Z' }),
+    );
+    await utimes(sidecar, new Date(now + 5000), new Date(now + 5000));
+    const second = await readAntigravity(gemini, 50, cache, now);
+    assert.match(
+      second.sessions.find((s) => s.nativeId === `app-${A1}`)!.events[0].text,
+      /Revised plan/,
+    );
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('Antigravity: a link never leads a read outside the allow-list', async () => {
+  const { dir, gemini } = await home();
+  try {
+    // A sidecar that is a link to an account file: never read, the artifact stays.
+    await writeFile(path.join(gemini, 'oauth_creds.json'), '{"summary":"SECRET-TOKEN"}');
+    const sidecar = path.join(
+      gemini,
+      'antigravity',
+      'brain',
+      A1,
+      'implementation_plan.md.metadata.json',
+    );
+    await rm(sidecar);
+    await symlink(path.join(gemini, 'oauth_creds.json'), sidecar);
+    const r = await readAntigravity(gemini, 50, new Map(), now);
+    const app = r.sessions.find((s) => s.nativeId === `app-${A1}`)!;
+    assert.ok(!JSON.stringify(app).includes('SECRET-TOKEN'));
+    assert.equal(app.events[0].text, 'implementation_plan.md');
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('Antigravity: an unreadable folder is an error, never an empty list', async () => {
+  const { dir, gemini } = await home();
+  const brain = path.join(gemini, 'antigravity', 'brain');
+  try {
+    await chmod(brain, 0o000);
+    const r = await readAntigravity(gemini, 50, new Map(), now);
+    assert.ok(r.errors > 0);
+  } finally {
+    await chmod(brain, 0o755);
     await rm(dir, { recursive: true });
   }
 });
