@@ -99,12 +99,12 @@ export const codexLiveness: LivenessAdapter = {
 
 /**
  * Antigravity `agy`: the interactive agy process naming the conversation
- * (desktop/agy-terminal.ts). Several such processes, or one that could not be read, are
- * unknown, never absent; as for Codex, only macOS terminals are read.
+ * (desktop/agy-terminal.ts). Several such processes, one that could not be read, or any
+ * interactive agy whose conversation its arguments do not name, are unknown, never absent; as for Codex, only macOS terminals are read.
  */
 export const antigravityLiveness: LivenessAdapter = {
   async lookup(nativeId, fresh, deps) {
-    const live = await lookupAgyTerminal(nativeId, { fresh, deps });
+    const live = await lookupAgyTerminal(nativeId, { fresh, deps, strict: true });
     if (live.kind === 'found') return { kind: 'found', terminal: placeOfHost(live.terminal.host) };
     if (
       live.kind === 'none' &&

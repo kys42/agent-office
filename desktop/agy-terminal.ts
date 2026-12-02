@@ -28,26 +28,38 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Options after which an agy process is not interactive (agentHUD process.rs, MIT). */
 const HEADLESS = new Set(['-p', '--print', '--prompt', '--input-format', '--headless', 'agentapi']);
 
+/** What an agy command line says about its conversation. */
+export type AgyArgs =
+  | { kind: 'named'; id: string }
+  /** Interactive, conversation not named (a new one, `--continue`): could be any. */
+  | { kind: 'unnamed' }
+  /** Not a terminal conversation (`-p`, `--print`…). */
+  | { kind: 'headless' };
+
 /**
- * The conversation an agy command line names, or null: `--conversation <id>` or
- * `--conversation=<id>` among its options, once, before any first prompt or `--`. A prompt is
- * never read as options (`--prompt-interactive=…` is one word; anything after `--` is left).
- * Headless runs (`-p`, `--print`…) are no terminal conversation.
+ * The conversation an agy command line names. `ps` shows the arguments joined by spaces, so
+ * their boundaries are lost: a first prompt (`--prompt-interactive=…`, anything after `--`)
+ * may hold words that look like options. A line carrying one is never read past it: it is an
+ * interactive agy whose conversation is unknown. Otherwise `--conversation <id>` or
+ * `--conversation=<id>`, exactly once, names it.
  */
-export function agyConversation(argv: readonly string[]): string | null {
+export function agyConversation(argv: readonly string[]): AgyArgs {
   let found: string | null = null;
+  let headless = false;
   for (let i = 1; i < argv.length; i++) {
     const word = argv[i];
-    if (word === '--') break;
-    if (HEADLESS.has(word) || HEADLESS.has(word.split('=')[0])) return null;
+    if (word === '--' || word.startsWith('--prompt-interactive') || word === '-i')
+      return { kind: 'unnamed' };
+    if (HEADLESS.has(word) || HEADLESS.has(word.split('=')[0])) headless = true;
     let id: string | undefined;
     if (word === '--conversation') id = argv[++i];
     else if (word.startsWith('--conversation=')) id = word.slice('--conversation='.length);
     else continue;
-    if (!id || !UUID.test(id) || found) return null;
+    if (!id || !UUID.test(id) || found) return { kind: 'unnamed' };
     found = id.toLowerCase();
   }
-  return found;
+  if (headless) return { kind: 'headless' };
+  return found ? { kind: 'named', id: found } : { kind: 'unnamed' };
 }
 
 /**
@@ -73,7 +85,7 @@ const words = (args: string) => args.trim().split(/\s+/).filter(Boolean);
 interface AgyProcess {
   pid: number;
   procStart: string;
-  conversation: string | null;
+  args: AgyArgs;
 }
 
 async function readProcess(pid: number, deps: TerminalDeps): Promise<AgyProcess | null> {
@@ -86,7 +98,7 @@ async function readProcess(pid: number, deps: TerminalDeps): Promise<AgyProcess 
   const argv = words(args);
   // The Homebrew cask runs a script that execs the real program with the same arguments.
   if (!argv.length) return null;
-  return { pid, procStart: procStart.trim(), conversation: agyConversation(argv) };
+  return { pid, procStart: procStart.trim(), args: agyConversation(argv) };
 }
 
 /** Every interactive agy process with the conversation it names, read once per burst. */
@@ -117,12 +129,18 @@ async function matchAgy(
   nativeId: string,
   deps: TerminalDeps,
   fresh: boolean,
+  /** `none` also needs no interactive agy whose conversation is unknown (it may be this one). */
+  strict = false,
 ): Promise<TerminalLookup<AgyProcess>> {
   if (!UUID.test(nativeId)) return { kind: 'none' };
   const { processes, uncertain } = await inventory(deps, fresh);
-  const matches = processes.filter((p) => p.conversation === nativeId.toLowerCase());
+  const id = nativeId.toLowerCase();
+  const matches = processes.filter((p) => p.args.kind === 'named' && p.args.id === id);
   if (uncertain || matches.length > 1) return { kind: 'unknown' };
-  return matches.length ? { kind: 'found', terminal: matches[0] } : { kind: 'none' };
+  if (matches.length) return { kind: 'found', terminal: matches[0] };
+  return strict && processes.some((p) => p.args.kind === 'unnamed')
+    ? { kind: 'unknown' }
+    : { kind: 'none' };
 }
 
 /** The process as a live terminal: its host verified, and its own re-check for every key. */
@@ -165,11 +183,16 @@ async function terminalOf(
  */
 export async function lookupAgyTerminal(
   nativeId: string,
-  options: { fresh?: boolean; deps?: TerminalDeps } = {},
+  options: {
+    fresh?: boolean;
+    deps?: TerminalDeps;
+    /** Whether the conversation runs at all (duplicate launches): see `matchAgy`. */
+    strict?: boolean;
+  } = {},
 ): Promise<TerminalLookup<LiveTerminal>> {
   const deps = options.deps ?? defaultTerminalDeps();
   const fresh = !!options.fresh;
-  const match = await matchAgy(nativeId, deps, fresh);
+  const match = await matchAgy(nativeId, deps, fresh, !!options.strict);
   if (match.kind !== 'found') return match;
   const terminal = await terminalOf(match.terminal, nativeId, deps, fresh).catch(() => null);
   return terminal ? { kind: 'found', terminal } : { kind: 'unknown' };

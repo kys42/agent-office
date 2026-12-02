@@ -119,7 +119,7 @@ test('agy composer: only the idle box is empty; busy, menus, dialogs and drafts 
     readAntigravityComposer(
       screen(...header, RULE, '> fix the router', RULE, 'Gemini 3.8 Flash · low'),
     ),
-    { kind: 'draft', text: 'fix the router', whole: false },
+    { kind: 'draft', text: 'fix the router', whole: false, rows: 'fix the router' },
   );
   // The slash palette and a trust dialog keep a `> ` row of their own.
   assert.deepEqual(
@@ -184,6 +184,31 @@ test('agy composer: the typed text is checked as drawn, wrapped or not', () => {
   assert.equal(antigravityHolds(typed('> x add a health check'), 'add a health check'), false);
   assert.equal(antigravityHolds(ready(), 'anything'), false);
   assert.equal(antigravityHolds(null, 'x'), false);
+  // Only where a row wraps may a space be missing; anywhere else the text is compared as is.
+  assert.equal(antigravityHolds(typed('> a b'), 'ab'), false);
+  assert.equal(antigravityHolds(typed('> ab'), 'a b'), false);
+  assert.equal(antigravityHolds(typed('> add a he', '  alth check'), 'add a health check'), true);
+  // After the paste, a dialog, a running turn or the palette owns Enter: never a match.
+  assert.equal(
+    antigravityHolds(
+      screen(...header, 'Do you trust the contents of this project?', RULE, '> hi', RULE, 'x'),
+      'hi',
+    ),
+    false,
+  );
+  assert.equal(
+    antigravityHolds(screen(...header, RULE, '> hi', RULE, 'esc to cancel   Gemini · low'), 'hi'),
+    false,
+  );
+  assert.equal(
+    antigravityHolds(screen(...header, '⣷  Generating', RULE, '> hi', RULE, 'Gemini · low'), 'hi'),
+    false,
+  );
+  // Orca reports the box's text apart: exactly the text, and the screen still the composer.
+  const apart = { text: screen(...header, RULE, '>', RULE, 'Gemini · low').text, composer: 'hi' };
+  assert.equal(antigravityHolds(apart, 'hi'), true);
+  assert.equal(antigravityHolds({ ...apart, composer: 'hi there' }, 'hi'), false);
+  assert.equal(antigravityHolds({ text: '$ ls', composer: 'hi' }, 'hi'), false);
   assert.equal(antigravityComposer.accepts?.('one line'), true);
   assert.equal(antigravityComposer.accepts?.('two\nlines'), false);
   assert.equal(composerFor('antigravity'), antigravityComposer);
@@ -194,19 +219,28 @@ test('agy composer: the typed text is checked as drawn, wrapped or not', () => {
 });
 
 test('agy processes: the conversation comes from its own options only', () => {
-  assert.equal(agyConversation(['agy', '--conversation', ID]), ID);
-  assert.equal(agyConversation(['agy', `--conversation=${ID.toUpperCase()}`]), ID);
-  assert.equal(
+  const named = { kind: 'named', id: ID };
+  const unnamed = { kind: 'unnamed' };
+  assert.deepEqual(agyConversation(['agy', '--conversation', ID]), named);
+  assert.deepEqual(agyConversation(['agy', `--conversation=${ID.toUpperCase()}`]), named);
+  assert.deepEqual(
     agyConversation(['agy', '--dangerously-skip-permissions', '--conversation', ID]),
-    ID,
+    named,
   );
-  assert.equal(agyConversation(['agy']), null);
-  assert.equal(agyConversation(['agy', '--conversation', 'not-an-id']), null);
-  assert.equal(agyConversation(['agy', '--conversation', ID, '--conversation', ID]), null);
-  assert.equal(agyConversation(['agy', '-p', 'x', '--conversation', ID]), null);
-  assert.equal(agyConversation(['agy', '--', '--conversation', ID]), null);
-  // A first prompt is one word: what it says is never an option.
-  assert.equal(agyConversation(['agy', `--prompt-interactive=--conversation`, ID]), null);
+  assert.deepEqual(agyConversation(['agy']), unnamed);
+  assert.deepEqual(agyConversation(['agy', '--continue']), unnamed);
+  assert.deepEqual(agyConversation(['agy', '--conversation', 'not-an-id']), unnamed);
+  assert.deepEqual(agyConversation(['agy', '--conversation', ID, '--conversation', ID]), unnamed);
+  assert.deepEqual(agyConversation(['agy', '-p', 'x', '--conversation', ID]), {
+    kind: 'headless',
+  });
+  // `ps` joins the arguments with spaces: past a first prompt, nothing is read as an option.
+  assert.deepEqual(agyConversation(['agy', '--', '--conversation', ID]), unnamed);
+  assert.deepEqual(
+    agyConversation(['agy', '--prompt-interactive=please', 'use', '--conversation', ID]),
+    unnamed,
+  );
+  assert.deepEqual(agyConversation(['agy', '--prompt-interactive=--print', 'x']), unnamed);
   assert.deepEqual(
     agyPids(
       [
@@ -280,6 +314,10 @@ test('agy terminal: one readable process naming the conversation, or not found',
   });
   assert.equal(unread.kind, 'unknown');
   assert.equal((await lookupAgyTerminal(`app-${ID}`, { deps: deps({}).deps })).kind, 'none');
+  // A new agy names no conversation: it may be running this one, so it is never absent.
+  const fresh = deps({ 501: 'agy --prompt-interactive=hi there' }).deps;
+  assert.equal((await lookupAgyTerminal(ID, { deps: fresh })).kind, 'none');
+  assert.equal((await antigravityLiveness.lookup(ID, true, fresh)).kind, 'unknown');
   const live = await antigravityLiveness.lookup(
     ID,
     true,

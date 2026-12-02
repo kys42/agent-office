@@ -96,42 +96,54 @@ function idle(box: Box): boolean {
   );
 }
 
+/** A turn running: the hint row says so, or agy's braille spinner sits right above the box. */
+const BUSY = /esc to cancel/i;
+const SPINNER = /^[\u2800-\u28ff]/;
+
 /** What the screen shows of agy's composer (see the rules above). */
 export function readAntigravityComposer(screen: Screen | null): ComposerState {
   if (!screen) return { kind: 'unreadable' };
-  // A composer reported apart (Orca's `draft`) holding anything is text in the box.
-  if (typeof screen.composer === 'string' && screen.composer.trim())
-    return { kind: 'draft', text: screen.composer, whole: false };
   const lines = rows(screen);
   const box = lastBox(lines);
   if (!box) return { kind: 'closed' };
   // A dialog drawn above an older box keeps its words on screen.
   if (DIALOG.test(lines.slice(Math.max(0, box.top - 12)).join('\n'))) return { kind: 'closed' };
-  if (idle(box)) return { kind: 'empty' };
-  // Text after the caret that is no mode hint, with no hint row: someone's draft. It is never
-  // cleared (canClear is off), so a send stops there and the person is told.
-  const typed = box.inside[0].replace(/^>\s?/, '');
+  // Mid-turn: whatever the box holds, Enter is not a send now.
+  if (box.below.some((row) => BUSY.test(row)) || SPINNER.test(lines[box.top - 1]?.trim() ?? ''))
+    return { kind: 'closed' };
   // The slash palette lists commands under a `> /…` row: a menu, not a box to type into.
+  const typed = box.inside[0].replace(/^>\s?/, '');
   if (typed.startsWith('/') || box.below.some((row) => PALETTE.test(row)))
     return { kind: 'closed' };
-  if (typed && !EMPTY_CARET.test(box.inside[0]) && !box.below.some((row) => HINT.test(row)))
-    return { kind: 'draft', text: [typed, ...box.inside.slice(1)].join('\n'), whole: false };
-  // Mid-turn (`esc to cancel`), a palette or anything else: not ready for typing.
+  // A composer reported apart (Orca's `draft`) holding anything is text in the box.
+  if (typeof screen.composer === 'string' && screen.composer.trim())
+    return { kind: 'draft', text: screen.composer, whole: false };
+  if (idle(box)) return { kind: 'empty' };
+  // Text after the caret that is no mode hint, with no hint row: a draft. Its rows as drawn are
+  // kept apart (`rows`), for the check before Enter. It is never cleared (canClear is off), so a
+  // send that finds one stops there and the person is told.
+  if (typed && !EMPTY_CARET.test(box.inside[0]) && !box.below.some((row) => HINT.test(row))) {
+    const drawn = [typed, ...box.inside.slice(1)].join('\n');
+    return { kind: 'draft', text: drawn, whole: false, rows: drawn };
+  }
   return { kind: 'closed' };
 }
 
-const squash = (text: string) => text.replace(/\s+/g, '');
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * The box holds exactly `text` as typed: its rows after the caret, wrapped or not, are the
- * text and nothing else (whitespace aside, which wrapping moves). The hint row is gone then.
+ * The box holds exactly `text` as typed, and is still agy's composer at rest with that draft in
+ * it (no dialog, palette or running turn: the same rules as before typing). Rows are compared as
+ * drawn; only where a row wraps may a space be missing (agy drops it at the break).
  */
 export function antigravityHolds(screen: Screen | null, text: string): boolean {
   if (!screen || !text.trim()) return false;
-  const box = lastBox(rows(screen));
-  if (!box || !box.inside[0].startsWith('>')) return false;
-  const shown = [box.inside[0].replace(/^>\s?/, ''), ...box.inside.slice(1)].join(' ');
-  return squash(shown) === squash(text) && !EMPTY_CARET.test(box.inside[0]);
+  const state = readAntigravityComposer(screen);
+  if (state.kind !== 'draft') return false;
+  // Reported apart (Orca): exactly the text.
+  if (state.rows === undefined) return state.text === text;
+  const pattern = state.rows.split('\n').map(escape).join(' ?');
+  return new RegExp(`^${pattern}$`).test(text);
 }
 
 export const antigravityComposer: ComposerAdapter = {
