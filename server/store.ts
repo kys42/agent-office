@@ -223,6 +223,20 @@ export class OfficeStore {
     this.db.close();
   }
   preferences(patch?: Partial<Preferences>): Preferences {
+    if (!patch || this.db.isTransaction) return this.readPreferences(patch);
+    // A change is read, merged and written in one write transaction: another collector on the
+    // same data saving at the same moment (turning the brief beta off, say) is never undone.
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const prefs = this.readPreferences(patch);
+      this.db.exec('COMMIT');
+      return prefs;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  private readPreferences(patch?: Partial<Preferences>): Preferences {
     const value = this.db.prepare("SELECT value FROM settings WHERE key='preferences'").get() as
       { value: string } | undefined;
     const prefs = { ...DEFAULT_PREFS, ...(value ? JSON.parse(value.value) : {}) };

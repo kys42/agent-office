@@ -56,7 +56,7 @@ export const brief = {
     toggleHint: 'Off by default. Off, nothing runs and nothing is sent.',
     noticeTitle: 'Conversation text leaves this computer',
     noticeBody: (engine: string) =>
-      `With the brief on, recent messages of your sessions are sent to ${engine}'s provider with your existing CLI login, to write each brief. Tool output is never sent. Each run counts toward that account's usage.`,
+      `With the brief on, recent messages of your sessions are sent to ${engine}'s provider with your existing CLI login, to write each brief. Tool output is never sent. Hooks your organization manages for Claude Code still run and may see it. Each run counts toward that account's usage.`,
     noticeAccept: 'Turn on',
     noticeCancel: 'Cancel',
     engine: 'Summarizer',

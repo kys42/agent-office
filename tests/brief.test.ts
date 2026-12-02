@@ -1321,10 +1321,16 @@ test('shell commands and injected blocks in user records are never sent or follo
     ),
     event('env', 1600, 'user', '<environment_context>cwd</environment_context>'),
     event('bash', 1700, 'user', '<bash-stdout>secret output</bash-stdout>'),
+    event(
+      'skill',
+      1800,
+      'user',
+      '<skill>\n<name>x</name>\n<path>/a/SKILL.md</path>\nskill body</skill>',
+    ),
   ];
   const input = buildBriefInput({ events, previous: null, locale: 'en' })!;
   assert.equal(input.messages, 1);
-  assert.doesNotMatch(input.prompt, /cat \.env|SECRET|cwd|secret output/);
+  assert.doesNotMatch(input.prompt, /cat \.env|SECRET|cwd|secret output|skill body/);
   assert.equal(input.source.id, 'u1');
 });
 
@@ -1334,6 +1340,8 @@ test('codex routing check: quoted and dotted keys count; an unreadable config is
     "'model_provider' = 'x'",
     'model_providers.local.base_url = "http://localhost"',
     '[ model_providers.local ]',
+    'forced_chatgpt_workspace_id = "ws-1"',
+    'forced_login_method = "chatgpt"',
   ])
     assert.equal(codexCustomRouting(toml), true, toml);
   assert.equal(codexEngine.preflight !== undefined, true);

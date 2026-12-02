@@ -44,14 +44,15 @@ export interface BriefEngineAdapter {
   preflight?(env: NodeJS.ProcessEnv, home: string): Promise<string | null>;
 }
 /**
- * Whether a Codex `config.toml` routes requests somewhere of its own: another model provider,
- * a custom base URL or a profile. `--ignore-user-config` (which keeps the brief tool-free)
+ * Whether a Codex `config.toml` routes requests somewhere of its own (another model provider,
+ * a custom base URL or a profile) or restricts which login may be used (a forced workspace or
+ * login method). `--ignore-user-config` (which keeps the brief tool-free)
  * would drop that routing and send the conversation to the default provider instead.
  */
 export function codexCustomRouting(toml: string): boolean {
   // Bare, quoted or dotted keys (`model_provider =`, `"openai_base_url" =`,
   // `model_providers.x.base_url =`) and table headers (`[model_providers.x]`, `[profiles.x]`).
-  const key = String.raw`["']?(model_provider|openai_base_url|chatgpt_base_url|base_url|profile|model_providers|profiles)["']?`;
+  const key = String.raw`["']?(model_provider|openai_base_url|chatgpt_base_url|base_url|profile|model_providers|profiles|forced_chatgpt_workspace_id|forced_login_method)["']?`;
   return new RegExp(String.raw`^\s*(${key}\s*[=.]|\[\s*${key}\s*[.\]])`, 'm').test(toml);
 }
 const NO_USAGE: BriefUsage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: null };

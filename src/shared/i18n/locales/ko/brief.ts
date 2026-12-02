@@ -56,7 +56,7 @@ export const brief: Messages['brief'] = {
     toggleHint: '기본은 꺼짐이에요. 꺼져 있으면 아무것도 실행하거나 보내지 않아요.',
     noticeTitle: '대화 내용이 이 컴퓨터 밖으로 나가요',
     noticeBody: (engine) =>
-      `브리핑을 켜면 세션의 최근 메시지를 기존 CLI 로그인으로 ${engine} 제공자에게 보내 브리핑을 만들어요. 도구 출력은 보내지 않아요. 실행할 때마다 그 계정의 사용량에 포함돼요.`,
+      `브리핑을 켜면 세션의 최근 메시지를 기존 CLI 로그인으로 ${engine} 제공자에게 보내 브리핑을 만들어요. 도구 출력은 보내지 않아요. 조직이 관리하는 Claude Code hook은 그대로 실행되어 내용을 볼 수 있어요. 실행할 때마다 그 계정의 사용량에 포함돼요.`,
     noticeAccept: '켜기',
     noticeCancel: '취소',
     engine: '요약 엔진',

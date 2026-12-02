@@ -547,11 +547,11 @@ export const briefMessages = (events: readonly OfficeEvent[]) =>
   conversationEvents(events.filter((e) => isBriefTrigger(e) && e.text.trim()));
 /**
  * User-role records that are not the person's words: a Codex `!` shell command with its output
- * (`<user_shell_command>`), Claude Code's `!` bash and local command output, and the context and
+ * (`<user_shell_command>`), a skill file Codex expanded into the turn (`<skill>`), Claude Code's `!` bash and local command output, and the context and
  * instruction blocks a CLI injects. Never sent, never a trigger.
  */
 const SOURCE_ENVELOPE =
-  /^\s*<(user_shell_command|environment_context|user_instructions|turn_aborted|local-command-stdout|local-command-stderr|command-name|command-message|bash-input|bash-stdout|bash-stderr)\b/;
+  /^\s*<(skill|user_shell_command|environment_context|user_instructions|turn_aborted|local-command-stdout|local-command-stderr|command-name|command-message|bash-input|bash-stdout|bash-stderr)\b/;
 /**
  * The events a brief follows: the person's message, and the agent's answer with completion
  * evidence (`final`). A turn still at work is never briefed as if it had ended.
