@@ -11,10 +11,10 @@ permissions:
 jobs:
   core:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
           cache: npm
@@ -32,7 +32,19 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:mcp
-      - run: npx playwright install --with-deps chromium
+      - name: Read locked Playwright version
+        id: browser
+        run: echo "version=$(node -p 'require("playwright-core/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.browser.outputs.version }}
+      - name: Prepare headless Chromium
+        run: |
+          npx playwright install --only-shell chromium
+          if ! node --input-type=module -e 'import { chromium } from "playwright"; await (await chromium.launch()).close()'; then
+            npx playwright install-deps chromium
+          fi
       - run: npm run test:ui
       - uses: actions/upload-artifact@v4
         if: failure()

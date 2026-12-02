@@ -99,7 +99,7 @@ CI timeout은 hosted runner가 사라지므로 로컬 재개와 다르다. 실�
 
 [macOS Signed Release](../../.github/workflows/macos-signed.yml)는 **소유자 `kys42`가 `main`에서 수동 요청**한다. 최초 실행자의 계정 ID `25008566`과 재실행자 `kys42`를 두 job에서 확인한다. 다른 사람, fork, feature ref, 태그에서는 서명 job을 실행하지 않는다. 요청 SHA가 검증 시작 시점의 최신 main인지 확인하고 두 job 모두 그 SHA를 checkout한다. 검증 중 main이 갱신되더라도 승인 대상은 처음 요청한 SHA다. action은 전체 commit SHA로 고정하고 checkout에 GitHub 토큰을 남기지 않는다.
 
-Linux에서 런타임 의존성의 high 이상 감사(`npm audit --omit=dev`, 개발 도구 전용 경고는 제외)·형식·단위·빌드·MCP·UI 검사를 통과한 뒤, **소유자의 environment 승인**을 기다린다. 승인 후 일회용 macOS arm64/x64 runner에서 최종 서명·공증·실행을 검사한다. Linux/Windows 서버도 GitHub에 빌드를 요청하고 결과를 내려받을 수 있다. 개발 기기에 Apple 개인키나 Xcode를 설치할 필요는 없다. 직접 로컬에서 서명하는 경우에는 해당 macOS 빌더에 개인키가 필요하다. 기존 앱의 서명을 새 빌드에 복사할 수는 없다.
+서명 요청은 같은 저장소의 정확히 같은 SHA에 대한 main push CI의 성공한 core job(형식·단위·빌드·MCP·UI)을 확인한다. 진행 중이면 기다리고, 실패하거나 시간 안에 검증 기록을 찾지 못하면 중단한다. 이때 해당 main CI를 먼저 재실행한다. 서명 시점에 잠금 파일로 배포 의존성 경고를 다시 검사한 뒤, **소유자의 environment 승인**을 기다린다. 승인 후 일회용 macOS arm64/x64 runner에서 최종 서명·공증·실행을 검사한다. Linux/Windows 서버도 GitHub에 빌드를 요청하고 결과를 내려받을 수 있다. 개발 기기에 Apple 개인키나 Xcode를 설치할 필요는 없다. 직접 로컬에서 서명하는 경우에는 해당 macOS 빌더에 개인키가 필요하다. 기존 앱의 서명을 새 빌드에 복사할 수는 없다.
 
 GitHub의 **`macos-release` environment를 먼저 생성**하고 다음 보호를 적용한다. 코드 안의 실행자 조건만으로 악의적인 workflow 변경을 막을 수 없으므로 environment 제한을 생략하지 않는다. 병합 전에 feature ref에 secret 접근을 열지 않는다.
 

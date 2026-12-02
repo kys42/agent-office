@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: macos-signed-release
@@ -26,7 +27,7 @@ jobs:
       github.actor_id == '25008566' && github.triggering_actor == 'kys42' &&
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -42,20 +43,31 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - name: Require successful main CI for the exact release commit
         env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      # Runtime dependencies ship in the signed app. Dev-only tooling advisories (vite and
-      # its globbing deps) never reach users, so they must not block a release.
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npm run format:check
-      - run: npm test
-      - run: npm run build
-      - run: npm run test:mcp
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:ui
-        env:
-          AGENT_OFFICE_DATA_DIR: ${{ runner.temp }}/agent-office-ui-data
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          for i in {1..90}; do
+            result=$(gh api --method GET "$api" -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -F per_page=1)
+            run=$(jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .workflow_runs[0] | select(.head_sha==$sha and .head_branch=="main" and
+                .event=="push" and .head_repository.full_name==$repo)' <<< "$result")
+            if [[ -n "$run" && $(jq -r .status <<< "$run") == completed ]]; then
+              id=$(jq -r .id <<< "$run")
+              echo "Main CI: $(jq -r .html_url <<< "$run")" >> "$GITHUB_STEP_SUMMARY"
+              test "$(jq -r .conclusion <<< "$run")" = success
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest" |
+                jq -e 'any(.jobs[]; .name=="core" and .conclusion=="success")' >/dev/null
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::No completed main verification for $GITHUB_SHA"
+          exit 1
+      - name: Recheck current runtime dependency advisories
+        run: npm audit --package-lock-only --omit=dev --audit-level=high
 
   package:
     needs: verify
