@@ -4,7 +4,7 @@
 // components/Conversation.tsx draws the marks, components/BubbleShareBar.tsx the bar that takes
 // the composer's place, lib/useComposerDraft.ts keeps the other colleague's draft.
 import type { OfficeEvent, Session } from './types';
-import { runsInTerminal } from './antigravity';
+import { runsInTerminal, takesManyLines } from './antigravity';
 
 /** The chosen run: where it starts, and where it ends (the start itself until an end is picked). */
 export interface BubbleRange {
@@ -127,7 +127,8 @@ export function handTargets(
         !own.has(s.id) &&
         !(s.resident?.sessionIds ?? []).some((id) => own.has(id)) &&
         !s.attachedTo &&
-        takesReplies(s, demo),
+        takesReplies(s, demo) &&
+        takesManyLines(s),
     )
     .sort(
       (a, b) =>

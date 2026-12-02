@@ -1,6 +1,11 @@
 import { forget, remember } from '../server/adapters/claude-live.js';
 import { agentRuns } from './launch/agents.js';
-import { findHost, inspectProcess, type TerminalLookup } from './terminal-host.js';
+import {
+  findHost,
+  inspectProcess,
+  type TerminalHost,
+  type TerminalLookup,
+} from './terminal-host.js';
 import {
   defaultTerminalDeps,
   ownsTerminal,
@@ -129,18 +134,13 @@ async function matchAgy(
   nativeId: string,
   deps: TerminalDeps,
   fresh: boolean,
-  /** `none` also needs no interactive agy whose conversation is unknown (it may be this one). */
-  strict = false,
 ): Promise<TerminalLookup<AgyProcess>> {
   if (!UUID.test(nativeId)) return { kind: 'none' };
   const { processes, uncertain } = await inventory(deps, fresh);
   const id = nativeId.toLowerCase();
   const matches = processes.filter((p) => p.args.kind === 'named' && p.args.id === id);
   if (uncertain || matches.length > 1) return { kind: 'unknown' };
-  if (matches.length) return { kind: 'found', terminal: matches[0] };
-  return strict && processes.some((p) => p.args.kind === 'unnamed')
-    ? { kind: 'unknown' }
-    : { kind: 'none' };
+  return matches.length ? { kind: 'found', terminal: matches[0] } : { kind: 'none' };
 }
 
 /** The process as a live terminal: its host verified, and its own re-check for every key. */
@@ -186,13 +186,11 @@ export async function lookupAgyTerminal(
   options: {
     fresh?: boolean;
     deps?: TerminalDeps;
-    /** Whether the conversation runs at all (duplicate launches): see `matchAgy`. */
-    strict?: boolean;
   } = {},
 ): Promise<TerminalLookup<LiveTerminal>> {
   const deps = options.deps ?? defaultTerminalDeps();
   const fresh = !!options.fresh;
-  const match = await matchAgy(nativeId, deps, fresh, !!options.strict);
+  const match = await matchAgy(nativeId, deps, fresh);
   if (match.kind !== 'found') return match;
   const terminal = await terminalOf(match.terminal, nativeId, deps, fresh).catch(() => null);
   return terminal ? { kind: 'found', terminal } : { kind: 'unknown' };
@@ -204,4 +202,31 @@ export async function findAgyTerminal(
 ): Promise<LiveTerminal | null> {
   const lookup = await lookupAgyTerminal(nativeId, options);
   return lookup.kind === 'found' ? lookup.terminal : null;
+}
+
+/**
+ * Whether the conversation runs at all, for the duplicate-launch check: `found` as soon as any
+ * readable agy names it (with its terminal when exactly one does and that terminal is verified;
+ * a Terminal.app window or two copies still count), `none` only when every interactive agy was
+ * read, none names it, and none could be running it unnamed.
+ */
+export async function agyRunning(
+  nativeId: string,
+  options: { fresh?: boolean; deps?: TerminalDeps } = {},
+): Promise<TerminalLookup<{ host: TerminalHost | null }>> {
+  if (!UUID.test(nativeId)) return { kind: 'none' };
+  const deps = options.deps ?? defaultTerminalDeps();
+  const fresh = !!options.fresh;
+  const { processes, uncertain } = await inventory(deps, fresh);
+  const id = nativeId.toLowerCase();
+  const matches = processes.filter((p) => p.args.kind === 'named' && p.args.id === id);
+  if (matches.length) {
+    const terminal =
+      matches.length === 1
+        ? await terminalOf(matches[0], nativeId, deps, fresh).catch(() => null)
+        : null;
+    return { kind: 'found', terminal: { host: terminal?.host ?? null } };
+  }
+  if (uncertain || processes.some((p) => p.args.kind === 'unnamed')) return { kind: 'unknown' };
+  return { kind: 'none' };
 }

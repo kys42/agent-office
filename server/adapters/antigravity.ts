@@ -331,6 +331,8 @@ interface Found {
   encrypted?: { path: string; mtime: number; size: number };
   brain?: { path: string; mtime: number };
   artifacts: Artifact[];
+  /** Part of it could not be read: its last good session is kept instead (never a thinner one). */
+  failed?: boolean;
   at: number;
 }
 
@@ -348,11 +350,10 @@ async function opened(root: string, base: string, relative: string): Promise<str
     if (['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) return null;
     throw e;
   }
-  const inside = path.relative(root, real);
-  if (inside.startsWith('..') || path.isAbsolute(inside))
-    throw new Error(`outside the surface: ${relative}`);
-  if (!antigravityReadable(inside.split(path.sep).join('/')))
-    throw new Error(`not readable: ${relative}`);
+  // Exactly the file asked for: no link may lead elsewhere, not even to another conversation's
+  // allow-listed file (its messages would show under this one).
+  if (path.relative(root, real).split(path.sep).join('/') !== relative)
+    throw new Error(`not the file asked for: ${relative}`);
   return real;
 }
 
@@ -416,13 +417,19 @@ async function survey(surface: AntigravitySurface, base: string, limit: number) 
       }
     } catch {
       fail();
+      item.failed = true;
     }
-    // Artifacts by name, size and time (their sidecars' too, so an edit in place is seen).
-    for (const file of await listing(dir, fail)) {
+    // Artifacts by name, size and time (their sidecars' too, so an edit in place is seen and
+    // ranks the conversation as recent).
+    for (const file of await listing(dir, () => {
+      fail();
+      item.failed = true;
+    })) {
       if (!file.isFile() || !ARTIFACT.test(file.name)) continue;
       const info = await stat(path.join(dir, file.name)).catch(() => null);
       if (!info) continue;
       const meta = await stat(path.join(dir, `${file.name}.metadata.json`)).catch(() => null);
+      item.at = Math.max(item.at, info.mtimeMs, meta?.mtimeMs ?? 0);
       item.artifacts.push({
         name: file.name,
         file: path.join(dir, file.name),
@@ -555,6 +562,9 @@ async function readOne(found: Found, now: number): Promise<Session> {
   }
   // What the conversation list says, over what the record implies: running only while fresh
   // (a crashed agy leaves its row behind), stopped and idle as they are.
+  // The list's own time counts as activity too (a row turned RUNNING before any new step was
+  // written); never ahead of now, its format being unverified.
+  if (row?.modifiedAt) s.updatedAt = Math.max(s.updatedAt, Math.min(row.modifiedAt, now));
   const listed = listedStatus(row);
   let observed = s.observedStatus ?? s.status;
   let reason = s.statusReason;
@@ -623,6 +633,8 @@ export async function readAntigravity(
   for (const found of all.slice(0, limit)) {
     const key = `${found.surface}:${found.id}`;
     seen.add(key);
+    // Left out of this pass, so the collector keeps its last good record (errors were counted).
+    if (found.failed) continue;
     // A read is reused while nothing it was built from moved. Ageing (work going quiet, rest)
     // is derived on read from the times, as for every agent.
     const revision = hash(

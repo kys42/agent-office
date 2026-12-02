@@ -3387,19 +3387,19 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
   if (attach) return { action: 'copy', text: attach };
   // A conversation the office only reads (an Antigravity app one): why, never a copy.
   const refusal = agentRefusal({ kind: 'resume', ...s });
-  if (refusal && s.provider === 'antigravity') throw new Error(refusal);
-  // Otherwise the command that resumes it, where the office can start the agent at all.
-  const words = refusal
-    ? null
-    : agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
+  // Claude as before, whatever its id (a subagent's too); OpenClaw its session id to look up.
+  if (s.provider === 'claude')
+    return { action: 'copy', text: `claude --resume ${shellQuote(s.nativeId)}` };
+  if (s.provider === 'openclaw')
+    return { action: 'copy', text: m().desktop.openclawSession(s.nativeId) };
+  if (refusal) throw new Error(refusal);
+  // Otherwise the command that resumes it, in the agent's own words, its id quoted.
+  const words = agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
   return {
     action: 'copy',
-    text: words
-      ? // The id quoted, as before (`claude --resume '<id>'`); the agent's own words as they are.
-        [agentBin(s.provider), ...words.map((w) => (w === s.nativeId ? shellQuote(w) : w))].join(
-          ' ',
-        )
-      : m().desktop.openclawSession(s.nativeId),
+    text: [agentBin(s.provider), ...words.map((w) => (w === s.nativeId ? shellQuote(w) : w))].join(
+      ' ',
+    ),
   };
 }
 app.on('activate', () => showMain());

@@ -121,6 +121,18 @@ test('agy composer: only the idle box is empty; busy, menus, dialogs and drafts 
     ),
     { kind: 'draft', text: 'fix the router', whole: false, rows: 'fix the router' },
   );
+  // The person's own words never read as a dialog's.
+  assert.deepEqual(
+    readAntigravityComposer(
+      screen(...header, RULE, '> fix the sign in flow', RULE, 'Gemini 3.8 Flash · low'),
+    ),
+    {
+      kind: 'draft',
+      text: 'fix the sign in flow',
+      whole: false,
+      rows: 'fix the sign in flow',
+    },
+  );
   // The slash palette and a trust dialog keep a `> ` row of their own.
   assert.deepEqual(
     readAntigravityComposer(
@@ -318,6 +330,10 @@ test('agy terminal: one readable process naming the conversation, or not found',
   const fresh = deps({ 501: 'agy --prompt-interactive=hi there' }).deps;
   assert.equal((await lookupAgyTerminal(ID, { deps: fresh })).kind, 'none');
   assert.equal((await antigravityLiveness.lookup(ID, true, fresh)).kind, 'unknown');
+  // Running where no terminal is verified (two copies, or Terminal.app): still running.
+  const two = deps({ 501: `agy --conversation ${ID}`, 502: `agy --conversation=${ID}` }).deps;
+  const both = await antigravityLiveness.lookup(ID, true, two);
+  assert.deepEqual(both, { kind: 'found', terminal: { where: 'other' } });
   const live = await antigravityLiveness.lookup(
     ID,
     true,

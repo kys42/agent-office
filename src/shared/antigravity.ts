@@ -43,3 +43,16 @@ const TERMINAL_AGENTS = new Set(['claude', 'codex', 'antigravity']);
 export const runsInTerminal = (s: { provider: string; nativeId?: string }) =>
   TERMINAL_AGENTS.has(s.provider) &&
   !(s.provider === 'antigravity' && antigravityReadOnly(s.nativeId ?? ''));
+
+/**
+ * The command that resumes an `agy` conversation in a shell (null: an app or IDE one, read
+ * only). The same words as desktop/launch/agents.ts; for the browser preview's copy.
+ */
+export const agyResumeCommand = (nativeId: string): string | null =>
+  antigravityReadOnly(nativeId) ? null : `agy --conversation '${nativeId.replace(/'/g, "'\\''")}'`;
+
+/**
+ * Whether a reply of several lines reaches the agent: agy takes one line from the office
+ * (desktop/composer/antigravity.ts), so a hand-over, which is never one line, is not offered.
+ */
+export const takesManyLines = (s: { provider: string }) => s.provider !== 'antigravity';

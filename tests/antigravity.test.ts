@@ -372,3 +372,28 @@ test('Antigravity: an unreadable folder is an error, never an empty list', async
     await rm(dir, { recursive: true });
   }
 });
+
+test('Antigravity: a link to another conversation’s transcript is never read as this one’s', async () => {
+  const { dir, gemini } = await home();
+  try {
+    const logs = (id: string) =>
+      path.join(
+        gemini,
+        'antigravity-cli',
+        'brain',
+        id,
+        '.system_generated',
+        'logs',
+        'transcript.jsonl',
+      );
+    await rm(logs(S1));
+    await symlink(logs(C1), logs(S1));
+    const r = await readAntigravity(gemini, 50, new Map(), now);
+    assert.ok(r.errors > 0);
+    // Kept out of this pass: the collector keeps its last good record.
+    assert.ok(!r.sessions.some((s) => s.nativeId === S1));
+    assert.ok(r.sessions.some((s) => s.nativeId === C1));
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});

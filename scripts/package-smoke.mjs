@@ -27,7 +27,13 @@ try {
       ),
     };
   });
-  assert.equal(summary.providers.filter((x) => x.state === 'connected').length, 3);
+  // The three agents this smoke's machine is set up with; Antigravity may or may not be there.
+  assert.equal(
+    summary.providers.filter(
+      (x) => x.state === 'connected' && ['claude', 'codex', 'openclaw'].includes(x.provider),
+    ).length,
+    3,
+  );
   assert.equal(Object.values(summary.counts).filter((x) => x > 0).length, 3);
   console.log(
     JSON.stringify({ ok: true, packagedApp: true, elapsedMs: Date.now() - started, ...summary }),

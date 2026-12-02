@@ -106,8 +106,10 @@ export function readAntigravityComposer(screen: Screen | null): ComposerState {
   const lines = rows(screen);
   const box = lastBox(lines);
   if (!box) return { kind: 'closed' };
-  // A dialog drawn above an older box keeps its words on screen.
-  if (DIALOG.test(lines.slice(Math.max(0, box.top - 12)).join('\n'))) return { kind: 'closed' };
+  // A dialog drawn above an older box, or below it, keeps its words on screen. The box itself is
+  // left out: the person's own text there may hold the same words ("fix the sign in flow").
+  const around = [...lines.slice(Math.max(0, box.top - 12), box.top), ...box.below];
+  if (DIALOG.test(around.join('\n'))) return { kind: 'closed' };
   // Mid-turn: whatever the box holds, Enter is not a send now.
   if (box.below.some((row) => BUSY.test(row)) || SPINNER.test(lines[box.top - 1]?.trim() ?? ''))
     return { kind: 'closed' };

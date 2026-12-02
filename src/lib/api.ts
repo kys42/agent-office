@@ -2,6 +2,7 @@ import type { OfficeAPI } from '../shared/types';
 import type { SnapshotMessage } from '../shared/snapshot-patch';
 import { parseArtifact } from '../shared/office';
 import { m } from '../shared/i18n';
+import { agyResumeCommand } from '../shared/antigravity';
 import { webLink } from '../shared/links';
 import { isPageHidden, onPageVisibility } from './visibility';
 declare global {
@@ -102,6 +103,11 @@ export const api: OfficeAPI = window.office ?? {
   },
   resume: async (id) => {
     const s = await rpc('detail', id);
+    if (s.provider === 'antigravity') {
+      const command = agyResumeCommand(String(s.nativeId));
+      if (!command) throw new Error(m().launch.antigravityApp);
+      return command;
+    }
     return s.provider === 'claude'
       ? `claude --resume '${String(s.nativeId).replace(/'/g, "'\\''")}'`
       : s.nativeId;
