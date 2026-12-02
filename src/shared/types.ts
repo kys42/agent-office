@@ -611,6 +611,12 @@ export interface Preferences {
    * look from before it existed (see `viewPrefs`).
    */
   views?: ViewSettings;
+  /**
+   * Session briefs, beta (#462): a light model (Claude or Codex CLI) keeps a short brief of each
+   * recently active session beside its conversation. Missing (or `enabled` false): off — no
+   * process, timer, call or file.
+   */
+  sessionBrief?: import('./brief').SessionBriefSettings;
 }
 /** The groups a numbers pill (the pet's, the row's, tiny's) can count, in triage order. */
 export type PetTallyGroup = 'attention' | 'results' | 'working' | 'standby';
@@ -697,6 +703,8 @@ export interface Snapshot {
   bookmarkStamp?: string;
   /** Changes whenever an output is recorded (#350): output lists read again. */
   outputStamp?: string;
+  /** Session brief beta (#462): changes whenever a brief or a run changes. Absent while off. */
+  briefStamp?: string;
   /**
    * The collector's resolved language: its sessions, notices and messages are written in it.
    * With the `auto` preference the UI follows it, so both sides always agree. Demo snapshots
@@ -1104,6 +1112,10 @@ export interface OfficeAPI {
   bookmarkById: (id: string) => Promise<Bookmark | null>;
   /** A page of the outputs sessions made (#350): paths only, nothing is read or opened. */
   outputs?: (query?: OutputQuery) => Promise<OutputPage>;
+  /** Session brief beta (#462): one session's brief, and asking for a new one now. */
+  brief?: (sessionId: string) => Promise<import('./brief').BriefView>;
+  briefRefresh?: (sessionId: string) => Promise<import('./brief').BriefView>;
+  briefUsage?: () => Promise<import('./brief').BriefUsageSummary>;
   /**
    * Desktop only: act on one recorded output, by id (main looks the path up itself and never
    * takes one from the page): open it in its app, show it in its folder, copy its path, or read
