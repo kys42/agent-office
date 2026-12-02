@@ -42,7 +42,12 @@ export async function findCli(
 ): Promise<string | null> {
   // Joined with this process's own path rules (the platform it runs on).
   const p = path;
-  const fromPath = (env.PATH ?? '').split(platform === 'win32' ? ';' : ':');
+  // A worker thread's env is case-sensitive even on Windows, which spells it `Path`.
+  const pathKey =
+    platform === 'win32'
+      ? (Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH')
+      : 'PATH';
+  const fromPath = (env[pathKey] ?? '').split(platform === 'win32' ? ';' : ':');
   const dirs = [
     p.join(home, '.local/bin'),
     p.join(home, '.claude/local'),

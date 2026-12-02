@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import {
   BRIEF_PATCH_JSON_SCHEMA,
   normalizePatch,
@@ -35,6 +37,21 @@ export interface BriefEngineAdapter {
   /** What goes on stdin: the data, and the instructions where argv cannot carry them. */
   stdin(system: string, data: string): string;
   parse(stdout: string): EngineResult;
+  /**
+   * Why this engine must not run here, or null. Checked before any conversation is sent (e.g. a
+   * destination the brief's flags would change from the one the person's CLI normally uses).
+   */
+  preflight?(env: NodeJS.ProcessEnv, home: string): Promise<string | null>;
+}
+/**
+ * Whether a Codex `config.toml` routes requests somewhere of its own: another model provider,
+ * a custom base URL or a profile. `--ignore-user-config` (which keeps the brief tool-free)
+ * would drop that routing and send the conversation to the default provider instead.
+ */
+export function codexCustomRouting(toml: string): boolean {
+  return /^\s*(model_provider|openai_base_url|chatgpt_base_url|profile)\s*=|^\s*\[(model_providers|profiles)[.\]]|^\s*base_url\s*=/m.test(
+    toml,
+  );
 }
 const NO_USAGE: BriefUsage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: null };
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
@@ -175,6 +192,12 @@ export const codexEngine: BriefEngineAdapter = {
     // The prompt comes on stdin.
     '-',
   ],
+  // A config.toml that routes to another provider: refuse rather than send to the default one.
+  async preflight(env, home) {
+    const file = path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml');
+    const toml = await readFile(file, 'utf8').catch(() => '');
+    return codexCustomRouting(toml) ? 'codex-provider' : null;
+  },
   // No separate system prompt in `codex exec`: the instructions lead the data.
   stdin: (system, data) => `${system}\n\n${data}`,
   parse(stdout) {

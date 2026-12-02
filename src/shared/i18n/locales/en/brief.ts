@@ -34,6 +34,8 @@ export const brief = {
     'unreadable-output': 'the CLI output could not be read',
     'no-answer': 'the CLI gave no answer',
     'runner-dir': 'its working folder could not be created',
+    'codex-provider':
+      "your Codex config sends requests to another provider; briefs would use the default one, so they don't run. Use Claude Code instead",
     'save-failed': 'the brief could not be saved',
     exited: 'the CLI ended with an error',
     cliMissing: (cli: string) => `the ${cli} CLI was not found`,

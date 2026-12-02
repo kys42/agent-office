@@ -28,6 +28,7 @@ import { BriefScheduler, type BriefCandidate } from '../server/brief/scheduler.j
 import { buildBriefInput, newMessages } from '../server/brief/input.js';
 import {
   CODEX_TOOLS_OFF,
+  codexCustomRouting,
   claudeEngine,
   codexEngine,
   type BriefEngineAdapter,
@@ -770,6 +771,9 @@ function manager(
     adapters: { claude: adapter, codex: codexEngine },
     runner: new BriefRunner(spawn, () => ({})),
     findCli: async (name) => (found.push(name), `/fake/${name}`),
+    // Never this machine's own CLI configuration.
+    home: dataDir,
+    env: {},
     now: c.now,
     setTimer: c.setTimer,
     clearTimer: c.clearTimer,
@@ -923,6 +927,8 @@ test('turned off while the CLI is looked up: nothing is spawned', async () => {
     session: (id) => sessions.get(id) ?? null,
     runner: new BriefRunner(spawn, () => ({})),
     findCli: () => new Promise((r) => (resolveCli = r)),
+    home: temp,
+    env: {},
   });
   m.sync(ON);
   m.observe([...sessions.values()]);
@@ -1195,6 +1201,8 @@ test('dispatch rechecks the saved settings and the stored hidden state', async (
     runner: new BriefRunner(spawn, () => ({})),
     findCli: (n) => new Promise((r) => (found = () => r(`/fake/${n}`))),
     prefs: () => saved,
+    home: temp,
+    env: {},
   });
   m.sync(ON);
   m.observe([...sessions.values()]);
@@ -1228,4 +1236,70 @@ test('stopAll waits for the processes and kills one that ignores SIGTERM', async
   };
   await runner.stopAll(10);
   assert.deepEqual(child.killed, ['SIGTERM', 'SIGKILL']);
+});
+
+// ── Fifth review ─────────────────────────────────────────────────────────────
+
+test('codex: a config that routes elsewhere refuses the run before anything is sent', async () => {
+  for (const toml of [
+    'model_provider = "azure"',
+    '[model_providers.local]\nbase_url = "http://localhost:11434/v1"',
+    'profile = "work"',
+    'openai_base_url = "https://proxy.example"',
+  ])
+    assert.equal(codexCustomRouting(toml), true, toml);
+  for (const toml of [
+    '',
+    'model = "gpt-5"\n[mcp_servers.x]\ncommand = "x"',
+    '# model_provider = "x"',
+  ])
+    assert.equal(codexCustomRouting(toml), false, toml);
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-route-'));
+  await mkdir(path.join(temp, '.codex'));
+  await writeFile(path.join(temp, '.codex', 'config.toml'), 'model_provider = "azure"\n');
+  const sessions = new Map([['claude:s1', session()]]);
+  const { m, calls } = manager(temp, sessions);
+  m.sync({ sessionBrief: { enabled: true, engine: 'codex' } });
+  m.observe([...sessions.values()]);
+  m.refresh('claude:s1');
+  await flush();
+  assert.equal(calls.length, 0);
+  assert.equal(m.view('claude:s1').error?.message, 'codex-provider');
+});
+
+test('a title made from the first request is not sent; Windows Path is found', async () => {
+  const sessions = new Map([
+    ['claude:s1', session({ title: 'secret first ask', nativeTitle: false })],
+  ]);
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-title-'));
+  const { m, calls } = manager(temp, sessions);
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  m.refresh('claude:s1');
+  await flush();
+  assert.doesNotMatch(calls[0].child.stdin.written, /secret first ask/);
+  await writeFile(path.join(temp, 'claude.exe'), '', { mode: 0o755 });
+  assert.equal(
+    await findCli('claude', { Path: temp }, temp, 'win32', []),
+    path.join(temp, 'claude.exe'),
+  );
+});
+
+test('an empty first answer leaves no brief, so a manual refresh can try again', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-empty-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  const { m, calls } = manager(temp, sessions);
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  m.refresh('claude:s1');
+  await flush();
+  calls[0].child.close(
+    0,
+    JSON.stringify({ type: 'result', subtype: 'success', structured_output: nothing(), usage: {} }),
+  );
+  await flush();
+  assert.equal(m.view('claude:s1').brief, null);
+  m.refresh('claude:s1');
+  await flush();
+  assert.equal(calls.length, 2);
 });

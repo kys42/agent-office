@@ -35,6 +35,8 @@ export const brief: Messages['brief'] = {
     'unreadable-output': 'CLI 출력을 읽지 못했어요',
     'no-answer': 'CLI가 답하지 않았어요',
     'runner-dir': '작업 폴더를 만들지 못했어요',
+    'codex-provider':
+      'Codex 설정이 다른 제공자로 보내도록 되어 있어요. 브리핑은 기본 제공자로 보내게 되므로 실행하지 않아요. Claude Code를 쓰세요',
     'save-failed': '브리핑을 저장하지 못했어요',
     exited: 'CLI가 오류로 끝났어요',
     cliMissing: (cli) => `${cli} CLI를 찾지 못했어요`,

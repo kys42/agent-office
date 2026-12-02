@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
@@ -12,6 +13,7 @@ import {
   aggregateBriefUsage,
   applyBriefPatch,
   briefEligible,
+  briefIsEmpty,
   emptyBrief,
   briefModel,
   briefSettings,
@@ -36,6 +38,9 @@ export interface BriefManagerDeps {
   adapters?: Record<BriefEngine, BriefEngineAdapter>;
   runner?: BriefRunner;
   findCli?: (name: string) => Promise<string | null>;
+  /** The person's home and environment (an engine's own config is read from them). */
+  home?: string;
+  env?: NodeJS.ProcessEnv;
   /** The saved preferences (another collector on the same data may have changed them). */
   prefs?: () => Pick<Preferences, 'sessionBrief'>;
   now?: () => number;
@@ -185,10 +190,14 @@ export class BriefManager extends EventEmitter {
   }
   view(id: string): BriefView {
     if (!this.settings.enabled) return { brief: null, running: false, error: null };
+    const brief = this.store.read(id);
     return {
-      brief: this.store.read(id),
+      brief,
       running: this.scheduler?.isPending(id) ?? false,
-      error: this.errors.get(id) ?? null,
+      // An error older than the stored brief (another collector succeeded since) is over.
+      error: ((e) => (e && brief && e.at < brief.updatedAt ? null : e))(
+        this.errors.get(id) ?? null,
+      ),
     };
   }
   refresh(id: string) {
@@ -208,6 +217,11 @@ export class BriefManager extends EventEmitter {
     const generation = this.generation;
     if (!settings.enabled || !this.sendable(id, settings.engine)) return;
     const adapter = this.adapters[settings.engine];
+    const refused = await adapter.preflight?.(
+      this.deps.env ?? process.env,
+      this.deps.home ?? os.homedir(),
+    );
+    if (refused) return this.fail(id, refused);
     const binary = await (this.deps.findCli ?? findCli)(adapter.command);
     if (!binary) return this.fail(id, `cli-missing:${adapter.command}`);
     // Turned off (or switched) while the CLI was looked up: nothing is sent.
@@ -224,7 +238,9 @@ export class BriefManager extends EventEmitter {
         events: session.events,
         previous,
         locale: getLocale(),
-        title: session.alias || session.title,
+        // A title made from the first request would repeat old conversation on every run: only
+        // a name the person gave or the agent's own.
+        title: session.alias || (session.nativeTitle ? session.title : ''),
         project: session.project,
       });
       if (!input) {
@@ -298,6 +314,8 @@ export class BriefManager extends EventEmitter {
         at: this.now(),
         sourceEventId: input.source.id,
       });
+      // A first answer that says nothing leaves no brief and no cursor: "지금 갱신" can try again.
+      if (!current.lastEventId && briefIsEmpty(doc)) return this.fail(id, 'invalid-brief');
       this.store.write({
         ...doc,
         updatedAt: this.now(),
@@ -319,6 +337,7 @@ export class BriefManager extends EventEmitter {
     this.coveredIds.clear();
     this.scheduler?.stop();
     this.scheduler = null;
-    return this.runner.stopAll();
+    // Within the desktop's 3 s worker deadline: SIGKILL after 1 s.
+    return this.runner.stopAll(1000);
   }
 }
