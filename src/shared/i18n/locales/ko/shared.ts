@@ -16,6 +16,7 @@ export const shared: Messages['shared'] = {
     claude: '프로젝트 세션 기록',
     codex: '세션 로그 · 제목 DB',
     openclaw: '에이전트 DB · JSONL',
+    antigravity: 'agy 대화 기록 · 대화 목록 DB (앱: 읽기 전용)',
   },
   activity: {
     fallback: {

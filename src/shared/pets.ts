@@ -1,5 +1,6 @@
 import { m } from './i18n';
-import type { Provider, Session } from './types';
+import { PROVIDER_IDS, type Provider } from './providers';
+import type { Session } from './types';
 
 /** Appearance is independent of the provider and the observed session state. */
 export const PET_CHARACTERS = {
@@ -148,9 +149,18 @@ export interface PetCustomization {
   providers: Partial<Record<Provider, PetLook | null>>;
   colleagues: Record<string, PetLook | null>;
 }
+/**
+ * Each agent's own look. Antigravity has no drawn character of its own: it starts as the cloud
+ * in sky, which the person can change like any other.
+ */
+const DEFAULT_LOOKS: Record<Provider, Pick<PetLook, 'character' | 'color'>> = {
+  claude: { character: 'claude', color: 'original' },
+  codex: { character: 'codex', color: 'original' },
+  openclaw: { character: 'openclaw', color: 'original' },
+  antigravity: { character: 'cloud', color: 'sky' },
+};
 export const defaultPetLook = (provider: Provider): PetLook => ({
-  character: provider,
-  color: 'original',
+  ...(DEFAULT_LOOKS[provider] ?? { character: 'cloud', color: 'original' }),
   accessory: 'none',
 });
 export const petKey = (session: Pick<Session, 'id' | 'actor'>) =>
@@ -171,7 +181,7 @@ export function normalizePetCustomization(value: unknown): PetCustomization {
   if (!value || typeof value !== 'object' || (value as PetCustomization).version !== 1)
     return empty;
   const input = value as PetCustomization;
-  for (const provider of ['claude', 'codex', 'openclaw'] as const) {
+  for (const provider of PROVIDER_IDS) {
     const look = input.providers?.[provider];
     if (validPetLook(look)) empty.providers[provider] = { ...look };
   }

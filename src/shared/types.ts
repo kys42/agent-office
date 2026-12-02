@@ -2,7 +2,8 @@ import type { SnapshotMessage } from './snapshot-patch';
 import { m, type Locale, type LocalePreference } from './i18n';
 import type { PetCustomization } from './pets';
 import type { DeskCustomization } from './desks';
-export type Provider = 'claude' | 'codex' | 'openclaw';
+import type { Provider } from './providers';
+export { PROVIDER_IDS, type Provider } from './providers';
 /**
  * Office status. Observed (work/think/call/error/done) or derived from time since the last
  * activity: ready (just finished, standing by) → idle → sleep (gone home, lounge) → leave.
@@ -1458,6 +1459,7 @@ export const PROVIDERS: Record<
   claude: provider('claude', 'Claude Code', 'Claude', '#ec9a6c'),
   codex: provider('codex', 'Codex', 'Codex', '#7fd6c0'),
   openclaw: provider('openclaw', 'OpenClaw', 'OpenClaw', '#f2878f'),
+  antigravity: provider('antigravity', 'Antigravity', 'Antigravity', '#8fb4ff'),
 };
 const mood = (key: Mood, color: string, rank: number) => ({
   get label() {

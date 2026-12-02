@@ -55,7 +55,12 @@ export const unsupportedComposer = (agent: string): ComposerAdapter => ({
   clear: async () => ({ status: 'failed', state: { kind: 'unsupported' } }),
 });
 
-const NAMES: Record<Provider, string> = { claude: 'Claude', codex: 'Codex', openclaw: 'OpenClaw' };
+const NAMES: Record<Provider, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  openclaw: 'OpenClaw',
+  antigravity: 'Antigravity',
+};
 
 export function composerFor(provider: Provider): ComposerAdapter {
   if (provider === 'claude') return claudeCodeComposer;

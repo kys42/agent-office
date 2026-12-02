@@ -16,6 +16,7 @@ export const shared = {
     claude: 'Project session records',
     codex: 'Session logs · title DB',
     openclaw: 'Agent DB · JSONL',
+    antigravity: 'agy transcripts · conversation list DB (app: read-only)',
   },
   activity: {
     fallback: {

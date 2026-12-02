@@ -110,6 +110,12 @@ export const SPRITE_ASSETS: Record<Provider, { id: string; sheet: string; walk: 
     sheet: './sprites/openclaw.png',
     walk: './sprites/openclaw_walk.png',
   },
+  // No sprite of its own: the existing cloud character in sky (src/shared/pets.ts defaultPetLook).
+  antigravity: {
+    id: 'pet.cloud.v1',
+    sheet: './sprites/cloud-sky.png',
+    walk: './sprites/cloud-sky_walk.png',
+  },
 };
 export const SPRITE_ROWS: Record<Mood, number> = {
   idle: 0,

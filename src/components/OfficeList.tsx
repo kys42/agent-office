@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Provider, Session } from '../shared/types';
-import { MOODS, PROVIDERS } from '../shared/types';
+import { MOODS, PROVIDER_IDS, PROVIDERS } from '../shared/types';
 import type { OfficeModel } from '../shared/office-model';
 import { officeListGroups, type OfficeListOrder } from '../shared/office-list';
 import { helperName, parentSession, projectKey, sessionName } from '../shared/office';
@@ -110,7 +110,7 @@ export function OfficeList({
           onChange={(e) => onFilter(e.target.value as Provider | 'all')}
         >
           <option value="all">{t.roster.all}</option>
-          {(['claude', 'codex', 'openclaw'] as const).map((p) => (
+          {PROVIDER_IDS.map((p) => (
             <option key={p} value={p}>
               {PROVIDERS[p].name}
             </option>

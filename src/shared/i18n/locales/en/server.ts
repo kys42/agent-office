@@ -67,6 +67,7 @@ export const server = {
     claudeUnavailable: "Couldn't check Claude limits. Check your sign-in status in Claude Code.",
     openclaw:
       "OpenClaw uses each connected model's own limits. There's no combined subscription limit.",
+    antigravity: "Antigravity limits aren't shown yet.",
     ok: "Limits for the whole signed-in account · not what's left for a single session.",
     empty: "This account didn't share any limit info.",
     failed:
@@ -90,6 +91,12 @@ export const server = {
     planApproval: 'Plan approval requested · check the original app',
     permissionPrompt: 'Waiting for your permission · approve it in the original app',
     liveWaiting: 'Waiting for you · check the original app',
+    antigravityRunning: 'Antigravity conversation list: running · may include waiting for approval',
+    antigravityIdle: 'Antigravity conversation list: idle',
+    antigravityKilled: 'Antigravity conversation list: stopped',
+    antigravityReadOnly: 'Antigravity app conversation · read-only, continue it in the app',
+    antigravityEncrypted:
+      'Antigravity app conversation · its record is encrypted, only list details are shown',
   },
   event: {
     turnStarted: 'Started a new turn',

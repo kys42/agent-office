@@ -37,6 +37,7 @@ import {
   type StoredOutput,
 } from './outputs.js';
 import type { OutputCandidate, OutputPage, OutputQuery } from '../src/shared/types.js';
+import { PROVIDER_IDS } from '../src/shared/types.js';
 import { mergeOutputs } from './adapters/outputs.js';
 import { OUTPUT_PAGE, OUTPUT_PAGE_MAX, outputMatches, outputOrder } from '../src/shared/outputs.js';
 import { deriveState } from '../src/shared/runtime.js';
@@ -84,7 +85,7 @@ export const DEFAULT_PREFS: Preferences = {
   reducedMotion: false,
   privacy: false,
   excludedProjects: [],
-  enabledProviders: ['claude', 'codex', 'openclaw'],
+  enabledProviders: [...PROVIDER_IDS],
   maxSessions: 120,
   standbyHours: 4,
   archiveDays: 7,

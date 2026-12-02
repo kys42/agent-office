@@ -29,6 +29,9 @@ export const launch = {
   omitted: (n: number) => `(${n.toLocaleString('en-US')} more characters not shown)`,
   agentUnsupported: "This agent can't be started in a terminal from the office.",
   forkUnsupported: "OpenClaw can't fork a conversation.",
+  antigravityFork: "Antigravity agy can't fork a conversation.",
+  antigravityApp:
+    'Antigravity app and IDE conversations are read-only here. Open them in the Antigravity app to continue.',
   noConversation: 'There is no saved conversation to continue.',
   orcaMissing: "Orca isn't installed.",
   orcaStopped: "Orca isn't running. Open Orca and check again.",

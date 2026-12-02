@@ -25,6 +25,7 @@ import { RecordWindowCache } from './adapters/record-window.js';
 import { parseRecords, hash } from './adapters/normalize.js';
 import { codexMetadata, type CodexMeta } from './adapters/codex.js';
 import { readOpenClawDatabases } from './adapters/openclaw.js';
+import { readAntigravity } from './adapters/antigravity.js';
 import { artifactDetails } from './artifacts.js';
 import { claudeMetadata, claudeSubagentMetadata, claudeTeammateLink } from './adapters/claude.js';
 import {
@@ -48,6 +49,7 @@ import {
 import { DAEMON_UPDATE_MODES } from '../src/shared/term-daemon.js';
 import { PET_NAME_CHOICES, PET_TALLY_GROUPS } from '../src/shared/view-prefs.js';
 import type { PetNameMode, PetTallyGroup } from '../src/shared/types.js';
+import { PROVIDER_IDS } from '../src/shared/types.js';
 import { ACCENT_CHOICES } from '../src/shared/accent.js';
 import { BOOKMARK_NOTE, BOOKMARK_PAGE_MAX } from '../src/shared/bookmarks.js';
 import { OUTPUT_PAGE_MAX } from '../src/shared/outputs.js';
@@ -106,7 +108,7 @@ const petLookSchema = z
     accessory: z.enum(Object.keys(PET_ACCESSORIES) as [PetAccessory, ...PetAccessory[]]),
   })
   .strict();
-const providerSchema = z.enum(['claude', 'codex', 'openclaw']);
+const providerSchema = z.enum(PROVIDER_IDS);
 const patchSchema = z
   .object({
     alias: z.string().max(60).optional(),
@@ -173,7 +175,7 @@ const prefsSchema = z
     privacy: z.boolean().optional(),
     reducedMotion: z.boolean().optional(),
     excludedProjects: z.array(z.string().max(150)).max(100).optional(),
-    enabledProviders: z.array(providerSchema).max(3).optional(),
+    enabledProviders: z.array(providerSchema).max(PROVIDER_IDS.length).optional(),
     maxSessions: z.number().int().min(10).max(300).optional(),
     standbyHours: z.number().int().min(1).max(2160).optional(),
     autoArchive: z.boolean().optional(),
@@ -224,6 +226,7 @@ const prefsSchema = z
             claude: petLookSchema.nullable().optional(),
             codex: petLookSchema.nullable().optional(),
             openclaw: petLookSchema.nullable().optional(),
+            antigravity: petLookSchema.nullable().optional(),
           })
           .strict(),
         colleagues: z
@@ -447,6 +450,8 @@ export class OfficeService extends EventEmitter {
   /** JSONL read windows: changed files read only their appended lines. */
   windows = new RecordWindowCache();
   clawCache = new BoundedCache<string, Session>(16 * 1048576, 1000);
+  /** Antigravity sessions as last read, by surface and conversation (adapters/antigravity.ts). */
+  antigravityCache = new Map<string, Session>();
   timer: ReturnType<typeof setTimeout> | null = null;
   pending: Promise<Snapshot> | null = null;
   stopped = false;
@@ -489,8 +494,10 @@ export class OfficeService extends EventEmitter {
       claude: path.join(claudeHome, 'projects'),
       codex: path.join(process.env.CODEX_HOME ?? path.join(home, '.codex'), 'sessions'),
       openclaw: path.join(process.env.OPENCLAW_STATE_DIR ?? path.join(home, '.openclaw'), 'agents'),
+      // The surfaces' folders under it (src/shared/antigravity.ts); nothing else there is read.
+      antigravity: path.join(home, '.gemini'),
     };
-    this.connectors = (['claude', 'codex', 'openclaw'] as Provider[]).map((provider) => ({
+    this.connectors = PROVIDER_IDS.map((provider) => ({
       provider,
       state: 'paused',
       path: this.roots[provider],
@@ -788,7 +795,7 @@ export class OfficeService extends EventEmitter {
       return this.emitSnapshot();
     }
     this.error = null;
-    for (const provider of ['claude', 'codex', 'openclaw'] as Provider[]) {
+    for (const provider of PROVIDER_IDS) {
       if (this.stopped) break;
       const connector = this.connectors.find((c) => c.provider === provider)!;
       if (!prefs.enabledProviders.includes(provider)) {
@@ -797,6 +804,7 @@ export class OfficeService extends EventEmitter {
         this.forget(provider, new Set());
         this.forgetHot(provider);
         if (provider === 'openclaw') this.clawCache.clear();
+        if (provider === 'antigravity') this.antigravityCache.clear();
         continue;
       }
       try {
@@ -821,10 +829,25 @@ export class OfficeService extends EventEmitter {
           errors = r.errors;
           for (const s of r.sessions) fromDatabase.add(s.id);
         }
-        const files = (await discover(this.roots[provider], provider === 'openclaw' ? 2 : 5)).slice(
-          0,
-          prefs.maxSessions,
-        );
+        // Antigravity is read whole by its adapter each pass (its list DB and transcripts), never
+        // file by file on the hot path: its steps are not the shared parser's records.
+        if (provider === 'antigravity') {
+          const r = await readAntigravity(
+            this.roots.antigravity,
+            prefs.maxSessions,
+            this.antigravityCache,
+          );
+          sessions = r.sessions;
+          errors = r.errors;
+          for (const s of r.sessions) fromDatabase.add(s.id);
+        }
+        const files =
+          provider === 'antigravity'
+            ? []
+            : (await discover(this.roots[provider], provider === 'openclaw' ? 2 : 5)).slice(
+                0,
+                prefs.maxSessions,
+              );
         /** Each session's source files, in merge order. */
         const sources = new Map<string, string[]>();
         for (const file of files) {
@@ -883,7 +906,7 @@ export class OfficeService extends EventEmitter {
         this.say(connector, () =>
           errors
             ? m().server.connector.partial(errors)
-            : `${m().server.connector.connected(count)}${provider === 'openclaw' ? ' · SQLite / JSONL' : ''}`,
+            : `${m().server.connector.connected(count)}${provider === 'openclaw' || provider === 'antigravity' ? ' · SQLite / JSONL' : ''}`,
         );
       } catch (e) {
         this.forgetHot(provider);

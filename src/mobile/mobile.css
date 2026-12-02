@@ -231,6 +231,10 @@ nav button[aria-pressed='true'] {
   background: var(--face-openclaw-hi);
   color: var(--p-openclaw);
 }
+.avatar.antigravity {
+  background: var(--face-antigravity-hi);
+  color: var(--p-antigravity);
+}
 .agent-main {
   flex: 1;
   min-width: 0;
