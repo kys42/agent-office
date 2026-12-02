@@ -89,6 +89,7 @@ import {
   type DeskTop,
 } from '../src/shared/desks.js';
 import { OFFICE_PALETTES } from '../src/shared/office-assets.js';
+import { parseAccelerator } from '../src/shared/quick-switch.js';
 const deskItem = z.enum(Object.keys(DESK_ITEMS) as [DeskItem, ...DeskItem[]]);
 const deskLayerSchema = z
   .object({
@@ -202,6 +203,12 @@ const prefsSchema = z
     helperRetainMinutes: z.number().int().min(5).max(240).optional(),
     tmuxSkipPermissions: z.boolean().optional(),
     restorePinnedCards: z.boolean().optional(),
+    quickSwitch: z.boolean().optional(),
+    quickSwitchKeys: z
+      .string()
+      .max(64)
+      .refine((v) => !!parseAccelerator(v))
+      .optional(),
     startupUpdateCheck: z.boolean().optional(),
     launchDestination: z.enum(LAUNCH_DESTINATIONS).optional(),
     builtinTerminal: z.boolean().optional(),

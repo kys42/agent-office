@@ -552,6 +552,13 @@ export interface Preferences {
   /** Desktop: cards pinned when the app last ran open again where they were. Missing: on. */
   restorePinnedCards?: boolean;
   /**
+   * Desktop: a global shortcut opens the quick switch while the dock (pet, desk row, floor) is
+   * shown (#466). Missing: on.
+   */
+  quickSwitch?: boolean;
+  /** Desktop: the quick switch's shortcut, an Electron accelerator. Missing: ⌥⌘K (Ctrl+Alt+K). */
+  quickSwitchKeys?: string;
+  /**
    * Desktop: the installed app asks GitHub once per launch for a newer stable release (#369).
    * Off sends no request at all. Missing: on.
    */
@@ -1026,6 +1033,8 @@ export interface CardTarget {
   conversation?: boolean;
   /** Explicit navigation intent, also delivered when reusing another pinned window. */
   bookmark?: { eventId: string; at: number };
+  /** The quick switch chose it (#466): the card puts the caret in its message box. */
+  compose?: boolean;
 }
 /** Native popup presentation state; independent of the colleague's office pin. */
 export interface CardWindowState {
