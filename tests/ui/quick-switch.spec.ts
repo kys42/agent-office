@@ -78,7 +78,10 @@ test('Quick switch filters as ⌘K does and closes on Esc', async ({ page }) => 
   await open(page, s);
   const target = s.sessions[3];
   const name = sessionName(target);
-  await page.keyboard.type(name);
+  // The search box has the keys as the window opens; the words go there.
+  const box = page.getByRole('combobox');
+  await expect(box).toBeFocused();
+  await box.fill(name);
   const options = page.getByRole('option');
   await expect(options.first()).toContainText(name);
   await page.keyboard.press('Escape');
