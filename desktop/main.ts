@@ -197,7 +197,7 @@ import {
   sendToCodex,
 } from './codex-send.js';
 import { findCodexTerminal, lookupCodexTerminal } from './codex-focus.js';
-import { findAgyTerminal, lookupAgyTerminal } from './agy-terminal.js';
+import { agyRunning, findAgyTerminal, lookupAgyTerminal } from './agy-terminal.js';
 import { composerFor } from './composer/index.js';
 import { renameSession } from './session-rename.js';
 import { sessionRenameFor } from '../src/shared/session-rename.js';
@@ -3393,6 +3393,13 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
   if (s.provider === 'openclaw')
     return { action: 'copy', text: m().desktop.openclawSession(s.nativeId) };
   if (refusal) throw new Error(refusal);
+  // An agy already running it where the office cannot go (Terminal.app, two copies): a resume
+  // command would start one more, so the person is told where it is instead.
+  if (
+    s.provider === 'antigravity' &&
+    (await agyRunning(s.nativeId, { fresh: true })).kind === 'found'
+  )
+    throw new Error(m().launch.antigravityRunning);
   // Otherwise the command that resumes it, in the agent's own words, its id quoted.
   const words = agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
   return {

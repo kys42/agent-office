@@ -397,3 +397,18 @@ test('Antigravity: a link to another conversation’s transcript is never read a
     await rm(dir, { recursive: true });
   }
 });
+
+test('Antigravity: a list DB that cannot be read keeps the whole surface out of the pass', async () => {
+  const { dir, gemini } = await home();
+  const db = path.join(gemini, 'antigravity-cli', 'conversation_summaries.db');
+  try {
+    await writeFile(db, 'not a database');
+    const r = await readAntigravity(gemini, 50, new Map(), now);
+    assert.ok(r.errors > 0);
+    assert.ok(!r.sessions.some((s) => s.nativeId === C1 || s.nativeId === C2));
+    // Other surfaces still read.
+    assert.ok(r.sessions.some((s) => s.nativeId === `app-${A1}`));
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});

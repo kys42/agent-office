@@ -132,7 +132,7 @@ export const desktop = {
     /** A send reached an agent whose input box can't be read (OpenClaw, anything new). */
     unsupportedAgent: (agent: string) => `Sending to ${agent} from here isn't supported.`,
     textUnsupported: (agent: string) =>
-      `${agent} takes one line from here. Send it without line breaks, or type it in the terminal.`,
+      `${agent} takes one line from here, not starting with /. Send it that way, or type it in the terminal.`,
     shellPrefix: "Text starting with ‘!’ would run as a shell command, so it isn't sent.",
     unreadable: (host: string) => `Couldn't read the ${host} screen, so nothing was sent.`,
     /** `reason` is Orca's own refusal, already wrapped as ` (reason)`, or empty. */

@@ -50,12 +50,13 @@ export type AgyArgs =
  */
 export function agyConversation(argv: readonly string[]): AgyArgs {
   let found: string | null = null;
-  let headless = false;
   for (let i = 1; i < argv.length; i++) {
     const word = argv[i];
-    if (word === '--' || word.startsWith('--prompt-interactive') || word === '-i')
+    // A first prompt, attached or not (`-i`, `-i=…`, `--prompt-interactive[=…]`): opaque.
+    if (word === '--' || /^(?:-i|--prompt-interactive)(?:=|$)/.test(word))
       return { kind: 'unnamed' };
-    if (HEADLESS.has(word) || HEADLESS.has(word.split('=')[0])) headless = true;
+    // A headless prompt is opaque too; the run is no terminal conversation either way.
+    if (HEADLESS.has(word) || HEADLESS.has(word.split('=')[0])) return { kind: 'headless' };
     let id: string | undefined;
     if (word === '--conversation') id = argv[++i];
     else if (word.startsWith('--conversation=')) id = word.slice('--conversation='.length);
@@ -63,7 +64,6 @@ export function agyConversation(argv: readonly string[]): AgyArgs {
     if (!id || !UUID.test(id) || found) return { kind: 'unnamed' };
     found = id.toLowerCase();
   }
-  if (headless) return { kind: 'headless' };
   return found ? { kind: 'named', id: found } : { kind: 'unnamed' };
 }
 

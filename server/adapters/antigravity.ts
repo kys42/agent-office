@@ -62,6 +62,8 @@ function readable(base: string, relative: string): string {
 }
 
 const METADATA_MAX_BYTES = 256 * 1024;
+/** Conversation list rows read per pass at most (a sanity cap, far above any office). */
+const SUMMARY_ROWS_MAX = 10_000;
 /** Artifacts listed per conversation, newest first. */
 const ARTIFACTS_MAX = 12;
 
@@ -329,6 +331,8 @@ interface Found {
   transcript?: { path: string; mtime: number; size: number };
   /** The older app's encrypted `conversations/<id>.pb` (never opened). */
   encrypted?: { path: string; mtime: number; size: number };
+  /** A newer `conversations/<id>.db` (protobuf, never opened): where it is, for reveal. */
+  database?: string;
   brain?: { path: string; mtime: number };
   artifacts: Artifact[];
   /** Part of it could not be read: its last good session is kept instead (never a thinner one). */
@@ -375,6 +379,11 @@ const stampOf = (info: { mtimeMs: number; size: number } | null) =>
 async function survey(surface: AntigravitySurface, base: string, limit: number) {
   let errors = 0;
   const fail = () => void errors++;
+  let surfaceFailed = false;
+  const failSurface = () => {
+    errors++;
+    surfaceFailed = true;
+  };
   const root = await realpath(base);
   const found = new Map<string, Found>();
   const note = (id: string, at: number) => {
@@ -388,16 +397,18 @@ async function survey(surface: AntigravitySurface, base: string, limit: number) 
   let summaries: string | null = null;
   try {
     summaries = await opened(root, base, 'conversation_summaries.db');
-    if (summaries) rows = readSummaries(summaries, limit);
+    // Every row (up to a sanity cap), not just `limit`: a conversation ranked in by its fresh
+    // transcript keeps its title, folder and parent.
+    if (summaries) rows = readSummaries(summaries, Math.max(limit, SUMMARY_ROWS_MAX));
   } catch {
-    fail();
+    failSurface();
   }
   for (const row of rows ?? []) {
     const item = note(row.id, row.modifiedAt ?? 0);
     item.row = row;
     item.summaries = summaries ?? undefined;
   }
-  for (const entry of await listing(path.join(base, 'brain'), fail)) {
+  for (const entry of await listing(path.join(base, 'brain'), failSurface)) {
     if (!entry.isDirectory() || !CONVERSATION.test(entry.name)) continue;
     const dir = path.join(base, 'brain', entry.name);
     const folder = await stat(dir).catch(() => null);
@@ -440,7 +451,7 @@ async function survey(surface: AntigravitySurface, base: string, limit: number) 
     }
   }
   // Names, sizes and times only: an older app's `.pb` is encrypted, a newer `.db` is protobuf.
-  for (const entry of await listing(path.join(base, 'conversations'), fail)) {
+  for (const entry of await listing(path.join(base, 'conversations'), failSurface)) {
     const match = new RegExp(`^(${UUID})\\.(pb|db)$`, 'i').exec(entry.name);
     if (!match || !entry.isFile()) continue;
     const file = path.join(base, 'conversations', entry.name);
@@ -449,8 +460,14 @@ async function survey(surface: AntigravitySurface, base: string, limit: number) 
     const item = note(match[1], info.mtimeMs);
     if (match[2].toLowerCase() === 'pb')
       item.encrypted = { path: file, mtime: info.mtimeMs, size: info.size };
+    else item.database = file;
   }
-  return { found: [...found.values()], errors };
+  const all = [...found.values()];
+  // A source of the whole surface that failed (the list, the brain or conversations folder):
+  // every conversation of it would come out thinner than before, so none is published this pass
+  // and the collector keeps the last good records.
+  if (surfaceFailed) for (const item of all) item.failed = true;
+  return { found: all, errors };
 }
 
 /** The task, plan and walkthrough files of a conversation with their sidecars' summaries. */
@@ -505,6 +522,7 @@ async function readOne(found: Found, now: number): Promise<Session> {
     found.transcript?.path ??
     found.brain?.path ??
     found.encrypted?.path ??
+    found.database ??
     found.summaries ??
     found.base;
   const s = parseRecords(steps?.records ?? [], {

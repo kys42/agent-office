@@ -216,6 +216,14 @@ test('agy composer: the typed text is checked as drawn, wrapped or not', () => {
     antigravityHolds(screen(...header, '⣷  Generating', RULE, '> hi', RULE, 'Gemini · low'), 'hi'),
     false,
   );
+  // A prompt that opened under the draft between paste and Enter: not agy's footer, not ours.
+  assert.equal(
+    antigravityHolds(
+      screen(...header, RULE, '> hi', RULE, 'Approve this operation?', 'Enter to confirm'),
+      'hi',
+    ),
+    false,
+  );
   // Orca reports the box's text apart: exactly the text, and the screen still the composer.
   const apart = { text: screen(...header, RULE, '>', RULE, 'Gemini · low').text, composer: 'hi' };
   assert.equal(antigravityHolds(apart, 'hi'), true);
@@ -223,6 +231,7 @@ test('agy composer: the typed text is checked as drawn, wrapped or not', () => {
   assert.equal(antigravityHolds({ text: '$ ls', composer: 'hi' }, 'hi'), false);
   assert.equal(antigravityComposer.accepts?.('one line'), true);
   assert.equal(antigravityComposer.accepts?.('two\nlines'), false);
+  assert.equal(antigravityComposer.accepts?.('/tmp/report.md is ready'), false);
   assert.equal(composerFor('antigravity'), antigravityComposer);
   const can = antigravityComposer.capabilities(null);
   assert.equal(can.delivery, 'terminal');
@@ -253,6 +262,8 @@ test('agy processes: the conversation comes from its own options only', () => {
     unnamed,
   );
   assert.deepEqual(agyConversation(['agy', '--prompt-interactive=--print', 'x']), unnamed);
+  assert.deepEqual(agyConversation(['agy', '-i=see', '--conversation', ID]), unnamed);
+  assert.deepEqual(agyConversation(['agy', '-i', 'see', '--conversation', ID]), unnamed);
   assert.deepEqual(
     agyPids(
       [

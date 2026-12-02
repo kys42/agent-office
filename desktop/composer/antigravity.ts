@@ -96,6 +96,29 @@ function idle(box: Box): boolean {
   );
 }
 
+/**
+ * agy's footer with a draft in the box (its hint dropped): `[mode · ]model · effort`, background
+ * tasks appended (`· 2 task(s) · /tasks`). Orca's agent-state rules (MIT) describe it.
+ */
+const FOOTER = /^(?:[a-z][a-z-]* · )?[^·]+ · (?:low|medium|high)(?: · .+)?$/i;
+
+/**
+ * Below the box, only what agy draws under a draft: its task rows closed by a rule, then its
+ * footer, nothing else.
+ */
+function footed(box: Box): boolean {
+  const below = box.below.filter(Boolean);
+  if (!below.length || !FOOTER.test(below.at(-1)!)) return false;
+  if (below.length === 1) return true;
+  const tasks = below.slice(0, -2);
+  return (
+    tasks.length >= 1 &&
+    tasks.length <= MAX_TASKS &&
+    tasks.every((row) => TASK.test(row)) &&
+    RULE.test(below.at(-2)!)
+  );
+}
+
 /** A turn running: the hint row says so, or agy's braille spinner sits right above the box. */
 const BUSY = /esc to cancel/i;
 const SPINNER = /^[\u2800-\u28ff]/;
@@ -117,14 +140,18 @@ export function readAntigravityComposer(screen: Screen | null): ComposerState {
   const typed = box.inside[0].replace(/^>\s?/, '');
   if (typed.startsWith('/') || box.below.some((row) => PALETTE.test(row)))
     return { kind: 'closed' };
-  // A composer reported apart (Orca's `draft`) holding anything is text in the box.
+  // A composer reported apart (Orca's `draft`) holding anything is text in the box, under a box
+  // whose own rows below are agy's (its hint or footer), nothing else.
   if (typeof screen.composer === 'string' && screen.composer.trim())
-    return { kind: 'draft', text: screen.composer, whole: false };
+    return idle(box) || footed(box)
+      ? { kind: 'draft', text: screen.composer, whole: false }
+      : { kind: 'closed' };
   if (idle(box)) return { kind: 'empty' };
-  // Text after the caret that is no mode hint, with no hint row: a draft. Its rows as drawn are
-  // kept apart (`rows`), for the check before Enter. It is never cleared (canClear is off), so a
-  // send that finds one stops there and the person is told.
-  if (typed && !EMPTY_CARET.test(box.inside[0]) && !box.below.some((row) => HINT.test(row))) {
+  // Text after the caret that is no mode hint, under agy's own footer and nothing else: a draft.
+  // Its rows as drawn are kept apart (`rows`), for the check before Enter. Any other row below
+  // (a prompt that opened meanwhile, "Enter to confirm") is not a draft screen: Enter is not
+  // ours then. A draft is never cleared (canClear is off): a send that finds one stops.
+  if (typed && !EMPTY_CARET.test(box.inside[0]) && footed(box)) {
     const drawn = [typed, ...box.inside.slice(1)].join('\n');
     return { kind: 'draft', text: drawn, whole: false, rows: drawn };
   }
@@ -165,5 +192,7 @@ export const antigravityComposer: ComposerAdapter = {
   holds: (screen, text) => antigravityHolds(screen, text),
   // One line only: a multi-line paste is collapsed and expanded by agy over seconds (Orca
   // tui-agent-config.ts), which the check before Enter cannot follow.
-  accepts: (text) => !/[\r\n]/.test(text),
+  // Nor a line starting with `/`: agy opens its command palette for it, and the box would then
+  // hold an unsendable draft this adapter cannot clear.
+  accepts: (text) => !/[\r\n]/.test(text) && !text.trimStart().startsWith('/'),
 };

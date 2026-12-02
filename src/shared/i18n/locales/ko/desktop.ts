@@ -109,7 +109,7 @@ export const desktop: Messages['desktop'] = {
     clipboardKept: '입력창에 있던 글은 클립보드에 있어요.',
     unsupportedAgent: (agent) => `${agent}에는 여기서 보낼 수 없어요.`,
     textUnsupported: (agent) =>
-      `${agent}에는 여기서 한 줄만 보낼 수 있어요. 줄바꿈 없이 보내거나 터미널에서 입력해 주세요.`,
+      `${agent}에는 여기서 /로 시작하지 않는 한 줄만 보낼 수 있어요. 그렇게 보내거나 터미널에서 입력해 주세요.`,
     shellPrefix: '‘!’로 시작하는 글은 셸 명령으로 실행돼서 보내지 않아요.',
     unreadable: (host) => `${host} 화면을 읽지 못해서 보내지 않았어요.`,
     orcaRefused: (reason) => `Orca가 입력을 받지 않았어요${reason}.`,
