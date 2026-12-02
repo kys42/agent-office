@@ -1187,7 +1187,7 @@ function setupBuiltinViews(
     };
   };
   /** A session's own window (refused while hidden, or once the session is gone). */
-  const showWindow = async (session: string) => {
+  const showWindow = async (session: string, inactive = false) => {
     if (delivery.latest?.preferences?.privacy) throw new TerminalFocusError(m().shell.term.hidden);
     const stats = await builtin.session(session).catch(() => null);
     if (!stats) throw new TerminalFocusError(m().shell.gone);
@@ -1196,6 +1196,7 @@ function setupBuiltinViews(
     const { anchor, float } = placement();
     termWindows.open(session, { session, title: termTitle(stats), cwd: stats.cwd }, anchor, {
       float,
+      inactive,
     });
     return m().desktop.terminal.builtinOpened;
   };
@@ -1209,11 +1210,11 @@ function setupBuiltinViews(
     },
   };
   /** The terminal manager, showing `session` when one is named (refused while hidden). */
-  const showManager = async (session?: string) => {
+  const showManager = async (session?: string, inactive = false) => {
     if (delivery.latest?.preferences?.privacy) throw new TerminalFocusError(m().shell.term.hidden);
     const target = session ? await managerSelect(managerDeps, session) : undefined;
     const { anchor, float } = placement();
-    termManager.show(anchor, target, { float });
+    termManager.show(anchor, target, { float, inactive });
     return m().desktop.terminal.builtinOpened;
   };
   openTermManager = () => showManager();
@@ -1416,6 +1417,10 @@ function setupBuiltinViews(
       view: (id) => ({
         window: termWindows.has(id),
         manager: termManager.selected?.session === id,
+        // Whether the person was in it: only then does the new view take the keyboard.
+        focused:
+          termWindows.focused(id) ||
+          (termManager.selected?.session === id && termManager.focused()),
       }),
       handOver: (id, view, force, quietMs) => sleeper.handOver(id, view, force, quietMs),
       records: () => sleeper.asleep().filter((r) => r.handover),
@@ -1426,9 +1431,9 @@ function setupBuiltinViews(
         if (delivery.latest?.preferences?.privacy) return;
         if (view.window) {
           termWindows.close(previous);
-          await showWindow(id).catch(() => undefined);
+          await showWindow(id, !view.focused).catch(() => undefined);
         }
-        if (view.manager) await showManager(id);
+        if (view.manager) await showManager(id, !view.focused);
       },
     },
     prefs: () => delivery.latest?.preferences ?? null,
@@ -1665,6 +1670,16 @@ function setupBuiltinViews(
         (s) => s.id === row.id,
       );
       if (daemonRow && (await askedRestart(row.id, daemonRow.argv[0] ?? ''))) row.restart = true;
+    }
+    // Hiding turned on during any of these lookups: nothing of the screen leaves.
+    if (!result.hidden && delivery.latest?.preferences?.privacy) {
+      result.hidden = true;
+      result.sessions = result.sessions.map((r) => {
+        const { reopen: _r, restart: _s, ...rest } = r;
+        void _r;
+        void _s;
+        return { ...rest, program: '', cwd: '', agents: [], project: undefined };
+      });
     }
     // An asleep conversation running again in a live session (resumed some other way) is
     // forgotten: its row would only offer to start it twice.
@@ -2278,12 +2293,12 @@ function setupIPC() {
               : async (options) => (await dialog.showMessageBox(options)).response,
           ),
         diagnose: async (id) => (await daemonControl?.launchMessage(id)) ?? null,
+        created: (id, target) => rememberLaunch?.(id, target),
         // A new session's window opens unless the person chose to start it hidden. A wake from
         // sleep shows its session itself (where it was asked from).
         opened: (id, target) => {
           // Ended right after it started: said, and its window or the manager says why.
           daemonControl?.watchLaunch(id);
-          rememberLaunch?.(id, target);
           const wake = waking.get(`${target.provider}:${target.nativeId ?? ''}`);
           if (wake) return wake(id);
           if (delivery.latest?.preferences?.builtinTerminalWindow !== false)
@@ -2337,14 +2352,13 @@ function setupIPC() {
     // its own recent built-in start is no duplicate (one anywhere else still is).
     const reserved = { provider, nativeId: record.nativeId, cwd: record.cwd };
     // The same for an ended session resumed from its row (이어서 다시 열기): it ended.
-    // Only a reservation of that very session's start (made before it was created): one made
-    // after it belongs to a newer launch of the conversation and still guards it.
-    const since = orcaLaunch.pending.since(reserved);
+    // Only the reservation of that very session's start (it names the session it created): one
+    // of a newer launch of the conversation still guards it, and one without a session (a start
+    // not seen) is left to expire.
     if (
       (record.handover || ended) &&
-      orcaLaunch.pending.where(reserved) === 'builtin' &&
-      since !== undefined &&
-      since <= record.startedAt + 2_000
+      orcaLaunch.pending.state(reserved)?.where === 'builtin' &&
+      orcaLaunch.pending.state(reserved)?.session === record.id
     )
       orcaLaunch.pending.clear(reserved);
     let started: string | null = null;

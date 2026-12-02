@@ -9,9 +9,11 @@
  *   read protected folders, so it should be handed over to a new one;
  * - `disconnected`: a daemon should be there but does not answer, or ended while sessions ran
  *   (연결 끊김);
+ * - `refused`: one answers but turns this app away (its token or protocol): not silence, so
+ *   never a reason to end it (연결 거절);
  * - `off`: none runs (꺼짐; the next launch starts one).
  */
-export type DaemonState = 'current' | 'outdated' | 'disconnected' | 'off';
+export type DaemonState = 'current' | 'outdated' | 'disconnected' | 'refused' | 'off';
 
 /** Why a daemon is outdated (desktop/term-host/identity.ts `StaleReason`). */
 export type DaemonStaleReason =
@@ -77,6 +79,11 @@ export interface DaemonHealth {
   version?: string;
   /** Live sessions in it. */
   live: number;
+  /**
+   * It honours a conditional shutdown (`guardedShutdown`): only such a daemon is handed over
+   * by itself; an earlier one only after the person confirms.
+   */
+  guarded?: boolean;
   handover: HandoverStatus;
   /** Settings › 터미널 › 데몬 업데이트. */
   mode: DaemonUpdateMode;

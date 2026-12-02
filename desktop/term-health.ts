@@ -97,12 +97,16 @@ export class TermHealth {
   /** The state a daemon's list shows (pure apart from the identity checks). */
   fromListing(
     list: ListResult | null,
-  ): Pick<DaemonHealth, 'state' | 'reasons' | 'pid' | 'startedAt' | 'version' | 'live'> {
+  ): Pick<
+    DaemonHealth,
+    'state' | 'reasons' | 'pid' | 'startedAt' | 'version' | 'live' | 'guarded'
+  > {
     if (!list) return { state: 'off', reasons: [], live: 0 };
     const reasons = this.deps.staleness(list.daemon);
     return {
       state: reasons.length ? 'outdated' : 'current',
       reasons,
+      guarded: list.daemon.guardedShutdown === true,
       pid: list.daemon.pid,
       startedAt: list.daemon.startedAt,
       ...(list.daemon.version && { version: list.daemon.version }),
@@ -134,8 +138,14 @@ export class TermHealth {
    * state, and what is news since the last one (said through `notify`).
    */
   observe(list: ListResult | null | Error): DaemonHealth {
-    const seen: Omit<DaemonHealth, 'handover' | 'mode'> =
-      list instanceof Error
+    // Turned away (its token or protocol): it answers, so this is no silence.
+    const refusedBy =
+      list instanceof Error &&
+      (list as { code?: string }).code !== undefined &&
+      ['auth', 'version'].includes((list as { code?: string }).code!);
+    const seen: Omit<DaemonHealth, 'handover' | 'mode'> = refusedBy
+      ? { state: 'refused', reasons: [], live: 0, ...(this.latest.pid && { pid: this.latest.pid }) }
+      : list instanceof Error
         ? {
             state: 'disconnected',
             reasons: [],

@@ -79,6 +79,7 @@ test(
       assert.equal(told.protocol, 2);
       assert.equal(realPath(told.execPath!), realPath(process.execPath));
       assert.equal(told.version, '1.0.0');
+      assert.equal(told.guardedShutdown, true);
       assert.match(told.build ?? '', /^[0-9a-f]{16}$/);
       assert.ok(told.exec && told.exec.ino > 0 && told.exec.size > 0);
       const list = (await v1.listing(true))!;

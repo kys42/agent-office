@@ -107,6 +107,11 @@ export interface DaemonIdentity {
   build?: string;
   /** The app version that started it (`--app-version`). */
   version?: string;
+  /**
+   * It honours `shutdown`'s `pid` / `allow` (#458). A daemon without it ignores them and ends
+   * every session: the app then never hands it over by itself.
+   */
+  guardedShutdown?: boolean;
 }
 
 export interface FileIdentity {

@@ -87,7 +87,13 @@ export function TermDaemonStatus({
       : '';
 
   if (variant === 'banner') {
-    if (health.state !== 'outdated' && health.state !== 'disconnected' && !waiting && !note)
+    if (
+      health.state !== 'outdated' &&
+      health.state !== 'disconnected' &&
+      health.state !== 'refused' &&
+      !waiting &&
+      !note
+    )
       return null;
     const outdated = health.state === 'outdated';
     return (
@@ -99,7 +105,15 @@ export function TermDaemonStatus({
       >
         <AlertTriangle size={14} aria-hidden />
         <div>
-          <b>{outdated ? s.banner : health.state === 'disconnected' ? s.bannerLost : s.title}</b>
+          <b>
+            {outdated
+              ? s.banner
+              : health.state === 'disconnected'
+                ? s.bannerLost
+                : health.state === 'refused'
+                  ? s.bannerRefused
+                  : s.title}
+          </b>
           <p>
             {progress ||
               note ||
@@ -107,7 +121,9 @@ export function TermDaemonStatus({
                 ? s.bannerDetail
                 : health.state === 'disconnected'
                   ? s.bannerLostDetail
-                  : '')}
+                  : health.state === 'refused'
+                    ? s.bannerRefusedDetail
+                    : '')}
           </p>
         </div>
         <span className="term-daemon-actions">

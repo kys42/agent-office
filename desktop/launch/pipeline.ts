@@ -1,6 +1,7 @@
 import type { LaunchDestinationId, LaunchProbe } from '../../src/shared/launch.js';
 import type { DuplicateCheck, LaunchPlace } from '../../src/shared/types.js';
-import { confirmLaunch, DuplicateLaunchError } from '../launch-guard.js';
+import { m } from '../../src/shared/i18n/index.js';
+import { confirmLaunch, DuplicateLaunchError, SEVERITY } from '../launch-guard.js';
 import { PendingLaunches, type PendingLaunchTarget } from '../pending-launch.js';
 
 /**
@@ -32,8 +33,9 @@ export interface StartContext<D = unknown> {
    */
   hold(): void;
   /**
-   * The last checks again (the destination available, no duplicate opened meanwhile), for a
-   * start that waited before creating anything (a dialog, a daemon handover). Throws the reason.
+   * The last checks again (the destination available, no duplicate worse than the one the
+   * person accepted, the same command), for a start that waited before creating anything (a
+   * dialog, a daemon handover). Throws the reason.
    */
   recheck?(): Promise<void>;
 }
@@ -49,6 +51,8 @@ export interface DestinationStart<R = unknown> {
   command?: string;
   /** The destination's own answer (the legacy channels return it as they did). */
   detail?: R;
+  /** The terminal session it created, where it knows one (its reservation names it). */
+  session?: string;
 }
 
 export interface Destination<T, D = unknown, R = unknown> {
@@ -144,8 +148,15 @@ export function runLaunch<T, D, R>(
       // Its own session already runs there (a tmux slot): nothing to start, nothing to ask.
       if (probe.running) return { state: 'running', probe };
       const first = probe;
+      let accepted: DuplicateCheck = { state: 'none' };
       if (destination.launches) {
-        if (!(await confirmLaunch(options.check, (check) => options.confirm(first, check))))
+        if (
+          !(await confirmLaunch(
+            options.check,
+            (check) => options.confirm(first, check),
+            (check) => void (accepted = check),
+          ))
+        )
           return { state: 'cancelled', probe };
       } else if (options.check) {
         // Nothing starts, but a running conversation is still never handed out to start again.
@@ -159,12 +170,17 @@ export function runLaunch<T, D, R>(
       const hold = () => {
         if (pending && key) pending.add(key, destination.place ?? 'other');
       };
+      const confirmed = probe;
       const recheck = async () => {
         const again = await destination.probe(target, true);
         if (!again.available) throw new Error(again.reason ?? '');
+        // What the person confirmed is what starts: another command now is not started.
+        if ((again.command ?? '') !== (confirmed.command ?? ''))
+          throw new Error(m().launch.changed);
         if (options.check) {
           const check = await options.check(true);
-          if (check.state === 'running' || check.state === 'open')
+          // Held to the person's acceptance, as the confirmation itself is.
+          if (check.state === 'running' || SEVERITY[check.state] > SEVERITY[accepted.state])
             throw new DuplicateLaunchError(check);
         }
       };
@@ -178,7 +194,8 @@ export function runLaunch<T, D, R>(
         // Still unseen: the guard runs its full window from now. Handed over: reserved while the
         // agent starts. Seen running (tmux checks its pane): nothing is pending.
         if (result.state === 'uncertain') pending.add(key, destination.place ?? 'other');
-        else if (destination.reserves) pending.add(key, destination.place ?? 'other', true);
+        else if (destination.reserves)
+          pending.add(key, destination.place ?? 'other', true, result.session);
         else pending.clear(key);
       }
       return { ...result, probe };

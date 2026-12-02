@@ -931,3 +931,18 @@ test('a handover looks at the quiet again: input since its plan keeps the sessio
   t.advance(2 * MIN);
   assert.equal(await t.s.handOver('ao-1', {}, false, 60_000), true);
 });
+
+test('a handover ends nothing when its record could not be written', async () => {
+  const t = sleeper();
+  const failing = new TermSleeper({
+    ...(t.s as unknown as { deps: ConstructorParameters<typeof TermSleeper>[0] }).deps,
+    store: new SleepStore({
+      read: () => null,
+      write: () => {
+        throw new Error('disk full');
+      },
+    }),
+  });
+  await assert.rejects(failing.handOver('ao-1', {}), (e: unknown) => e instanceof SleepError);
+  assert.deepEqual(t.killed, []);
+});

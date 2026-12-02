@@ -44,6 +44,8 @@ export const launch: Messages['launch'] = {
   tmuxOpened: '터미널에서 tmux 세션을 열었어요.',
   starting: (place) =>
     `방금 ${place}에서 띄웠어요. 아직 시작 중일 수 있으니 다시 띄우기 전에 그곳을 확인해주세요.`,
+  changed:
+    '기다리는 사이 실행할 명령이 바뀌어 시작하지 않았어요. 다시 시작하면 새 명령을 보여 드려요.',
   copied: '명령을 복사했어요. 터미널에서 실행하세요.',
   copyUnsupported: '실행 명령 복사는 macOS·Linux에서만 지원해요.',
   builtinOff: '설정에서 ‘내장 터미널(실험)’을 먼저 켜 주세요.',

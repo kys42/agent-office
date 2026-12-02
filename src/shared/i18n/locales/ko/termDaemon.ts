@@ -6,6 +6,7 @@ export const termDaemon: Messages['termDaemon'] = {
     current: '버전 일치',
     outdated: '이전 버전',
     disconnected: '연결 끊김',
+    refused: '연결 거절',
     off: '꺼짐',
   },
   stateHint: {
@@ -14,6 +15,8 @@ export const termDaemon: Messages['termDaemon'] = {
       '앱을 업데이트하기 전에 띄운 데몬이에요. 여기서 새로 띄운 세션은 보호된 폴더(문서·데스크탑·다운로드·iCloud)를 읽지 못할 수 있어요.',
     disconnected:
       '터미널 데몬이 답하지 않거나, 세션이 돌던 중에 끝났어요. 새 세션을 띄우려면 다시 시작하세요.',
+    refused:
+      '터미널 데몬이 이 앱의 연결을 거절해요(키나 프로토콜 불일치). 앱을 다시 켜거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',
     off: '내장 터미널 세션을 처음 시작할 때 켜져요.',
   },
   reasons: {
@@ -41,6 +44,8 @@ export const termDaemon: Messages['termDaemon'] = {
     '보호된 폴더(문서·데스크탑 등)에서 새로 띄운 세션이 바로 끝날 수 있어요. 업데이트하면 돌고 있는 세션을 옮겨요.',
   bannerLost: '터미널 데몬이 답하지 않아요',
   bannerLostDetail: '돌던 세션이 끝났을 수 있어요. 새 세션을 띄우려면 다시 시작하세요.',
+  bannerRefused: '터미널 데몬이 이 앱의 연결을 거절해요',
+  bannerRefusedDetail: '키나 프로토콜이 맞지 않아요. 보통 앱을 다시 켜면 풀려요.',
   mode: '터미널 데몬 업데이트',
   modeHint:
     '앱을 업데이트해도 이전 버전의 터미널 데몬은 계속 돌아요. 자동: 모든 세션이 조용하고 이어 열 수 있으면 새 데몬으로 옮기고, 아니면 알리고 기다려요. 묻기: 알리기만 해요.',
@@ -75,6 +80,8 @@ export const termDaemon: Messages['termDaemon'] = {
   updateFailed:
     '터미널 데몬을 멈추지 못했어요. 다시 시도하거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',
   nothing: '터미널 데몬이 이미 최신이에요.',
+  unguardedMessage: '이전 버전의 터미널 데몬이라 확인을 받은 뒤에만 멈춰요.',
+  unguardedNothing: '지금 그 안에서 도는 세션은 없어요.',
   answersAgain: '터미널 데몬이 다시 답해서 끝내지 않았어요. 이전 버전이면 업데이트하세요.',
   reopenUnknown: '여기서 돌던 대화를 알 수 없어 이어서 열 수 없어요. 카드에서 다시 시작해주세요.',
   notYet: '터미널 데몬이 답하지 않은 지 아직 오래되지 않았어요. 잠시 뒤 다시 시도해주세요.',

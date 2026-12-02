@@ -254,6 +254,8 @@ export interface BuiltinDestinationDeps {
    * screen, classified; null when it cannot be told).
    */
   diagnose?: (sessionId: string) => Promise<string | null>;
+  /** A session was created for this launch (its id), right after the daemon answered. */
+  created?: (sessionId: string, target: LaunchTarget) => void;
 }
 
 /** What a built-in terminal launch starts: its session, and the command shown to confirm it. */
@@ -384,6 +386,8 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
       let id: string;
       try {
         id = (await deps.terminals.create(plan.spec)).id;
+        // Which conversation runs in it, known right away (an ended session can resume it).
+        deps.created?.(id, t);
       } catch (error) {
         release?.();
         // The request went out but the connection closed before the answer: it may have started.
@@ -409,7 +413,12 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
       }
       // A remote office's launch never brings anything to the front of this computer.
       if (!t.background) deps.opened?.(id, t);
-      return { state: 'launched', message: m().launch.builtinLaunched, command: plan.command };
+      return {
+        state: 'launched',
+        message: m().launch.builtinLaunched,
+        command: plan.command,
+        session: id,
+      };
     },
   };
 }

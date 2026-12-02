@@ -8,6 +8,7 @@ export const termDaemon = {
     current: 'Up to date',
     outdated: 'Earlier version',
     disconnected: 'Disconnected',
+    refused: 'Connection refused',
     off: 'Off',
   } satisfies Record<DaemonState, string>,
   stateHint: {
@@ -16,6 +17,8 @@ export const termDaemon = {
       'It was started by an earlier install of the app. Sessions it starts may not be able to read protected folders (Documents, Desktop, Downloads, iCloud).',
     disconnected:
       'The terminal host stopped answering or ended while sessions were running. Restart it to start new sessions.',
+    refused:
+      'The terminal host turns this app away (its key or protocol does not match). Quit and reopen the app, or end agent-office-term-host in Activity Monitor.',
     off: 'It starts with the first built-in terminal session.',
   } satisfies Record<DaemonState, string>,
   reasons: {
@@ -44,6 +47,8 @@ export const termDaemon = {
     'New sessions in protected folders (Documents, Desktop, …) may end at once. Update moves the running sessions over.',
   bannerLost: 'The terminal host is not answering',
   bannerLostDetail: 'Running sessions may have ended. Restart it to start new ones.',
+  bannerRefused: 'The terminal host refuses this app',
+  bannerRefusedDetail: 'Its key or protocol does not match. Reopening the app usually fixes it.',
   mode: 'Terminal host updates',
   modeHint:
     'After the app is updated, the terminal host from the earlier version keeps running. Automatically: moves the sessions to the new one once every one is quiet and can be resumed; otherwise it tells you and waits. Ask first: only tells you.',
@@ -81,6 +86,9 @@ export const termDaemon = {
     `${n} ${n === 1 ? 'session' : 'sessions'} could not resume and stay listed as asleep.`,
   updateFailed: 'Could not stop the terminal host. Try again, or quit it from Activity Monitor.',
   nothing: 'The terminal host is up to date.',
+  unguardedMessage:
+    'This terminal host is from an earlier version: it is stopped only once you confirm.',
+  unguardedNothing: 'No session runs there now.',
   answersAgain:
     'The terminal host answers again, so it was not ended. Update it if it is an earlier version.',
   reopenUnknown:

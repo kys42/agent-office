@@ -114,7 +114,9 @@ export function daemonPids(table: string, socket: string, known?: number): numbe
     const row = rows.find((r) => r.pid === known);
     return row && host(row.command) && (!named(row.command) || ours(row.command)) ? [known] : [];
   }
-  return rows.filter((r) => host(r.command) && ours(r.command)).map((r) => r.pid);
+  const found = rows.filter((r) => host(r.command) && ours(r.command)).map((r) => r.pid);
+  // Not one sure match: nothing is signalled (the person is told to end it themselves).
+  return found.length === 1 ? found : [];
 }
 
 /** The System Settings pane where folder access is granted (macOS). */
@@ -146,6 +148,10 @@ export class DaemonControl {
       ...deps.handover,
       shutdown: (allow) => this.stop(false, allow),
       quiesce: () => this.quiet(),
+      daemon: async () => {
+        const list = await deps.builtin.listing(true, false);
+        return list ? { pid: list.daemon.pid, startedAt: list.daemon.startedAt } : null;
+      },
       now: this.now,
     });
     this.health = new TermHealth({
@@ -168,11 +174,30 @@ export class DaemonControl {
   /** A handover may start by itself: setting on, not paused, a packaged app, not just cancelled. */
   private autoAllowed() {
     const p = this.deps.prefs();
-    return p?.builtinTerminal === true && !p?.paused && this.deps.packaged && !this.cooled;
+    return (
+      p?.builtinTerminal === true &&
+      !p?.paused &&
+      this.deps.packaged &&
+      !this.cooled &&
+      // A daemon that ignores a conditional shutdown is never handed over without the person.
+      this.health.health.guarded === true
+    );
   }
 
   /** Resolves once no built-in launch is between its preflight and its session's creation. */
   private quiet(): Promise<void> {
+    return this.quietNow();
+  }
+
+  /** The daemon of the latest look (the one a wait is agreed about). */
+  private daemonNow() {
+    const h = this.health.health;
+    return h.pid !== undefined && h.startedAt !== undefined
+      ? { pid: h.pid, startedAt: h.startedAt }
+      : undefined;
+  }
+
+  private quietNow(): Promise<void> {
     if (!this.launching) return Promise.resolve();
     return new Promise((resolve) => this.launched.push(resolve));
   }
@@ -335,6 +360,23 @@ export class DaemonControl {
     if (!options.restart && health.state === 'current') return { done: false, note: t.nothing };
     let force = false;
     let consented = new Set<string>();
+    let interrupt = new Set<string>();
+    // A daemon from before conditional shutdowns ends whatever runs when asked to stop: never
+    // without the person, who sees what moves first (the last look before it stops still
+    // gives up if anything changed).
+    if (!health.guarded && !options.auto && planClean(plan)) {
+      const answer = await ask({
+        type: 'question',
+        title: t.confirmTitle,
+        message: t.unguardedMessage,
+        detail: plan.move.length ? t.confirmMove(plan.move.length) : t.unguardedNothing,
+        buttons: [t.confirmCancel, t.update],
+        defaultId: 1,
+        cancelId: 0,
+      });
+      if (answer !== 1) return { done: false, note: '' };
+    }
+    if (options.auto && !health.guarded) return { done: false, note: '' };
     if (!planClean(plan)) {
       const choice = await this.confirm(plan, ask);
       if (choice === 'cancel') return { done: false, note: '' };
@@ -342,24 +384,33 @@ export class DaemonControl {
         this.handover.waitForQuiet(
           plan.lose.map((s) => s.id),
           HANDOVER_QUIET_MS,
+          this.daemonNow(),
         );
         this.syncTray();
         return { done: false, note: t.waiting(plan.wait.length) };
       }
       if (choice === 'lose') consented = new Set(plan.lose.map((s) => s.id));
       else {
-        // Forced: exactly the sessions the dialogs named, nothing that appears meanwhile.
+        // Forced: exactly the sessions the dialogs named, nothing that appears meanwhile: the
+        // ones at work to interrupt (and resume), the others to lose.
         force = true;
-        consented = new Set([...plan.wait, ...plan.lose].map((s) => s.id));
+        consented = new Set(plan.lose.map((s) => s.id));
+        interrupt = new Set(plan.wait.map((s) => s.id));
       }
     }
-    const result = await this.handover.run({ force, consented, quietMs, auto: options.auto });
+    const result = await this.handover.run({
+      force,
+      consented,
+      interrupt,
+      quietMs,
+      auto: options.auto,
+    });
     if (result.state === 'blocked') {
       // Sessions changed meanwhile (one started or began working): forced, it is asked again;
       // otherwise it goes ahead once that is done.
       // By itself: given up (what moved is woken back), never a wait nobody chose.
       if (force || options.auto) return { done: false, note: t.changed };
-      this.handover.waitForQuiet(consented, HANDOVER_QUIET_MS);
+      this.handover.waitForQuiet(consented, HANDOVER_QUIET_MS, this.daemonNow());
       this.syncTray();
       return { done: false, note: t.waiting(Math.max(1, result.plan.wait.length)) };
     }

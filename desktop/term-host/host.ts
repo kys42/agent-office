@@ -176,6 +176,8 @@ export class TermHost implements SessionEvents {
   private idleTimer: NodeJS.Timeout | null = null;
   private retention = new Map<string, NodeJS.Timeout>();
   private stopping: Promise<void> | null = null;
+  /** A shutdown was accepted: no new session or client from now on (the teardown follows). */
+  private closing = false;
   private readonly tokenDigest: Buffer;
 
   constructor(private readonly deps: HostDeps) {
@@ -266,7 +268,7 @@ export class TermHost implements SessionEvents {
     if (!timingSafeEqual(digest(token), this.tokenDigest)) return refuse('auth', 'bad token');
     // About to exit, or another daemon holds the socket now: the client retries and reaches
     // (or starts) the one that serves it.
-    if (this.stopping) return refuse('unavailable', 'daemon is stopping');
+    if (this.stopping || this.closing) return refuse('unavailable', 'daemon is stopping');
     if (this.deps.ownsEndpoint && !this.deps.ownsEndpoint()) {
       return refuse('unavailable', 'daemon no longer owns its endpoint');
     }
@@ -280,6 +282,7 @@ export class TermHost implements SessionEvents {
       ok: true,
       result: {
         ...this.deps.identity,
+        guardedShutdown: true,
         protocol: TERM_HOST_PROTOCOL,
         pid: process.pid,
         startedAt: this.startedAt,
@@ -340,7 +343,9 @@ export class TermHost implements SessionEvents {
             if (session.live && !allowed.has(session.id))
               throw new RequestError('refused', `session ${session.id} was not planned`);
         }
-        // After this answer is written.
+        // Accepted: nothing new starts from this moment (no session slips in between the check
+        // and the teardown); the teardown itself waits until this answer is written.
+        this.closing = true;
         setImmediate(() => void this.shutdown().then(() => this.deps.onIdle?.()));
         return null;
       }
@@ -356,7 +361,7 @@ export class TermHost implements SessionEvents {
   }
 
   private create(raw: unknown) {
-    if (this.stopping) throw new RequestError('unavailable', 'daemon is stopping');
+    if (this.stopping || this.closing) throw new RequestError('unavailable', 'daemon is stopping');
     if (this.deps.ownsEndpoint && !this.deps.ownsEndpoint()) {
       throw new RequestError('unavailable', 'daemon no longer owns its endpoint; reconnect');
     }
@@ -525,6 +530,7 @@ export class TermHost implements SessionEvents {
     return {
       daemon: {
         ...this.deps.identity,
+        guardedShutdown: true,
         pid: process.pid,
         protocol: TERM_HOST_PROTOCOL,
         startedAt: this.startedAt,

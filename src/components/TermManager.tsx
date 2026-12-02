@@ -77,7 +77,10 @@ export function TermManagerWindow() {
   const sleepOn = !!listing?.sleep;
   const wakeOff = !!listing?.wakeOff;
   // Under project headings; ⌘1…9 and stepping follow the order drawn.
-  const groups = useMemo(() => groupRows(managerRows(listing)), [listing]);
+  const groups = useMemo(
+    () => groupRows(managerRows(listing, target?.session)),
+    [listing, target?.session],
+  );
   const rows = useMemo(() => groupedOrder(groups), [groups]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -154,7 +157,7 @@ export function TermManagerWindow() {
   useEffect(() => {
     // Only a list the daemon answered says a session left (a failed one omits them all).
     if (!listing || listing.error) return;
-    const next = nextSelection(rows, selectedRef.current);
+    const next = nextSelection(rows, selectedRef.current, listing.sessions);
     if (next === undefined) return;
     wanted.current = null;
     setTarget(null);

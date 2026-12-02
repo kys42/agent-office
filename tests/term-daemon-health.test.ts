@@ -37,8 +37,12 @@ import {
 import { setLocale } from '../src/shared/i18n/index.js';
 import { agentAskedRestart, agentOf } from '../desktop/launch/agents.js';
 import { builtinAction } from '../desktop/term-list.js';
+import { LaunchQueue, runLaunch, type StartContext } from '../desktop/launch/pipeline.js';
+import { PendingLaunches } from '../desktop/pending-launch.js';
+import type { DuplicateCheck } from '../src/shared/types.js';
 import {
   managerKey,
+  managerRows,
   nextSelection,
   parseBuiltinAction,
   type BuiltinSessionRow,
@@ -358,7 +362,8 @@ test('forced, the work that can be resumed is resumed too, and the old daemon st
   assert.deepEqual(calls, []);
   const result = await new DaemonHandover(deps).run({
     force: true,
-    consented: new Set(['ao-2', 'ao-3']),
+    consented: new Set(['ao-3']),
+    interrupt: new Set(['ao-2']),
   });
   assert.equal(result.state, 'done');
   assert.equal(result.lost, 1);
@@ -415,7 +420,7 @@ test('a waiting handover goes ahead once its sessions are free', async () => {
 // ---- The watch -----------------------------------------------------------------------------
 
 const listing = (over: Partial<ListResult['daemon']> = {}, live = 1): ListResult => ({
-  daemon: { pid: 42, protocol: 2, startedAt: NOW - 3_600_000, ...over },
+  daemon: { pid: 42, protocol: 2, startedAt: NOW - 3_600_000, guardedShutdown: true, ...over },
   sessions: Array.from({ length: live }, (_, i) => ({
     id: `ao-${i + 1}`,
     pid: 100 + i,
@@ -1098,7 +1103,7 @@ test('forced, a resumable session that could not be recorded is not lost: nothin
   const original = deps.handOver;
   deps.handOver = async (id, view, force, quietMs) =>
     id === 'ao-2' ? false : original(id, view, force, quietMs);
-  const result = await new DaemonHandover(deps).run({ force: true, consented: new Set(['ao-2']) });
+  const result = await new DaemonHandover(deps).run({ force: true, interrupt: new Set(['ao-2']) });
   assert.equal(result.state, 'blocked');
   assert.ok(!calls.includes('shutdown'));
 });
@@ -1230,4 +1235,178 @@ test('a daemon that answers again while the restart dialog is open is not ended'
   });
   assert.match(note, /answers again/);
   assert.deepEqual(calls, []);
+});
+
+test('consent to interrupt is no consent to lose: a session no longer resumable asks again', async () => {
+  // Agreed to interrupt ao-2 (resumable then); now it cannot be resumed (several conversations).
+  const changed = candidate({
+    id: 'ao-2',
+    conversations: [conversation, { ...conversation, id: 's9' }],
+  });
+  const { deps, calls } = handoverDeps([candidate(), changed]);
+  const result = await new DaemonHandover(deps).run({ force: true, interrupt: new Set(['ao-2']) });
+  assert.equal(result.state, 'blocked');
+  assert.deepEqual(calls, []);
+});
+
+test('a wait agreed about one daemon ends when that daemon is gone or replaced', async () => {
+  let now: { pid: number; startedAt: number } | null = { pid: 42, startedAt: 1 };
+  const { deps, calls } = handoverDeps([candidate()]);
+  deps.daemon = async () => now;
+  const handover = new DaemonHandover(deps);
+  handover.waitForQuiet([], 1, { pid: 42, startedAt: 1 });
+  now = { pid: 43, startedAt: 2 };
+  assert.equal(await handover.tick(), null);
+  assert.equal(handover.pending, false);
+  assert.deepEqual(calls, []);
+});
+
+test('a daemon without conditional shutdown is never handed over by itself; asked, it is confirmed', async () => {
+  const c = control({ list: listing({ guardedShutdown: undefined }) });
+  await c.control.tick();
+  assert.equal(c.control.health.health.guarded, false);
+  assert.deepEqual(c.calls, []);
+  // The person asks: confirmed first even though everything could move.
+  const result = await c.control.update(c.ask);
+  assert.equal(result.done, false);
+  assert.deepEqual(c.asked, ['Update the terminal host']);
+  assert.deepEqual(c.calls, []);
+  c.answers.push(1);
+  assert.equal((await c.control.update(c.ask)).done, true);
+  assert.deepEqual(c.calls.slice(0, 2), ['handOver:ao-1', 'shutdown']);
+});
+
+test('without the pid it told, several matching processes are never signalled', () => {
+  const table = [
+    '  31 agent-office-term-host --socket /d/v2.sock',
+    '  32 agent-office-term-host --socket /d/v2.sock',
+  ].join('\n');
+  assert.deepEqual(daemonPids(table, '/d/v2.sock'), []);
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 32), [32]);
+});
+
+test('a daemon that turns the app away is not silence: no lost notice, no forced restart', async () => {
+  const notices: string[] = [];
+  const now = { t: NOW };
+  const { deps: h, calls } = handoverDeps([]);
+  const ctl = new DaemonControl({
+    builtin: {
+      listing: async () => {
+        throw Object.assign(new Error('bad token'), { code: 'auth' });
+      },
+      staleness: () => [],
+      lastScreen: async () => null,
+      shutdown: async () => false,
+    },
+    handover: {
+      ...h,
+      look: async () => {
+        throw Object.assign(new Error('bad token'), { code: 'auth' });
+      },
+    },
+    prefs: () => ({}),
+    notify: (n) => notices.push(n.key),
+    openSettings: () => {},
+    show: async () => {},
+    openSystem: async () => {},
+    tray: () => {},
+    terminate: async () => {
+      calls.push('terminate');
+      return true;
+    },
+    home: HOME,
+    platform: 'darwin',
+    packaged: true,
+    now: () => now.t,
+  });
+  for (let i = 0; i < 5; i++) {
+    now.t += 15_000;
+    await ctl.health.look();
+  }
+  assert.equal(ctl.health.health.state, 'refused');
+  assert.equal(ctl.health.unresponsive, false);
+  await ctl.act('restart', async () => 1);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(notices, []);
+});
+
+// ---- A launch that waited (preflight) ------------------------------------------------------
+
+test('after a wait, a launch is held to what the person accepted and the command confirmed', async () => {
+  const run = async (checks: DuplicateCheck['state'][], commands: string[]) => {
+    let c = 0;
+    let p = 0;
+    const started: string[] = [];
+    const outcome = await runLaunch(
+      {
+        id: 'builtin',
+        launches: true,
+        probe: async () => ({
+          available: true,
+          command: commands[Math.min(p++, commands.length - 1)],
+        }),
+        start: async (_t: unknown, context: StartContext) => {
+          await context.recheck?.();
+          started.push('created');
+          return { state: 'launched' as const };
+        },
+      } as never,
+      {},
+      {
+        queue: new LaunchQueue(),
+        check: async () => ({ state: checks[Math.min(c++, checks.length - 1)] }) as DuplicateCheck,
+        confirm: async () => true,
+      },
+    );
+    return { outcome, started };
+  };
+  // Accepted with "unknown": still unknown after the wait, it starts.
+  assert.equal((await run(['unknown', 'unknown', 'unknown'], ['a'])).started.length, 1);
+  // Worse than accepted (now open somewhere): refused.
+  const worse = await run(['none', 'none', 'open'], ['a']);
+  assert.equal(worse.outcome.state, 'refused');
+  assert.deepEqual(worse.started, []);
+  // Another command now than the one confirmed: refused.
+  const changed = await run(['none'], ['a', 'a', 'b']);
+  assert.equal(changed.outcome.state, 'refused');
+  assert.deepEqual(changed.started, []);
+});
+
+test('a reservation is cleared only for the session it names', () => {
+  const pending = new PendingLaunches();
+  const key = { provider: 'codex', nativeId: 'abc', cwd: '/w' };
+  pending.add(key, 'builtin', true, 'ao-1');
+  assert.equal(pending.state(key)?.session, 'ao-1');
+  pending.add(key, 'builtin', true);
+  assert.equal(pending.state(key)?.session, undefined);
+});
+
+test('the manager keeps the ended session it shows past the latest few', () => {
+  const ended = (i: number): BuiltinSessionRow => ({
+    id: `e${i}`,
+    program: 'codex',
+    cwd: '/w',
+    agents: [],
+    startedAt: 0,
+    pid: 1,
+    windowOpen: false,
+    attached: 0,
+    exit: { code: 0, signal: null, at: 100 - i },
+  });
+  const listing = {
+    supported: true,
+    hidden: false,
+    daemon: null,
+    sessions: [0, 1, 2, 3, 4].map(ended),
+  };
+  assert.deepEqual(
+    managerRows(listing).map((r) => r.id),
+    ['e0', 'e1', 'e2'],
+  );
+  assert.deepEqual(
+    managerRows(listing, 'e4').map((r) => r.id),
+    ['e0', 'e1', 'e2', 'e4'],
+  );
+  // Not in the sidebar, but still listed: it has not left.
+  assert.equal(nextSelection(managerRows(listing), 'e4', listing.sessions), undefined);
 });

@@ -378,7 +378,13 @@ test('a conditional shutdown (#458) refuses another daemon and any session not p
   assert.equal(fake.idleExits, 0);
   const closed = new Promise<void>((r) => client.onClose(r));
   setTimeout(() => fake.ptys.forEach((p) => p.exit(0, 1)), 10);
-  await client.shutdown({ pid: process.pid, allow: ['a', 'b'] });
+  const stopping = client.shutdown({ pid: process.pid, allow: ['a', 'b'] });
+  // Accepted: nothing new starts in the moment before the teardown.
+  await assert.rejects(
+    client.create({ id: 'c', argv: ['/bin/sh'], cwd: '/', cols: 80, rows: 10 }),
+    (e: TermHostError) => e.code === 'unavailable',
+  );
+  await stopping;
   await closed;
   assert.equal(fake.idleExits, 1);
 });

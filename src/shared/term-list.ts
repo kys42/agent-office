@@ -210,12 +210,18 @@ export const rowRunning = (r: Pick<BuiltinSessionRow, 'exit' | 'asleep'>) => !r.
  * The manager's rows: every running session (newest first), then the asleep ones, then the
  * latest few ended ones.
  */
-export function managerRows(listing: BuiltinListing | null): BuiltinSessionRow[] {
+export function managerRows(
+  listing: BuiltinListing | null,
+  /** The session shown: kept even when it is an ended one past the latest few. */
+  keep?: string | null,
+): BuiltinSessionRow[] {
   if (!listing) return [];
   const running = listing.sessions.filter(rowRunning);
   const asleep = listing.sessions.filter((s) => s.asleep && !s.exit);
-  const ended = listing.sessions.filter((s) => s.exit).slice(0, TERM_MANAGER_ENDED_MAX);
-  return [...running, ...asleep, ...ended];
+  const allEnded = listing.sessions.filter((s) => s.exit);
+  const ended = allEnded.slice(0, TERM_MANAGER_ENDED_MAX);
+  const kept = keep && !ended.some((r) => r.id === keep) && allEnded.find((r) => r.id === keep);
+  return [...running, ...asleep, ...ended, ...(kept ? [kept] : [])];
 }
 
 /** The latest message of the conversations running in a row (the newest first), if any. */
@@ -477,7 +483,9 @@ export const groupedOrder = (groups: TermGroup[]) => groups.flatMap((g) => g.row
 export function nextSelection(
   rows: BuiltinSessionRow[],
   selected: string | null,
+  /** Every session the list has (the sidebar shows fewer ended ones): only these say it left. */
+  listed: readonly { id: string }[] = rows,
 ): string | null | undefined {
-  if (!selected || rows.some((r) => r.id === selected)) return undefined;
+  if (!selected || listed.some((r) => r.id === selected)) return undefined;
   return (rows.find(rowRunning) ?? rows.find((r) => !r.asleep))?.id ?? null;
 }

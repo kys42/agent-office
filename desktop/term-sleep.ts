@@ -317,7 +317,7 @@ export interface SleptSession {
    * Ended to move to a new terminal host daemon (#458, desktop/term-handover.ts), not for being
    * idle: the handover wakes it once the new daemon runs, and shows it where it was shown.
    */
-  handover?: { window?: boolean; manager?: boolean };
+  handover?: { window?: boolean; manager?: boolean; focused?: boolean };
 }
 
 /** Longer than an end takes (SIGHUP, then SIGKILL after 3 s): a live session past it is awake. */
@@ -361,7 +361,9 @@ export function sleepFile(dataDir: string): SleepFile {
     write: (text) => {
       mkdirSync(dataDir, { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, text, { mode: 0o600 });
+      // Flushed to disk before it replaces the file: a handover ends a session only after its
+      // record is surely kept (#458).
+      writeFileSync(tmp, text, { mode: 0o600, flush: true });
       renameSync(tmp, file);
     },
   };
@@ -387,11 +389,12 @@ export class SleepStore {
     return this.list().find((r) => r.id === id);
   }
 
-  add(record: SleptSession) {
+  /** Answers whether it was written to the file (it is kept in memory either way). */
+  add(record: SleptSession): boolean {
     const next = [...this.list().filter((r) => r.id !== record.id), record]
       .sort((a, b) => a.at - b.at)
       .slice(-SLEPT_MAX);
-    this.save(next);
+    return this.save(next);
   }
 
   remove(id: string): boolean {
@@ -401,12 +404,14 @@ export class SleepStore {
     return true;
   }
 
-  private save(next: SleptSession[]) {
+  private save(next: SleptSession[]): boolean {
     this.records = next;
     try {
       this.file.write(JSON.stringify(next));
+      return true;
     } catch {
       /* kept in memory: the list still shows it until the app quits */
+      return false;
     }
   }
 }
@@ -685,7 +690,7 @@ export class TermSleeper {
     conversation: SleepConversation,
     extra: Partial<SleptSession> = {},
   ): Promise<boolean> {
-    this.deps.store.add({
+    const kept = this.deps.store.add({
       id: stats.id,
       provider: conversation.provider,
       nativeId: conversation.nativeId,
@@ -701,6 +706,12 @@ export class TermSleeper {
       skipPermissions: agentSkips(conversation.provider, stats.argv),
       ...extra,
     });
+    // A handover's record must survive the app (it is what brings the session back): not
+    // written, nothing is ended.
+    if (extra.handover && !kept) {
+      this.deps.store.remove(stats.id);
+      throw new SleepError('unknown', 'record not kept');
+    }
     let killed = false;
     try {
       killed = await this.deps.kill(stats.id);

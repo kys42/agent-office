@@ -42,6 +42,8 @@ export function pendingLaunchKey(s: PendingLaunchTarget): string {
 export interface PendingState {
   where: LaunchPlace;
   starting?: true;
+  /** The terminal session it started, where known (a built-in session's id). */
+  session?: string;
 }
 
 export class PendingLaunches {
@@ -51,20 +53,21 @@ export class PendingLaunches {
     private now: () => number = Date.now,
   ) {}
   /** `where`: the place it may be starting in (an Orca tab unless said otherwise). */
-  add(target: PendingLaunchTarget, where: LaunchPlace = 'orca', starting = false) {
+  add(
+    target: PendingLaunchTarget,
+    where: LaunchPlace = 'orca',
+    starting = false,
+    session?: string,
+  ) {
     this.until.set(pendingLaunchKey(target), {
       until: this.now() + this.ttl,
       where,
       ...(starting && { starting: true as const }),
+      ...(session && { session }),
     });
   }
   clear(target: PendingLaunchTarget) {
     this.until.delete(pendingLaunchKey(target));
-  }
-  /** When the launch held pending was added (epoch ms); `undefined` when none is. */
-  since(target: PendingLaunchTarget): number | undefined {
-    if (!this.has(target)) return undefined;
-    return this.until.get(pendingLaunchKey(target))!.until - this.ttl;
   }
   /** The launch of it held pending; `undefined` when none is. */
   state(target: PendingLaunchTarget): PendingState | undefined {
@@ -72,7 +75,11 @@ export class PendingLaunches {
     const entry = this.until.get(key);
     if (entry === undefined) return undefined;
     if (entry.until > this.now())
-      return { where: entry.where, ...(entry.starting && { starting: true as const }) };
+      return {
+        where: entry.where,
+        ...(entry.starting && { starting: true as const }),
+        ...(entry.session && { session: entry.session }),
+      };
     this.until.delete(key);
     return undefined;
   }

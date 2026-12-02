@@ -49,6 +49,8 @@ export const launch = {
   tmuxOpened: 'Opened its tmux session in Terminal.',
   starting: (place: string) =>
     `It was just started in ${place} and may still be starting. Check there before starting it again.`,
+  changed:
+    'What would start changed while it waited, so nothing was started. Start it again to see the new command.',
   copied: 'Command copied. Run it in a terminal.',
   copyUnsupported: 'Copying a launch command is available on macOS and Linux only.',
   /** The built-in terminal (#401), an experimental destination. */

@@ -93,6 +93,8 @@ export interface HandoverDeps {
    * creating its session before the plan is taken; new ones wait for `settled`).
    */
   quiesce?(): Promise<void>;
+  /** The daemon that runs now (null: none), for a wait bound to the one agreed about. */
+  daemon?(): Promise<{ pid: number; startedAt: number } | null>;
   /**
    * Waits before waking a moved session back again (`restore`): its agent was only signalled,
    * and until it has exited the duplicate check still finds it running. Default 1, 2, 4 s.
@@ -137,7 +139,12 @@ export interface WakeResult {
 export class DaemonHandover {
   private running = false;
   private settling: Promise<void> = Promise.resolve();
-  private waiting: { consented: Set<string>; quietMs: number } | null = null;
+  private waiting: {
+    consented: Set<string>;
+    quietMs: number;
+    /** The daemon the person agreed about: gone or replaced, the wait is over. */
+    daemon?: { pid: number; startedAt: number };
+  } | null = null;
   private waking = false;
   private lastError = '';
 
@@ -182,8 +189,12 @@ export class DaemonHandover {
    * Go ahead by itself once nothing waits (the person chose 작업 끝나면 자동으로); `consented`:
    * sessions the person agreed to lose. Sessions must then have been quiet for `quietMs`.
    */
-  waitForQuiet(consented: Iterable<string> = [], quietMs = HANDOVER_QUIET_MS) {
-    this.waiting = { consented: new Set(consented), quietMs };
+  waitForQuiet(
+    consented: Iterable<string> = [],
+    quietMs = HANDOVER_QUIET_MS,
+    daemon?: { pid: number; startedAt: number },
+  ) {
+    this.waiting = { consented: new Set(consented), quietMs, ...(daemon && { daemon }) };
   }
 
   cancel() {
@@ -201,7 +212,13 @@ export class DaemonHandover {
   async run(
     options: {
       force?: boolean;
+      /** Sessions the person agreed to lose (they cannot come back). */
       consented?: ReadonlySet<string>;
+      /**
+       * With `force`: resumable sessions at work the person agreed to interrupt (resumed after).
+       * Never consent to lose them: one that can no longer be resumed blocks the run.
+       */
+      interrupt?: ReadonlySet<string>;
       quietMs?: number;
       /**
        * A handover nobody asked for (the `auto` setting): it never turns into a wait. Blocked
@@ -229,9 +246,11 @@ export class DaemonHandover {
       const plan = (await this.plan(quietMs)) ?? empty;
       const consented = options.consented ?? new Set<string>();
       const agreed = (id: string) => consented.has(id);
-      // Forced or not, only what the person saw may end: waiting work only when forced and named.
+      // Forced or not, only what the person saw may end: waiting work only when forced and named
+      // to be interrupted; anything lost only when named to be lost.
+      const interrupt = options.interrupt ?? new Set<string>();
       const allowed = options.force
-        ? [...plan.wait, ...plan.lose].every((s) => agreed(s.id))
+        ? plan.wait.every((s) => interrupt.has(s.id)) && plan.lose.every((s) => agreed(s.id))
         : planAllowed(plan, consented);
       if (!allowed) return { state: 'blocked', plan, moved: 0, lost: 0 };
       // Forced: named work that can be resumed is resumed too (interrupted, not lost).
@@ -315,6 +334,15 @@ export class DaemonHandover {
     const waiting = this.waiting;
     if (!waiting || this.running || this.waking) return null;
     const { consented, quietMs } = waiting;
+    // Agreed about one daemon: another one now (or none) ends the wait, nothing moves.
+    if (waiting.daemon && this.deps.daemon) {
+      const now = await this.deps.daemon().catch(() => undefined);
+      if (now === undefined) return null;
+      if (!now || now.pid !== waiting.daemon.pid || now.startedAt !== waiting.daemon.startedAt) {
+        if (this.waiting === waiting) this.waiting = null;
+        return null;
+      }
+    }
     const plan = await this.plan(quietMs).catch(() => null);
     // Stopped (기다리지 않기) or replaced while it looked: that wait is over.
     if (this.waiting !== waiting) return null;
