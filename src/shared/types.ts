@@ -1024,6 +1024,15 @@ export interface ScreenRect {
   height: number;
 }
 /** What the dock card shows: a colleague, opened from its bubble (news first) or its desk. */
+/** The quick switch's global shortcut as the desktop app holds it (#466). */
+export interface QuickSwitchStatus {
+  enabled: boolean;
+  keys: string;
+  /** Registered with the system now (only while the dock is shown). */
+  registered: boolean;
+  /** The system refused these keys (another app holds them). */
+  failed: boolean;
+}
 export interface CardTarget {
   id: string;
   /**
@@ -1428,6 +1437,18 @@ export interface OfficeAPI {
   ) => () => void;
   /** Desktop big office only: the colleague card open now, so a notification about it is skipped. */
   selected?: (id: string | null) => void;
+  /**
+   * Desktop only: the quick switch window (#466). `open` from the dock or a card (⌘K), `close`
+   * and `select` from the switch window; `status` says whether the global shortcut is registered;
+   * the switch window hears each open (`onOpen`) to start over with an empty search.
+   */
+  quickSwitch?: {
+    open: () => Promise<void>;
+    close: () => Promise<void>;
+    select: (id: string) => Promise<void>;
+    status: () => Promise<QuickSwitchStatus>;
+    onOpen: (callback: () => void) => () => void;
+  };
   /** Desktop only. Browser previews switch the dock layout locally. */
   dock?: (action: DockAction) => Promise<void>;
   /** `tiny` comes along from the desktop main process (undefined: unchanged). */

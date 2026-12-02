@@ -100,6 +100,8 @@ import {
   nativeTheme,
 } from 'electron';
 import { dropAppMenu, windowStyle } from './window-style.js';
+import { QuickSwitchWindow } from './quick-switch.js';
+import { quickSwitchSetting } from '../src/shared/quick-switch.js';
 import { glassLevel } from '../src/shared/glass.js';
 import os from 'node:os';
 import path from 'node:path';
@@ -213,6 +215,7 @@ let main: BrowserWindow | null = null,
   bridge: ServiceBridge,
   quitting = false;
 let cards: CardWindows;
+let quickSwitch: QuickSwitchWindow | undefined;
 let shellWindows: ShellWindows;
 let termWindows: TermWindows;
 // The terminal manager (터미널 관리 창): one window over every built-in session.
@@ -273,6 +276,19 @@ else {
       material: () => cardMaterial(delivery.latest),
     });
     app.on('before-quit', () => cards.dispose());
+    // The quick switch (#466): opens a session as the dock would, its card already open brought
+    // forward with the caret in its message box.
+    quickSwitch = new QuickSwitchWindow({
+      index,
+      preload: path.join(__dirname, 'preload.cjs'),
+      secure,
+      watch,
+      choose: (id) => {
+        if (dockShown()) cards.reveal({ id, compose: true }, placeOf(dock!));
+        else showMain(id);
+      },
+    });
+    app.on('will-quit', () => quickSwitch?.dispose());
     shellWindows = new ShellWindows({
       index,
       preload: path.join(__dirname, 'preload.cjs'),
@@ -328,7 +344,14 @@ else {
       (globalThis as { __agentOfficeNotifications?: unknown }).__agentOfficeNotifications =
         notifier.recorded;
     const windows = () =>
-      [main, dock, settingsWindow, ...cards.windows(), ...readerWindows.windows()]
+      [
+        main,
+        dock,
+        settingsWindow,
+        ...cards.windows(),
+        ...readerWindows.windows(),
+        ...(quickSwitch?.windows() ?? []),
+      ]
         .filter((w): w is BrowserWindow => !!w && !w.isDestroyed())
         .map(viewer);
     // Follow the language the collector actually resolved, so tray and windows always agree.
@@ -369,6 +392,7 @@ else {
       if (Date.now() > restoreUntil) cards.giveUp();
     };
     const publish = (s: Snapshot) => {
+      syncQuickSwitch(s.preferences);
       followLanguage(s);
       hidePopups(s);
       followGlass(s);
@@ -379,6 +403,7 @@ else {
     bridge.on('snapshot', publish);
     bridge.on('patch', (patch: SnapshotPatch) => {
       if (delivery.update(patch, windows())) {
+        syncQuickSwitch(delivery.latest!.preferences);
         followLanguage(delivery.latest!);
         hidePopups(delivery.latest!);
         followGlass(delivery.latest!);
@@ -837,6 +862,11 @@ function roomyBounds(mode: DockMode): Rect {
  * Where a window is, for what opens beside it (a card, the big office on its display): the pet
  * itself, not the room its window may hold around it.
  */
+const dockShown = () => !!dock && !dock.isDestroyed() && dock.isVisible();
+/** Holds the quick switch's global shortcut while it is on and the dock shown (#466). */
+function syncQuickSwitch(prefs = delivery.latest?.preferences) {
+  quickSwitch?.sync(quickSwitchSetting(prefs), dockShown());
+}
 function placeOf(w: BrowserWindow): Rect {
   const b = w.getBounds();
   return w === dock && dockMode === 'pet' ? petStand(b, petSide) : b;
@@ -909,7 +939,11 @@ function showDock(mode: DockMode = 'pet') {
       stopDrag(false);
       dockRoom = false;
       dock = null;
+      syncQuickSwitch();
     });
+    // The quick switch's shortcut is held only while the dock is on screen (#466).
+    dock.on('show', () => syncQuickSwitch());
+    dock.on('hide', () => syncQuickSwitch());
     // The renderer follows the main process; tell it the mode it may have missed while loading.
     // A reloaded page has no dialog open: drop any room an earlier one asked for.
     dock.webContents.on('did-finish-load', () => {
@@ -959,7 +993,8 @@ const finite = (n: unknown, max = 100_000) =>
 function trusted(e: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>) {
   if (
     (![main?.webContents, dock?.webContents, settingsWindow?.webContents].includes(e.sender) &&
-      !cards.owns(e.sender)) ||
+      !cards.owns(e.sender) &&
+      !quickSwitch?.owns(e.sender)) ||
     e.senderFrame !== e.sender.mainFrame
   )
     throw new Error(m().desktop.untrustedWindow);
@@ -2135,6 +2170,19 @@ function setupIPC() {
     else if (action === 'room-on' || action === 'room-off') setDockRoom(action === 'room-on');
     else throw new Error(m().desktop.badRequest);
   });
+  ipcMain.handle('office:quick-switch', (e, action: unknown, id: unknown) => {
+    trusted(e);
+    if (!quickSwitch) throw new Error(m().desktop.badRequest);
+    if (action === 'status') return quickSwitch.status();
+    // ⌘K inside the dock or a card window.
+    if (action === 'open') return void quickSwitch.open();
+    // Only the switch window closes itself or picks a session.
+    if (!quickSwitch.owns(e.sender)) throw new Error(m().desktop.untrustedWindow);
+    if (action === 'close') return void quickSwitch.close();
+    if (action === 'select' && typeof id === 'string' && id.length && id.length <= 400)
+      return void quickSwitch.select(id);
+    throw new Error(m().desktop.badRequest);
+  });
   ipcMain.handle('office:card-state', (e) => {
     trusted(e);
     return cards.state(e.sender);
@@ -2148,7 +2196,8 @@ function setupIPC() {
         typeof target.id !== 'string' ||
         !target.id.length ||
         target.id.length > 400 ||
-        (target.conversation !== undefined && typeof target.conversation !== 'boolean')
+        (target.conversation !== undefined && typeof target.conversation !== 'boolean') ||
+        (target.compose !== undefined && typeof target.compose !== 'boolean')
       )
         throw new Error(m().desktop.badRequest);
       if (
@@ -2166,6 +2215,7 @@ function setupIPC() {
     const chosen: CardTarget | undefined = target && {
       id: target.id,
       ...(target.conversation ? { conversation: true } : {}),
+      ...(target.compose ? { compose: true } : {}),
       ...(target.bookmark
         ? { bookmark: { eventId: target.bookmark.eventId, at: target.bookmark.at } }
         : {}),

@@ -189,3 +189,29 @@ export function isPaletteKey(e: KeyPress & { isComposing?: boolean }, mac: boole
   if (e.isComposing || e.code !== 'KeyK' || e.altKey || e.shiftKey) return false;
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
+
+/** The quick switch window: the palette's width, room for about eight sessions. */
+export const QUICK_SWITCH_SIZE = { width: 640, height: 460 };
+
+/**
+ * Where the quick switch opens on a display's work area: centred across, a little above the
+ * middle as a launcher is, and never larger than the area.
+ */
+export function quickSwitchBounds(area: { x: number; y: number; width: number; height: number }) {
+  const width = Math.min(QUICK_SWITCH_SIZE.width, area.width);
+  const height = Math.min(QUICK_SWITCH_SIZE.height, area.height);
+  return {
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + Math.max(0, (area.height - height) * 0.3)),
+    width,
+    height,
+  };
+}
+
+/**
+ * Whether the global shortcut is held: the setting on and the dock shown. With the big office in
+ * use ⌘K is right there, and the keys stay free for other apps.
+ */
+export function quickSwitchWanted(setting: { enabled: boolean; keys: string }, dockShown: boolean) {
+  return setting.enabled && dockShown && !!parseAccelerator(setting.keys);
+}
