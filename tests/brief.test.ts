@@ -528,6 +528,8 @@ test('codex adapter: exec --json, ephemeral, read-only, tools off, instructions 
   for (const feature of CODEX_TOOLS_OFF)
     assert.equal(argv[argv.indexOf(feature) - 1], '--disable', feature);
   assert.ok(argv.includes('model_reasoning_effort="low"'));
+  assert.ok(argv.includes('project_doc_max_bytes=0'), 'no AGENTS.md');
+  assert.equal(argv[argv.indexOf('view_image') - 1], '--disable');
   assert.ok(argv.includes('web_search="disabled"'));
   assert.equal(argv[argv.indexOf('-C') + 1], run.runnerDir);
   assert.equal(argv[argv.indexOf('--output-schema') + 1], run.schemaFile);
@@ -1056,8 +1058,9 @@ test('input and cursor: a message recorded twice counts once; only final answers
     event('a1', 2000, 'assistant', 'partial words'),
   ];
   const input = buildBriefInput({ events, previous: null, locale: 'en' })!;
-  assert.equal(input.messages, 2);
-  assert.equal(input.trigger, 'request', 'an unclassified answer does not count as the reply');
+  assert.equal(input.messages, 1, 'the copy and the unclassified answer are not sent');
+  assert.doesNotMatch(input.prompt, /partial words/);
+  assert.equal(input.source.id, 'u1', 'what is sent and what the scheduler follows match');
   assert.deepEqual(
     briefCandidates([session({ events })]).map((c) => c.latestId),
     ['u1'],
@@ -1108,4 +1111,121 @@ test('a run whose engine changed meanwhile is still counted; a failed attempt is
   again.m.refresh('claude:s1');
   await flush();
   assert.equal(again.calls.length, 1);
+});
+
+// ── Fourth review ────────────────────────────────────────────────────────────
+
+test('input: instructions, headings and the brief count toward the cap', () => {
+  const events = Array.from({ length: 10 }, (_, i) =>
+    event(
+      `m${i}`,
+      i * 1000,
+      i % 2 ? 'assistant' : 'user',
+      'w'.repeat(791),
+      i % 2 ? 'final' : undefined,
+    ),
+  );
+  const input = buildBriefInput({
+    events,
+    previous: null,
+    locale: 'en',
+    title: 't'.repeat(300),
+  })!;
+  const sent = codexEngine.stdin(input.system, input.prompt);
+  assert.ok(sent.length <= 6_000 + 900, `sent ${sent.length}`);
+  assert.ok(input.truncated);
+});
+
+test('a claim another collector holds is tried again; a cursor it left is honoured', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-busy-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  const { m, c, calls } = manager(temp, sessions);
+  m.sync(ON);
+  const release = m.store.claim('claude:s1', 60_000)!;
+  m.observe([...sessions.values()]);
+  await c.advance(30_000);
+  await flush();
+  assert.equal(calls.length, 0, 'busy');
+  release();
+  m.observe([...sessions.values()]);
+  await c.advance(30_000);
+  await flush();
+  assert.equal(calls.length, 1, 'tried again once the other is done');
+  calls[0].child.close(1, '');
+  await flush();
+  // Another collector already tried these exact messages: not sent again on its own.
+  const other = manager(temp, sessions);
+  other.m.sync(ON);
+  other.m.observe([...sessions.values()]);
+  await other.c.advance(30_000);
+  await flush();
+  assert.equal(other.calls.length, 0);
+});
+
+test('the stamp follows runs any collector on the same data finished', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-rev-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  const a = manager(temp, sessions);
+  const b = manager(temp, sessions);
+  a.m.sync(ON);
+  b.m.sync(ON);
+  const before = a.m.stamp();
+  b.m.store.appendUsage({
+    at: 1,
+    engine: 'claude',
+    model: '',
+    ok: true,
+    inputTokens: 1,
+    outputTokens: 1,
+    cachedTokens: 0,
+    costUsd: null,
+  });
+  assert.notEqual(a.m.stamp(), before);
+});
+
+test('dispatch rechecks the saved settings and the stored hidden state', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-saved-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  let saved: { sessionBrief: { enabled: boolean; engine: 'claude' | 'codex' } } = ON;
+  const { spawn, calls } = fakeSpawn();
+  let found!: (v: string) => void;
+  const m = new BriefManager({
+    dataDir: temp,
+    session: (id) => sessions.get(id) ?? null,
+    runner: new BriefRunner(spawn, () => ({})),
+    findCli: (n) => new Promise((r) => (found = () => r(`/fake/${n}`))),
+    prefs: () => saved,
+  });
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  m.refresh('claude:s1');
+  await flush();
+  // Switched (or turned off) by another collector while the CLI was looked up.
+  saved = { sessionBrief: { enabled: true, engine: 'codex' } };
+  found('');
+  await flush();
+  assert.equal(calls.length, 0, 'not sent to an engine the run was not prepared for');
+  saved = ON;
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  m.refresh('claude:s1');
+  await flush();
+  sessions.set('claude:s1', session({ hiddenAt: Date.now() + 1000 })); // hidden elsewhere
+  found('');
+  await flush();
+  assert.equal(calls.length, 0);
+});
+
+test('stopAll waits for the processes and kills one that ignores SIGTERM', async () => {
+  const { spawn, calls } = fakeSpawn();
+  const runner = new BriefRunner(spawn, () => ({}));
+  void runner.run(codexEngine, '/bin/codex', run, 'P', 60_000);
+  const child = calls[0].child;
+  child.kill = (signal: string) => {
+    child.killed.push(signal);
+    if (signal === 'SIGKILL') queueMicrotask(() => child.close(null));
+    return true;
+  };
+  await runner.stopAll(10);
+  assert.deepEqual(child.killed, ['SIGTERM', 'SIGKILL']);
 });

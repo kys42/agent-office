@@ -46,7 +46,10 @@ export interface SessionBriefSettings {
 }
 
 export const BRIEF_DEFAULT_MODEL: Record<BriefEngine, string> = { claude: 'haiku', codex: '' };
-/** New messages a run reads, in characters (Korean ≈1 token a character: a few k tokens). */
+/**
+ * Everything one run sends — instructions, the brief and the new messages — in characters
+ * (Korean is about a token a character: a few thousand tokens).
+ */
 export const BRIEF_INPUT_CAP = 6_000;
 /** One message is cut to this many characters. */
 export const BRIEF_MESSAGE_CAP = 800;
@@ -523,28 +526,22 @@ export const averageInput = (t: BriefUsageTotals) =>
 // ── Which messages and sessions ──────────────────────────────────────────────
 
 /**
- * The messages a brief reads: the person's requests and the agent's answers, each once (a
- * message a source records twice — Codex's event and response forms — is one, as in the
- * conversation view). Progress chatter (commentary) and tool output are left out.
+ * The messages a brief reads: the person's requests and the agent's final answers, each once
+ * (a message a source records twice — Codex's event and response forms — is one, as in the
+ * conversation view). Progress chatter, unclassified text and tool output are left out, so the
+ * messages sent and the events that start a run are the same set.
  */
 export const briefMessages = (events: readonly OfficeEvent[]) =>
-  conversationEvents(
-    events.filter(
-      (e) =>
-        (e.kind === 'user' || (e.kind === 'assistant' && e.phase !== 'commentary')) &&
-        e.text.trim(),
-    ),
-  );
+  conversationEvents(events.filter((e) => isBriefTrigger(e) && e.text.trim()));
 /**
  * The events a brief follows: the person's message, and the agent's answer with completion
- * evidence (`final`). An unclassified assistant message is read but never starts a run, so a
- * turn still at work is not briefed as if it had ended.
+ * evidence (`final`). A turn still at work is never briefed as if it had ended.
  */
 export const isBriefTrigger = (e: OfficeEvent) =>
   e.kind === 'user' || (e.kind === 'assistant' && e.phase === 'final');
 /** The newest event a brief follows, or null when the session has none. */
 export function latestBriefMessage(events: readonly OfficeEvent[]) {
-  const all = briefMessages(events).filter(isBriefTrigger);
+  const all = briefMessages(events);
   return all.length ? all[all.length - 1] : null;
 }
 /** Whether a session is one a brief is kept for: local, not archived, not a helper or a scheduled run. */

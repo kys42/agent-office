@@ -139,6 +139,8 @@ export const CODEX_TOOLS_OFF = [
   'skill_search',
   'multi_agent',
   'hooks',
+  // Reads an image file from disk into the request: off too (image_generation is another tool).
+  'view_image',
 ] as const;
 export const codexEngine: BriefEngineAdapter = {
   id: 'codex',
@@ -167,6 +169,9 @@ export const codexEngine: BriefEngineAdapter = {
     // Provider-side web search is a separate tool: off as well.
     '-c',
     'web_search="disabled"',
+    // No AGENTS.md (or fallback instruction files) from the runner folder or its repository.
+    '-c',
+    'project_doc_max_bytes=0',
     // The prompt comes on stdin.
     '-',
   ],

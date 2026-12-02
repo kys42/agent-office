@@ -27,12 +27,15 @@ const MODEL_OK = /^(?:[A-Za-z0-9][\w.:@/[\]-]*)?$/;
 export function BriefSettings({
   value,
   stamp,
+  active = true,
   demo,
   onPrefs,
 }: {
   value: SessionBriefSettings | undefined;
   /** Changes when a run finishes: the usage table reads again. */
   stamp?: string;
+  /** Its settings tab is shown: the usage ledger is read only then. */
+  active?: boolean;
   demo: boolean;
   onPrefs: (p: Partial<Preferences>) => Promise<boolean>;
 }) {
@@ -156,7 +159,7 @@ export function BriefSettings({
               {s.startCollapsed}
             </label>
           </fieldset>
-          {!demo && <BriefUsage stamp={stamp} />}
+          {!demo && active && <BriefUsage stamp={stamp} />}
         </>
       )}
       {asking && (

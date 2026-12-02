@@ -111,7 +111,7 @@ export class BriefManager extends EventEmitter {
       if (this.scheduler) {
         this.scheduler.stop();
         this.scheduler = null;
-        this.runner.stopAll();
+        void this.runner.stopAll();
         this.bump();
       }
       return;
@@ -161,14 +161,23 @@ export class BriefManager extends EventEmitter {
    * still shown in the office (not hidden, excluded or turned off) and the beta still on. Asked
    * right before the conversation leaves, after every await.
    */
-  private sendable(id: string) {
-    if (!this.settings.enabled || !this.visible.has(id)) return null;
+  private sendable(id: string, engine: BriefEngine) {
+    // The saved settings, not only this process's: another collector on the same data may have
+    // turned the beta off or switched the engine the person agreed to.
+    if (this.deps.prefs) this.sync(this.deps.prefs());
+    if (!this.settings.enabled || this.settings.engine !== engine || !this.visible.has(id))
+      return null;
     const session = this.deps.session(id);
-    return session && briefEligible(session) ? session : null;
+    // Hidden since the last office (perhaps by another collector): the stored session says so.
+    if (!session || !briefEligible(session) || isVeiled([session], [])) return null;
+    return session;
   }
-  /** What changes when anything the panel shows changes; absent while off. */
+  /**
+   * What changes when anything the panel shows changes; absent while off. Includes the shared
+   * ledger's revision, so a brief another collector on the same data wrote shows here too.
+   */
   stamp(): string | undefined {
-    return this.settings.enabled ? `${this.version}` : undefined;
+    return this.settings.enabled ? `${this.version}:${this.store.revision()}` : undefined;
   }
   private bump() {
     this.version++;
@@ -193,22 +202,22 @@ export class BriefManager extends EventEmitter {
     this.errors.set(id, { at: this.now(), message });
   }
   /** One brief: skipped when there is nothing new; one engine run otherwise. */
-  private async write(id: string, manual: boolean) {
+  private async write(id: string, manual: boolean): Promise<void | 'busy'> {
     if (this.deps.prefs) this.sync(this.deps.prefs());
     const settings = this.settings;
     const generation = this.generation;
-    if (!settings.enabled || !this.sendable(id)) return;
+    if (!settings.enabled || !this.sendable(id, settings.engine)) return;
     const adapter = this.adapters[settings.engine];
     const binary = await (this.deps.findCli ?? findCli)(adapter.command);
     if (!binary) return this.fail(id, `cli-missing:${adapter.command}`);
     // Turned off (or switched) while the CLI was looked up: nothing is sent.
     if (generation !== this.generation) return;
     const release = this.store.claim(id, BRIEF_TIMEOUT_MS + 60_000, this.now());
-    if (!release) return;
+    if (!release) return 'busy' as const;
     try {
       // Under the claim: the brief as another collector may just have left it, and the session
       // as it is now (archived, hidden or excluded since it was queued: nothing is sent).
-      const session = this.sendable(id);
+      const session = this.sendable(id, settings.engine);
       if (!session) return;
       const previous = this.store.read(id);
       const input = buildBriefInput({
@@ -223,6 +232,8 @@ export class BriefManager extends EventEmitter {
         if (manual && !previous) this.fail(id, 'empty');
         return;
       }
+      // Another collector already tried these messages (perhaps it failed): not again on its own.
+      if (!manual && this.store.attempt(id) === input.source.id) return;
       await this.spawnBrief(id, adapter, binary, settings, input, generation);
     } finally {
       release();
@@ -302,11 +313,12 @@ export class BriefManager extends EventEmitter {
     this.coveredIds.set(id, input.source.id);
     this.errors.delete(id);
   }
-  shutdown() {
+  /** Quitting: nothing new starts; resolves once every summarizer process has exited. */
+  shutdown(): Promise<void> {
     this.generation++;
     this.coveredIds.clear();
     this.scheduler?.stop();
     this.scheduler = null;
-    this.runner.stopAll();
+    return this.runner.stopAll();
   }
 }

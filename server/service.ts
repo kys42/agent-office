@@ -797,9 +797,9 @@ export class OfficeService extends EventEmitter {
   async shutdown() {
     // No new passes from here; the ones in flight run to their end (and stage what they read).
     this.stopping = true;
-    this.briefs.shutdown();
+    const briefs = this.briefs.shutdown();
     this.clearTimers();
-    await Promise.allSettled([this.pending, this.hotRun]);
+    await Promise.allSettled([this.pending, this.hotRun, briefs]);
     this.halt();
     this.close();
   }
@@ -812,7 +812,7 @@ export class OfficeService extends EventEmitter {
   }
   private halt() {
     this.stopped = true;
-    this.briefs.shutdown();
+    void this.briefs.shutdown();
     this.clearTimers();
     this.hotSet.clear();
     this.syncWatches();

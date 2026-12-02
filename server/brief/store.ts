@@ -123,6 +123,18 @@ export class BriefStore {
     }
     return null;
   }
+  /**
+   * Changes whenever any collector on this data finished a run (its usage line is appended,
+   * whether or not a brief came of it): the size and time of the ledger.
+   */
+  revision(): string {
+    try {
+      const st = statSync(path.join(this.dir, 'usage.jsonl'));
+      return `${st.size}:${Math.floor(st.mtimeMs)}`;
+    } catch {
+      return '0';
+    }
+  }
   appendUsage(record: BriefUsageRecord) {
     this.ensure();
     appendFileSync(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(record)}\n`, {

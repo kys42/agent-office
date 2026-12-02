@@ -83,8 +83,9 @@ export function briefSystemPrompt(locale: Locale) {
 
 /**
  * One run's input: the current brief and only the messages it has not read — requests and
- * replies, not progress chatter or tool output — within `cap` characters in all: the brief takes
- * at most part of it, the newest message always goes in, the oldest messages are cut first.
+ * final replies, not progress chatter or tool output — within `cap` characters in all,
+ * instructions included: the brief takes at most part of it, the newest message always goes
+ * in (cut to its own cap), the oldest messages are cut first.
  * Everything that leaves the computer goes through `redactStrict` first (the stored text keeps
  * its own redaction). Null when there is nothing new.
  */
@@ -110,7 +111,11 @@ export function buildBriefInput({
     previous && !briefIsEmpty(previous)
       ? scrub(briefForPrompt(previous, Math.floor(cap * BRIEF_SHARE)), cap)
       : '(empty: write the first one)';
-  const budget = Math.max(BRIEF_MESSAGE_CAP, cap - current.length);
+  const system = briefSystemPrompt(locale);
+  const name = scrub(`${title || '(untitled)'}${project ? ` · ${project}` : ''}`, 300);
+  // Everything else that goes out (instructions, headings, the brief) comes off the budget first.
+  const framing = system.length + name.length + current.length + 400;
+  const budget = Math.max(BRIEF_MESSAGE_CAP, cap - framing);
   const lines: string[] = [];
   let used = 0;
   for (let i = fresh.length - 1; i >= 0; i--) {
@@ -126,7 +131,6 @@ export function buildBriefInput({
   const latest = [...fresh].reverse().find(isBriefTrigger) ?? source;
   const trigger = latest.kind === 'user' ? 'request' : 'reply';
   const truncated = lines.length < fresh.length;
-  const name = scrub(`${title || '(untitled)'}${project ? ` · ${project}` : ''}`, 300);
   const prompt = [
     `SESSION: ${name}`,
     `CURRENT BRIEF:\n${current}`,
@@ -137,7 +141,7 @@ export function buildBriefInput({
     lines.join('\n'),
   ].join('\n\n');
   return {
-    system: briefSystemPrompt(locale),
+    system,
     prompt,
     source,
     trigger,

@@ -20,8 +20,11 @@ export interface SchedulerDeps {
   now: () => number;
   setTimer: (run: () => void, ms: number) => unknown;
   clearTimer: (timer: unknown) => void;
-  /** Writes one session's brief. Resolves (never rejects) when it is done or skipped. */
-  run: (id: string, manual: boolean) => Promise<void>;
+  /**
+   * Writes one session's brief. Resolves (never rejects) when it is done or skipped; `busy` when
+   * another collector holds the session, so the same message is tried again later.
+   */
+  run: (id: string, manual: boolean) => Promise<void | 'busy'>;
   /** The newest message the brief has read (or was last tried with), so nothing runs twice. */
   covered: (id: string) => string | null;
   /** Something changed that the screens show (queued, running, finished). */
@@ -117,6 +120,10 @@ export class BriefScheduler {
       this.active.add(id);
       void this.deps
         .run(id, manual)
+        .then((result) => {
+          // Not consumed: another collector had the session; the next office tries again.
+          if (result === 'busy') this.attempted.delete(id);
+        })
         .catch(() => {})
         .finally(() => {
           this.active.delete(id);

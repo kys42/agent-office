@@ -25,6 +25,8 @@ const NATIVE: Record<string, string[]> = {
     '/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
     '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
     '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex',
+    // The Codex app's own CLI (also what server/quotas.ts reads limits with).
+    '/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex',
   ],
 };
 /** Where the engine's CLI is installed (never runs it to find out). */
@@ -176,8 +178,28 @@ export class BriefRunner {
       child.stdin?.end(prompt);
     });
   }
-  /** Stops every run in flight (quit, or the beta turned off). */
-  stopAll() {
-    for (const child of this.live) child.kill('SIGTERM');
+  /**
+   * Stops every run in flight (quit, or the beta turned off): SIGTERM, then SIGKILL for one still
+   * there after `graceMs`. Resolves once every one has exited (or the grace twice over).
+   */
+  stopAll(graceMs = 3000): Promise<void> {
+    const children = [...this.live];
+    if (!children.length) return Promise.resolve();
+    const exited = children.map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null) return resolve();
+          child.on('close', () => resolve());
+        }),
+    );
+    for (const child of children) child.kill('SIGTERM');
+    const kill = setTimeout(() => {
+      for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
+    }, graceMs);
+    kill.unref?.();
+    return Promise.race([
+      Promise.all(exited).then(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, graceMs * 2).unref?.()),
+    ]).finally(() => clearTimeout(kill));
   }
 }

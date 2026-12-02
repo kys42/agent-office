@@ -1640,6 +1640,7 @@ export function Settings({
       <BriefSettings
         value={p.sessionBrief}
         stamp={snapshot.briefStamp}
+        active={category === 'records'}
         demo={demo}
         onPrefs={onPrefs}
       />
