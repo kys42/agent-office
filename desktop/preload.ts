@@ -225,6 +225,23 @@ const api: OfficeAPI = {
       return () => ipcRenderer.removeListener('office:settings', f);
     },
   },
+  quickSwitch: {
+    open: () => action('office:quick-switch', 'open'),
+    close: () => action('office:quick-switch', 'close'),
+    select: (id) => action('office:quick-switch', 'select', id),
+    status: () => action('office:quick-switch', 'status'),
+    onOpen: (cb) => {
+      const f = () => cb();
+      ipcRenderer.on('office:quick-switch', f);
+      return () => ipcRenderer.removeListener('office:quick-switch', f);
+    },
+    onStatus: (cb) => {
+      const f = (_: unknown, status: import('../src/shared/types.js').QuickSwitchStatus) =>
+        cb(status);
+      ipcRenderer.on('office:quick-switch-status', f);
+      return () => ipcRenderer.removeListener('office:quick-switch-status', f);
+    },
+  },
   dock: (action) => ipcRenderer.invoke('office:dock', action),
   dockLook: () => ipcRenderer.invoke('office:dock-look'),
   onDockLook: (cb) => {

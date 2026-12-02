@@ -14,6 +14,8 @@ import type { DockPlusControls } from './DockPlus';
 import type { DockPeekControls } from './DockPeek';
 import { dockViewStep } from '../shared/dock-look';
 import { useI18n } from '../lib/i18n';
+import { isPaletteKey } from '../shared/quick-switch';
+import { isMac } from '../lib/platform';
 
 // `#mini=row`, `#mini=floor&tiny`: the look the main process opened the window with.
 const hash = () => new URLSearchParams(location.hash.slice(1));
@@ -200,6 +202,17 @@ export function DeskDock() {
     onReturn: returnToOffice,
     room: (on) => room('plus', on),
   };
+  // ⌘K (Ctrl+K) while the dock has the keys opens the quick switch (#466).
+  useEffect(() => {
+    if (!api.quickSwitch) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isPaletteKey(e, isMac)) return;
+      e.preventDefault();
+      void api.quickSwitch?.open();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
   useEffect(() => {
     document.body.classList.add('dock-mode');
     return () => document.body.classList.remove('dock-mode');

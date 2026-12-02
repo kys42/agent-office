@@ -82,3 +82,7 @@
 - `tests/popup-window.test.ts`: 공통 자리·대각선 비킴·종류별 크기 읽기·뜨기 규칙·층·다시 열 때 맨 위 유지·열기 결정, 읽기 창 대상(id만)·모달/창 결정. `tests/shell-window.test.ts`는 그대로 통과한다. `tests/bookmarks.test.ts`: `bookmarkById`의 삭제·숨김 처리.
 - `tests/ui/mini-shell.spec.ts`: 터미널 창 머리줄의 맨 위에 두기 토글(라벨·`top-on`/`top-off`·main에서 온 변경 반영).
 - `npm run build && npm run test:reader:desktop`: 임시 프로필·데이터로 앱을 조용히 띄워 북마크 → 읽기 창이 큰 창 옆에 뜸 → 같은 북마크는 창 하나 → 다른 북마크는 비켜 둘째 창 → 읽기 창의 IPC 제한(큰 사무실의 `top-on` 거부 포함) → 맨 위에 두기 켜고 끄기(다른 읽기 창은 그대로) → 원문 대화로 이동 → 크기 기억 → 해제 시 빈 상태 → 화면 숨기기로 닫힘·열기 거부. `test:shell:desktop`도 터미널 창의 맨 위에 두기를 같은 식으로 검사한다.
+
+## 빠른 세션 전환으로 열기 (#466)
+
+독 모드의 빠른 세션 전환(⌥⌘K, 독·카드 안에서는 ⌘K)에서 세션을 고르면 main이 `cards.reveal({ id, compose: true }, 독 자리)`를 부른다. 미리보기 카드가 이미 그 동료면 토글로 닫지 않고 앞으로, 고정 카드면 그 창을 앞으로 가져온다. `compose`는 카드에만 전달되고 위치·크기 기억과 무관하다. 카드(`DockCard`)는 `compose`를 받으면 2초 안에 나타나는 `.terminal-send textarea`에 포커스한다. 정책은 `docs/golden/FEATURE-POLICY.md` '빠른 세션 전환'.
