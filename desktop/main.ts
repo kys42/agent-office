@@ -43,7 +43,11 @@ import {
   psRss,
   type TerminalLocator,
 } from './term-list.js';
-import { builtinSleepMinutes, parseBuiltinAction } from '../src/shared/term-list.js';
+import {
+  builtinSleepMinutes,
+  parseBuiltinAction,
+  type BuiltinSessionAgent,
+} from '../src/shared/term-list.js';
 import {
   asleepRow,
   sleepFile,
@@ -58,6 +62,7 @@ import { parseTermCommand, validTermInput } from '../src/shared/term-view.js';
 import { DaemonControl, HEALTH_TICK_MS, daemonPids, type Ask } from './term-daemon-control.js';
 import { parseDaemonAction } from '../src/shared/term-daemon.js';
 import { quickExit } from '../src/shared/term-failure.js';
+import { agentAskedRestart, agentOf, agentRefusal, agentSkips } from './launch/agents.js';
 import { buildDetails } from '../src/shared/app-health.js';
 import { ReaderWindows } from './reader-windows.js';
 import {
@@ -1141,7 +1146,7 @@ const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocato
  */
 function setupBuiltinViews(
   builtin: TermBuiltin,
-  resumeAsleep: (record: SleptSession) => Promise<string | null>,
+  resumeAsleep: (record: SleptSession, ended?: boolean) => Promise<string | null>,
 ): DaemonControl | undefined {
   const views = new TermViews({ connect: () => builtin.connectView() });
   app.on('before-quit', () => views.dispose());
@@ -1501,6 +1506,83 @@ function setupBuiltinViews(
    * Settings › 내장 터미널: the daemon's sessions (desktop/term-list.ts) and the actions on one.
    * Only the office's own windows ask; nothing here starts a daemon.
    */
+  /**
+   * Ended sessions (#458): which conversation ran in each live session is remembered while it
+   * runs (the office finds it only while its process is there), so an ended row still names
+   * it and can resume it (이어서 다시 열기). 닫기 takes an ended row off the list at once; the
+   * daemon forgets it a few minutes later by itself (its protocol has no release).
+   */
+  const ranIn = new Map<string, BuiltinSessionAgent[]>();
+  const dismissed = new Set<string>();
+  /** Whether an ended agent asked to be restarted (read once from its kept last screen). */
+  const restartAsked = new Map<string, boolean>();
+  const askedRestart = async (session: string, argv0: string) => {
+    const known = restartAsked.get(session);
+    if (known !== undefined) return known;
+    const provider = agentOf(argv0);
+    const asked = provider
+      ? agentAskedRestart(
+          provider,
+          (await builtin.lastScreen(session).catch(() => null))?.lines ?? [],
+        )
+      : false;
+    restartAsked.set(session, asked);
+    return asked;
+  };
+  /** The one conversation an ended session can be resumed as (null: none, or not here). */
+  const endedConversation = (session: string) => {
+    const agents = ranIn.get(session) ?? [];
+    if (agents.length !== 1) return null;
+    const c = (delivery.latest?.sessions ?? []).find((x) => x.id === agents[0].id);
+    if (!c || c.remote) return null;
+    if (agentRefusal({ kind: 'resume', provider: c.provider, nativeId: c.nativeId })) return null;
+    return { agent: agents[0], conversation: c };
+  };
+  const endedActions = (inManager: boolean) => ({
+    dismiss: (id: string) => {
+      dismissed.add(id);
+      termWindows.close(id);
+      return true;
+    },
+    reopen: async (id: string): Promise<string | undefined> => {
+      if (delivery.latest?.preferences?.privacy) throw new Error(m().shell.term.hidden);
+      if (delivery.latest?.preferences?.builtinTerminal !== true)
+        throw new Error(m().shell.term.wakeOff);
+      const ended = (await builtin.listing(true))?.sessions.find((s) => s.id === id && s.exit);
+      if (!ended) throw new Error(m().shell.gone);
+      const found = endedConversation(id);
+      if (!found) throw new Error(m().termDaemon.reopenUnknown);
+      const { agent, conversation } = found;
+      const next = await resumeAsleep(
+        {
+          id,
+          provider: conversation.provider,
+          nativeId: conversation.nativeId,
+          cwd: ended.cwd,
+          program: path.basename(ended.argv[0] ?? ''),
+          startedAt: ended.createdAt,
+          at: Date.now(),
+          officeId: conversation.id,
+          name: agent.name,
+          ...(agent.alias && { alias: agent.alias }),
+          ...(agent.title && { title: agent.title }),
+          ...(agent.project && { project: agent.project }),
+          // As it ran before (its own skip flag), never today's setting.
+          skipPermissions: agentSkips(conversation.provider, ended.argv),
+        },
+        true,
+      );
+      // The new session replaces the ended row, its window and the manager's view.
+      dismissed.add(id);
+      const hadWindow = termWindows.has(id);
+      termWindows.close(id);
+      if (!next) return m().launch.builtinUncertain;
+      if (inManager) await showManager(next);
+      else if (hadWindow) await showWindow(next);
+      else await builtin.show!(next);
+      return undefined;
+    },
+  });
   const rss = psRss(runCommand);
   /** Each session's own window: what a list row opens, hides and shows as open. */
   const ownWindows: SessionWindows = {
@@ -1541,6 +1623,27 @@ function setupBuiltinViews(
     result.health = daemonCtl.status();
     for (const row of result.sessions)
       if (row.exit && quickExit(row)) row.failed = daemonCtl.known(row.id)?.kind ?? 'generic';
+    // Ended rows: closed ones left out, the conversation that ran there kept (#458).
+    const listed = new Set(result.sessions.map((r) => r.id));
+    for (const id of dismissed) if (!listed.has(id)) dismissed.delete(id);
+    for (const id of [...ranIn.keys()]) if (!listed.has(id)) ranIn.delete(id);
+    for (const id of [...restartAsked.keys()]) if (!listed.has(id)) restartAsked.delete(id);
+    result.sessions = result.sessions.filter((r) => !(r.exit && dismissed.has(r.id)));
+    const resumable = delivery.latest?.preferences?.builtinTerminal === true;
+    for (const row of result.sessions) {
+      if (!row.exit && !row.asleep && row.agents.length) ranIn.set(row.id, row.agents);
+      if (!row.exit) continue;
+      if (!result.hidden && !row.agents.length && ranIn.has(row.id)) {
+        row.agents = ranIn.get(row.id)!;
+        if (row.agents[0]?.project) row.project = row.agents[0].project;
+      }
+      if (result.hidden) continue;
+      if (resumable && endedConversation(row.id)) row.reopen = true;
+      const daemonRow = (await builtin.listing(false).catch(() => null))?.sessions.find(
+        (s) => s.id === row.id,
+      );
+      if (daemonRow && (await askedRestart(row.id, daemonRow.argv[0] ?? ''))) row.restart = true;
+    }
     // An asleep conversation running again in a live session (resumed some other way) is
     // forgotten: its row would only offer to start it twice.
     if (!result.hidden)
@@ -1568,7 +1671,12 @@ function setupBuiltinViews(
       return builtinAction(
         // A row opens the session's own window (whatever "go to terminal" opens), so its
         // state and 숨기기 refer to that very window.
-        rowActions(ownWindows, (id) => confirmKill(id, e.sender), sleepActions(false)),
+        rowActions(
+          ownWindows,
+          (id) => confirmKill(id, e.sender),
+          sleepActions(false),
+          endedActions(false),
+        ),
         request.session,
         request.action,
       );
@@ -1611,7 +1719,12 @@ function setupBuiltinViews(
             throw new Error(m().desktop.badRequest);
           }
           return builtinAction(
-            rowActions(ownWindows, (id) => confirmKill(id, e.sender), sleepActions(true)),
+            rowActions(
+              ownWindows,
+              (id) => confirmKill(id, e.sender),
+              sleepActions(true),
+              endedActions(true),
+            ),
             request.session,
             request.action,
           );
@@ -1632,6 +1745,25 @@ function setupBuiltinViews(
       return termManager.selected;
     }
     if (what === 'close' || what === 'focus') return popups.action(e.sender, what);
+    // A terminal window on an ended session (#458): what it can do, 이어서 다시 열기, 닫기.
+    if (popups === termWindows && (what === 'ended' || what === 'reopen' || what === 'dismiss')) {
+      const session = termWindows.target(e.sender).session;
+      if (what === 'ended') {
+        if (delivery.latest?.preferences?.privacy) return { reopen: false, restart: false };
+        const ended = (await builtin.listing(false).catch(() => null))?.sessions.find(
+          (s) => s.id === session && s.exit,
+        );
+        if (!ended) return null;
+        return {
+          reopen:
+            delivery.latest?.preferences?.builtinTerminal === true && !!endedConversation(session),
+          restart: await askedRestart(session, ended.argv[0] ?? ''),
+        };
+      }
+      const actions = endedActions(false);
+      if (what === 'dismiss') return actions.dismiss(session);
+      return (await actions.reopen(session)) ?? '';
+    }
     if (what === 'top') return popups.onTop(e.sender);
     if (what === 'top-on' || what === 'top-off')
       return popups.setOnTop(e.sender, what === 'top-on');
@@ -2099,7 +2231,9 @@ function setupIPC() {
   useBuiltinTerminals(builtinTerminals);
   // Its sessions keep running in the daemon: only this app's connection ends.
   app.on('before-quit', () => builtinTerminals.close());
-  const daemonControl = setupBuiltinViews(builtinTerminals, (record) => resumeAsleep(record));
+  const daemonControl = setupBuiltinViews(builtinTerminals, (record, ended) =>
+    resumeAsleep(record, ended),
+  );
   /** Every launch of this app (#318): one core, one queue, one pending record. */
   const launchCore = new LaunchCore({
     destinations: {
@@ -2152,7 +2286,7 @@ function setupIPC() {
    * runs or is open somewhere else is refused with the reason, never started twice. The
    * destination is not remembered as the person's choice.
    */
-  const resumeAsleep = async (record: SleptSession): Promise<string | null> => {
+  const resumeAsleep = async (record: SleptSession, ended = false): Promise<string | null> => {
     const provider = record.provider as Provider;
     const known: Session | null = await bridge.call('detail', [record.officeId]).catch(() => null);
     const from =
@@ -2178,7 +2312,8 @@ function setupIPC() {
     // Moved by a handover (#458): its old session ended with the old daemon, so a reservation of
     // its own recent built-in start is no duplicate (one anywhere else still is).
     const reserved = { provider, nativeId: record.nativeId, cwd: record.cwd };
-    if (record.handover && orcaLaunch.pending.where(reserved) === 'builtin')
+    // The same for an ended session resumed from its row (이어서 다시 열기): it ended.
+    if ((record.handover || ended) && orcaLaunch.pending.where(reserved) === 'builtin')
       orcaLaunch.pending.clear(reserved);
     let started: string | null = null;
     let seen: DuplicateCheck | null = null;

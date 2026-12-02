@@ -1248,11 +1248,17 @@ export interface OfficeAPI {
     /**
      * The window itself: `target` reads what it shows, `focus` takes the keyboard, `close`
      * closes it (detaching). `top` reads whether it stays on top and `top-on`/`top-off` set it.
+     * On an ended session (#458, its own window only): `ended` reads whether it can be resumed
+     * and asked to be restarted (null: not ended), `reopen` resumes it (a note, or ''), and
+     * `dismiss` takes it off the list.
      */
     window: {
       (action: 'target'): Promise<import('./term-view').TermTarget>;
       (action: 'close' | 'focus'): Promise<void>;
       (action: PopupOnTopAction): Promise<boolean>;
+      (action: 'ended'): Promise<{ reopen: boolean; restart: boolean } | null>;
+      (action: 'reopen'): Promise<string>;
+      (action: 'dismiss'): Promise<boolean>;
     };
   };
 

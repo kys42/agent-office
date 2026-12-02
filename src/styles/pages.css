@@ -1999,3 +1999,7 @@ body.dock-mode .accent-swatch {
   color: #c4314b;
   font-weight: 600;
 }
+.term-restart-badge {
+  color: var(--accent, var(--text));
+  font-weight: 600;
+}

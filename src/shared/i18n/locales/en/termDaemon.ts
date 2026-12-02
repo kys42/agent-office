@@ -81,6 +81,8 @@ export const termDaemon = {
     `${n} ${n === 1 ? 'session' : 'sessions'} could not resume and stay listed as asleep.`,
   updateFailed: 'Could not stop the terminal host. Try again, or quit it from Activity Monitor.',
   nothing: 'The terminal host is up to date.',
+  reopenUnknown:
+    'The conversation that ran here is not known, so it cannot be resumed. Start it again from its card.',
   notYet: 'The terminal host has not answered for long yet. Try again in a moment.',
   offNow: 'No terminal host runs now. The next built-in session starts a new one.',
   changed: 'Sessions changed meanwhile, so the update stopped. Update again to see them.',
@@ -103,6 +105,16 @@ export const termDaemon = {
   preflightAnyway: 'Start anyway',
   preflightCancelled: 'Not started.',
   // Launch failure card.
+  ended: {
+    title: 'The agent ended',
+    restart: 'Restart after its update',
+    restartHint: 'It updated itself and asked to be started again.',
+    reopen: 'Resume again',
+    reopenTitle: 'Resume the same conversation in this folder in a new session (⌘R)',
+    reopenOff: 'The conversation that ran here is not known, or the built-in terminal is off.',
+    dismiss: 'Close',
+    dismissTitle: 'Take it off the list now',
+  },
   failure: {
     title: 'Ended right after it started',
     kind: {

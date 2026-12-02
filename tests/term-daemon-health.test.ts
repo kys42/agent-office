@@ -35,6 +35,14 @@ import {
   quickExit,
 } from '../src/shared/term-failure.js';
 import { setLocale } from '../src/shared/i18n/index.js';
+import { agentAskedRestart, agentOf } from '../desktop/launch/agents.js';
+import { builtinAction } from '../desktop/term-list.js';
+import {
+  managerKey,
+  nextSelection,
+  parseBuiltinAction,
+  type BuiltinSessionRow,
+} from '../src/shared/term-list.js';
 
 /** The terminal daemon's health (#458): identity, notices, handover plan and run, failures. */
 
@@ -1002,4 +1010,84 @@ test('a first lookup without an answer keeps the watch looking until it is settl
   await ctl.tick();
   await ctl.tick();
   assert.equal(looks, 3);
+});
+
+// ---- Ended sessions ------------------------------------------------------------------------
+
+test('an agent that asked to be restarted is told apart per agent, by its last lines', () => {
+  assert.equal(agentOf('/opt/homebrew/bin/codex'), 'codex');
+  assert.equal(agentOf('/Users/me/.local/share/claude/versions/2.1.20'), 'claude');
+  assert.equal(agentOf('/bin/zsh'), null);
+  assert.equal(
+    agentAskedRestart('codex', [
+      'Updating Codex via `npm install -g @openai/codex`...',
+      'Update ran successfully! Please restart Codex.',
+    ]),
+    true,
+  );
+  assert.equal(agentAskedRestart('claude', ['✓ Update installed · Restart to update']), true);
+  // Another agent's words, an unknown program, or a notice far up the history: no.
+  assert.equal(agentAskedRestart('claude', ['Please restart Codex.']), false);
+  assert.equal(agentAskedRestart(null, ['Please restart Codex.']), false);
+  assert.equal(
+    agentAskedRestart('codex', [
+      'Please restart Codex.',
+      ...Array.from({ length: 20 }, () => 'later output'),
+    ]),
+    false,
+  );
+});
+
+test('the manager moves on when its session leaves the list, and ⌘R resumes', () => {
+  const row = (id: string, over: Partial<BuiltinSessionRow> = {}): BuiltinSessionRow => ({
+    id,
+    program: 'codex',
+    cwd: '/w',
+    agents: [],
+    startedAt: 0,
+    pid: 1,
+    windowOpen: false,
+    attached: 0,
+    ...over,
+  });
+  const rows = [
+    row('ao-1'),
+    row('ao-5', { asleep: { at: 1 } }),
+    row('ao-3', { exit: { code: 0, signal: null, at: 1 } }),
+  ];
+  assert.equal(nextSelection(rows, 'ao-1'), undefined);
+  assert.equal(nextSelection(rows, 'ao-7'), 'ao-1');
+  assert.equal(nextSelection([rows[1], rows[2]], 'ao-7'), 'ao-3');
+  assert.equal(nextSelection([], 'ao-7'), null);
+  assert.equal(nextSelection(rows, null), undefined);
+  const key = (k: string, code: string) =>
+    managerKey({
+      type: 'keydown',
+      key: k,
+      code,
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+    });
+  assert.deepEqual(key('r', 'KeyR'), { reopen: true });
+});
+
+test('an ended row resumes (이어서 다시 열기) or is closed (닫기); an asleep one never is', async () => {
+  const done: string[] = [];
+  const deps = {
+    show: async () => {},
+    hide: () => false,
+    kill: async () => false,
+    asleep: (id: string) => id === 'nap',
+    reopen: async (id: string) => void done.push(`reopen:${id}`),
+    dismiss: (id: string) => (done.push(`dismiss:${id}`), true),
+  };
+  assert.equal(await builtinAction(deps, 'ao-3', 'reopen'), true);
+  assert.equal(await builtinAction(deps, 'ao-3', 'dismiss'), true);
+  assert.equal(await builtinAction(deps, 'nap', 'reopen'), false);
+  assert.equal(await builtinAction(deps, 'nap', 'dismiss'), false);
+  assert.deepEqual(done, ['reopen:ao-3', 'dismiss:ao-3']);
+  assert.deepEqual(parseBuiltinAction('ao-3', 'reopen'), { session: 'ao-3', action: 'reopen' });
+  assert.deepEqual(parseBuiltinAction('ao-3', 'dismiss'), { session: 'ao-3', action: 'dismiss' });
 });

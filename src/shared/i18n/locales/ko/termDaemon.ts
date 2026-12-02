@@ -75,6 +75,7 @@ export const termDaemon: Messages['termDaemon'] = {
   updateFailed:
     '터미널 데몬을 멈추지 못했어요. 다시 시도하거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',
   nothing: '터미널 데몬이 이미 최신이에요.',
+  reopenUnknown: '여기서 돌던 대화를 알 수 없어 이어서 열 수 없어요. 카드에서 다시 시작해주세요.',
   notYet: '터미널 데몬이 답하지 않은 지 아직 오래되지 않았어요. 잠시 뒤 다시 시도해주세요.',
   offNow: '지금 도는 터미널 데몬이 없어요. 다음 내장 터미널 세션을 시작할 때 새로 켜져요.',
   changed: '그사이 세션이 바뀌어 업데이트를 멈췄어요. 다시 업데이트하면 바뀐 목록을 보여 드려요.',
@@ -94,6 +95,16 @@ export const termDaemon: Messages['termDaemon'] = {
   preflightUpdate: '업데이트하고 시작',
   preflightAnyway: '그대로 시작',
   preflightCancelled: '시작하지 않았어요.',
+  ended: {
+    title: '에이전트가 끝났어요',
+    restart: '업데이트 후 다시 시작 필요',
+    restartHint: '에이전트가 스스로 업데이트하고 다시 시작해 달라고 했어요.',
+    reopen: '이어서 다시 열기',
+    reopenTitle: '같은 대화를 같은 폴더에서 새 세션으로 이어서 열어요 (⌘R)',
+    reopenOff: '여기서 돌던 대화를 알 수 없거나 내장 터미널이 꺼져 있어요.',
+    dismiss: '닫기',
+    dismissTitle: '목록에서 지금 지워요',
+  },
   failure: {
     title: '시작하자마자 끝났어요',
     kind: {

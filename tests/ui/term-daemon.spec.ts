@@ -285,3 +285,167 @@ test('the manager says a daemon that stopped answering, with restart', async ({ 
   await banner.getByRole('button', { name: '다시 시작' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).daemonActs)).toEqual(['restart']);
 });
+
+// An agent that ended normally after updating itself (Codex "Please restart Codex."): the
+// manager offers 이어서 다시 열기 (⌘R, Enter) and 닫기; a closed row's selection moves on.
+async function endedManager(page: Page) {
+  await page.setViewportSize({ width: 900, height: 560 });
+  const now = Date.now();
+  await page.addInitScript(
+    ({ now }) => {
+      const w = window as any;
+      w.acts = [];
+      w.selects = [];
+      localStorage.setItem('office:onboarding:v1:live', 'seen');
+      w.rows = [
+        {
+          id: 'ao-1',
+          program: 'claude',
+          cwd: '/Users/me/work/app',
+          agents: [{ id: 's1', name: '버터', alias: '버터', provider: 'claude' }],
+          project: { key: 'repo:app', name: 'app' },
+          startedAt: now - 5 * 60_000,
+          pid: 4242,
+          windowOpen: false,
+          attached: 0,
+        },
+        {
+          id: 'ao-7',
+          program: 'codex',
+          cwd: '/Users/me/work/b',
+          agents: [{ id: 's7', name: '코덱스', alias: '코덱스', provider: 'codex' }],
+          project: { key: '/Users/me/work/b', name: 'b' },
+          startedAt: now - 40 * 60_000,
+          pid: 4343,
+          exit: { code: 0, signal: null, at: now - 30_000 },
+          windowOpen: false,
+          attached: 0,
+          reopen: true,
+          restart: true,
+        },
+      ];
+      w.office = {
+        snapshot: async () => ({}),
+        subscribe: () => () => {},
+        termManager: {
+          list: async () => ({
+            supported: true,
+            hidden: false,
+            daemon: { pid: 99, startedAt: now, rss: 1, live: 1, sessions: w.rows.length },
+            sessions: structuredClone(w.rows),
+          }),
+          selected: async () => 'ao-7',
+          select: async (id: string) => {
+            w.selects.push(id);
+            return { session: id, title: id, cwd: '/Users/me/work/b' };
+          },
+          preview: async () => ({}),
+          act: async (id: string, what: string) => {
+            w.acts.push([id, what]);
+            if (what === 'dismiss') w.rows = w.rows.filter((r: any) => r.id !== id);
+            return true;
+          },
+          onSelect: () => () => {},
+        },
+        term: {
+          command: async (c: any) =>
+            c.type === 'attach'
+              ? {
+                  viewId: '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b07',
+                  restore: 'Update ran successfully! Please restart Codex.',
+                  cols: 80,
+                  rows: 20,
+                  exited: c.session === 'ao-7',
+                }
+              : undefined,
+          input: () => {},
+          onData: () => () => {},
+          onResync: () => () => {},
+          onLost: () => () => {},
+          onExit: () => () => {},
+          window: async () => false,
+        },
+      };
+    },
+    { now },
+  );
+  await page.goto('/#terms');
+}
+
+test('an agent that asked to be restarted offers 이어서 다시 열기, by button, ⌘R and Enter', async ({
+  page,
+}) => {
+  await endedManager(page);
+  const bar = page.locator('.term-ended');
+  await expect(bar).toBeVisible();
+  await expect(bar).toHaveAttribute('data-restart', 'true');
+  await expect(bar).toContainText('업데이트 후 다시 시작 필요');
+  await expect(page.locator('li[data-term-session="ao-7"] .term-restart-badge')).toBeVisible();
+  await page.screenshot({ path: '.local/term-ended-restart.png' });
+  await bar.getByRole('button', { name: '이어서 다시 열기' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).acts)).toEqual([['ao-7', 'reopen']]);
+  await page.keyboard.press('Meta+r');
+  await expect.poll(() => page.evaluate(() => (window as any).acts.length)).toBe(2);
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).acts))
+    .toEqual([
+      ['ao-7', 'reopen'],
+      ['ao-7', 'reopen'],
+      ['ao-7', 'reopen'],
+    ]);
+});
+
+test('닫기 takes the ended row off and the view moves to the running session', async ({ page }) => {
+  await endedManager(page);
+  await page.locator('.term-ended').getByRole('button', { name: '닫기' }).click();
+  await expect(page.locator('li[data-term-session="ao-7"]')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).selects.at(-1))).toBe('ao-1');
+  await expect(page.locator('.term-ended')).toHaveCount(0);
+});
+
+test('a terminal window on an ended session resumes it through main, then closes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.calls = [];
+    localStorage.setItem('office:onboarding:v1:live', 'seen');
+    w.office = {
+      snapshot: async () => ({}),
+      subscribe: () => () => {},
+      term: {
+        command: async (c: any) =>
+          c.type === 'attach'
+            ? {
+                viewId: '0b0e2a7c-3a5e-4c58-9d38-5d4e9a1f2b08',
+                restore: 'Restart to update',
+                cols: 80,
+                rows: 20,
+                exited: true,
+              }
+            : undefined,
+        input: () => {},
+        onData: () => () => {},
+        onResync: () => () => {},
+        onLost: () => () => {},
+        onExit: () => () => {},
+        window: async (what: string) => {
+          w.calls.push(what);
+          if (what === 'target') return { session: 'ao-8', title: 'claude · app', cwd: '/w' };
+          if (what === 'ended') return { reopen: true, restart: true };
+          if (what === 'reopen') return '';
+          return false;
+        },
+      },
+    };
+  });
+  await page.goto('/#term');
+  const bar = page.locator('.term-ended');
+  await expect(bar).toContainText('업데이트 후 다시 시작 필요');
+  await bar.getByRole('button', { name: '이어서 다시 열기' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).calls.filter((c: string) => c !== 'top')))
+    .toEqual(['target', 'ended', 'reopen', 'close']);
+});

@@ -1,5 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, EyeOff, Moon, Power, SquareTerminal, Sunrise, Trash2, X } from 'lucide-react';
+import {
+  AppWindow,
+  EyeOff,
+  Moon,
+  Power,
+  RotateCcw,
+  SquareTerminal,
+  Sunrise,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n, useSharedLocale } from '../lib/i18n';
 import { isMac } from '../lib/platform';
@@ -17,6 +27,7 @@ import {
   previewTargets,
   rowPreview,
   stepSelection,
+  nextSelection,
   TERM_MANAGER_PREVIEW_MS,
   termRowTitle,
   type BuiltinListing,
@@ -139,6 +150,16 @@ export function TermManagerWindow() {
     };
   }, [service, choose]);
 
+  // The session shown left the list (the daemon dropped it, or it was closed): the next one.
+  useEffect(() => {
+    if (!listing) return;
+    const next = nextSelection(rows, selectedRef.current);
+    if (next === undefined) return;
+    wanted.current = null;
+    setTarget(null);
+    if (next) void choose(next);
+  }, [rows, listing, choose]);
+
   // Nothing chosen yet: the newest session.
   useEffect(() => {
     const first = rows.find(rowRunning) ?? rows.find((r) => !r.asleep);
@@ -215,6 +236,7 @@ export function TermManagerWindow() {
       e.preventDefault();
       e.stopPropagation();
       if ('close' in key) void term?.window('close').catch(() => window.close());
+      else if ('reopen' in key) reopenRef.current();
       else if ('select' in key) pickRef.current(rowsRef.current[key.select] ?? null);
       // Stepping passes over asleep rows: only an explicit choice wakes one.
       else
@@ -226,8 +248,22 @@ export function TermManagerWindow() {
           ),
         );
     };
+    // Enter on an ended session (nothing takes keys there any more): 이어서 다시 열기.
+    const onEnter = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing)
+        return;
+      const row = rowsRef.current.find((r) => r.id === selectedRef.current);
+      if (!row?.exit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      reopenRef.current();
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onEnter, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onEnter, true);
+    };
   }, [choose, term]);
 
   // The page of a frameless dark window, like a terminal window's.
@@ -286,6 +322,13 @@ export function TermManagerWindow() {
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
+  /** ⌘R / Enter on the selected ended session: its conversation resumed (이어서 다시 열기). */
+  const reopenSelected = () => {
+    const row = rowsRef.current.find((r) => r.id === selectedRef.current);
+    if (row?.exit && row.reopen && !hidden) void act(row, 'reopen');
+  };
+  const reopenRef = useRef(reopenSelected);
+  reopenRef.current = reopenSelected;
 
   if (!service || !term)
     return (
@@ -417,6 +460,11 @@ export function TermManagerWindow() {
                                 {t.termDaemon.failure.badge}
                               </span>
                             )}
+                            {ended && row.restart && !row.failed && (
+                              <span className="term-restart-badge">
+                                {t.termDaemon.ended.restart}
+                              </span>
+                            )}
                             {!asleep && row.rss !== undefined && (
                               <span>{formatBytes(row.rss)}</span>
                             )}
@@ -453,6 +501,33 @@ export function TermManagerWindow() {
                                 onClick={() => void act(row, 'kill')}
                               >
                                 <Trash2 size={12} />
+                              </button>
+                            </>
+                          ) : ended ? (
+                            <>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={t.termDaemon.ended.reopen}
+                                title={
+                                  row.reopen
+                                    ? t.termDaemon.ended.reopenTitle
+                                    : t.termDaemon.ended.reopenOff
+                                }
+                                disabled={!row.reopen || hidden || !!acting}
+                                onClick={() => void act(row, 'reopen')}
+                              >
+                                <RotateCcw size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={t.termDaemon.ended.dismiss}
+                                title={t.termDaemon.ended.dismissTitle}
+                                disabled={!!acting}
+                                onClick={() => void act(row, 'dismiss')}
+                              >
+                                <X size={12} />
                               </button>
                             </>
                           ) : (
@@ -524,6 +599,17 @@ export function TermManagerWindow() {
                     : undefined;
                 })()}
                 onTitle={(title) => titleChanged(target.session, title)}
+                ended={(() => {
+                  const row = rows.find((r) => r.id === target.session);
+                  return row?.exit
+                    ? {
+                        reopen: !!row.reopen,
+                        restart: !!row.restart,
+                        onReopen: () => void act(row, 'reopen'),
+                        onDismiss: () => void act(row, 'dismiss'),
+                      }
+                    : undefined;
+                })()}
               />
             </Suspense>
           ) : (

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  RotateCcw,
+  X,
   AppWindow,
   EyeOff,
   Moon,
@@ -231,6 +233,11 @@ export function BuiltinTerminals({
                             )}
                             {!ended && !asleep && <span>{s.pid(row.pid)}</span>}
                             {!linked && !hidden && !ended && <span>{s.unknown}</span>}
+                            {ended && row.restart && !row.failed && (
+                              <span className="term-restart-badge">
+                                {t.termDaemon.ended.restart}
+                              </span>
+                            )}
                             {ended && row.failed && (
                               <span className="term-failed-badge" data-failed={row.failed}>
                                 {t.termDaemon.failure.badge} ·{' '}
@@ -240,74 +247,106 @@ export function BuiltinTerminals({
                           </span>
                         </div>
                         <div className="builtin-terms-actions">
-                          {asleep ? (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn"
-                              disabled={!!busy || !enabled}
-                              title={enabled ? t.shell.term.wakeTitle : t.shell.term.wakeOff}
-                              onClick={() => void act(row, 'wake')}
-                            >
-                              <Sunrise size={12} />
-                              {t.shell.term.wake}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn"
-                              disabled={ended || !!busy}
-                              onClick={() => void act(row, 'open')}
-                            >
-                              <AppWindow size={12} />
-                              {s.open}
-                            </button>
+                          {ended && (
+                            <>
+                              <button
+                                type="button"
+                                className="builtin-terms-btn"
+                                disabled={!!busy || !row.reopen || hidden}
+                                title={
+                                  row.reopen
+                                    ? t.termDaemon.ended.reopenTitle
+                                    : t.termDaemon.ended.reopenOff
+                                }
+                                onClick={() => void act(row, 'reopen')}
+                              >
+                                <RotateCcw size={12} />
+                                {t.termDaemon.ended.reopen}
+                              </button>
+                              <button
+                                type="button"
+                                className="builtin-terms-btn"
+                                disabled={!!busy}
+                                title={t.termDaemon.ended.dismissTitle}
+                                onClick={() => void act(row, 'dismiss')}
+                              >
+                                <X size={12} />
+                                {t.termDaemon.ended.dismiss}
+                              </button>
+                            </>
                           )}
-                          {sleepOn && enabled && !hidden && rowSleepable(row) && (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn"
-                              disabled={!!busy}
-                              title={t.shell.term.sleepNowTitle}
-                              onClick={() => void act(row, 'sleep')}
-                            >
-                              <Moon size={12} />
-                              {t.shell.term.sleepNow}
-                            </button>
-                          )}
-                          {!asleep && (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn"
-                              disabled={!row.windowOpen || !!busy}
-                              title={t.shell.term.hideTitle('')}
-                              onClick={() => void act(row, 'hide')}
-                            >
-                              <EyeOff size={12} />
-                              {s.hide}
-                            </button>
-                          )}
-                          {asleep ? (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn"
-                              disabled={!!busy}
-                              title={t.shell.term.forget}
-                              aria-label={t.shell.term.forget}
-                              onClick={() => void act(row, 'kill')}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="builtin-terms-btn danger"
-                              disabled={ended || !!busy}
-                              title={t.shell.term.killTitle}
-                              onClick={() => void act(row, 'kill')}
-                            >
-                              <Power size={12} />
-                              {s.kill}
-                            </button>
+                          {!ended && (
+                            <>
+                              {asleep ? (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn"
+                                  disabled={!!busy || !enabled}
+                                  title={enabled ? t.shell.term.wakeTitle : t.shell.term.wakeOff}
+                                  onClick={() => void act(row, 'wake')}
+                                >
+                                  <Sunrise size={12} />
+                                  {t.shell.term.wake}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn"
+                                  disabled={ended || !!busy}
+                                  onClick={() => void act(row, 'open')}
+                                >
+                                  <AppWindow size={12} />
+                                  {s.open}
+                                </button>
+                              )}
+                              {sleepOn && enabled && !hidden && rowSleepable(row) && (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn"
+                                  disabled={!!busy}
+                                  title={t.shell.term.sleepNowTitle}
+                                  onClick={() => void act(row, 'sleep')}
+                                >
+                                  <Moon size={12} />
+                                  {t.shell.term.sleepNow}
+                                </button>
+                              )}
+                              {!asleep && (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn"
+                                  disabled={!row.windowOpen || !!busy}
+                                  title={t.shell.term.hideTitle('')}
+                                  onClick={() => void act(row, 'hide')}
+                                >
+                                  <EyeOff size={12} />
+                                  {s.hide}
+                                </button>
+                              )}
+                              {asleep ? (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn"
+                                  disabled={!!busy}
+                                  title={t.shell.term.forget}
+                                  aria-label={t.shell.term.forget}
+                                  onClick={() => void act(row, 'kill')}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="builtin-terms-btn danger"
+                                  disabled={ended || !!busy}
+                                  title={t.shell.term.killTitle}
+                                  onClick={() => void act(row, 'kill')}
+                                >
+                                  <Power size={12} />
+                                  {s.kill}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </li>

@@ -72,6 +72,13 @@ export interface BuiltinSessionRow {
    * (`generic` until then). The terminal's failure card says more.
    */
   failed?: import('./term-failure').LaunchFailureKind;
+  /**
+   * Ended, and the conversation that ran in it can be resumed here (이어서 다시 열기): main
+   * remembered which one ran while it was live, and the built-in launch can start it.
+   */
+  reopen?: boolean;
+  /** Ended after its agent asked to be restarted (it updated itself): 업데이트 후 다시 시작 필요. */
+  restart?: boolean;
 }
 
 export interface BuiltinDaemonSummary {
@@ -106,13 +113,24 @@ export interface BuiltinListing {
  * What Settings (and the manager) can do with one session. `sleep`: end its agent now and keep
  * it listed as asleep; `wake`: resume an asleep one (a `kill` of an asleep row forgets it).
  */
-export type BuiltinSessionAction = 'open' | 'hide' | 'kill' | 'sleep' | 'wake';
+export type BuiltinSessionAction =
+  | 'open'
+  | 'hide'
+  | 'kill'
+  | 'sleep'
+  | 'wake'
+  /** An ended session: resume its conversation in a new session (이어서 다시 열기). */
+  | 'reopen'
+  /** An ended session: take it off the list now (닫기). */
+  | 'dismiss';
 export const BUILTIN_SESSION_ACTIONS: readonly BuiltinSessionAction[] = [
   'open',
   'hide',
   'kill',
   'sleep',
   'wake',
+  'reopen',
+  'dismiss',
 ];
 
 /** Minutes of quiet before an idle session is put to sleep (Settings › 터미널). */
@@ -303,7 +321,12 @@ export function outputMoved(
 }
 
 /** A manager shortcut: select the nth row (0-based), step through the rows, or close. */
-export type ManagerKey = { select: number } | { step: 1 | -1 } | { close: true };
+export type ManagerKey =
+  | { select: number }
+  | { step: 1 | -1 }
+  | { close: true }
+  /** ⌘R: an ended selected session is resumed (이어서 다시 열기). */
+  | { reopen: true };
 
 /**
  * The manager's own keys, read before the terminal sees them: ⌘1…⌘9 select, ⌘⇧[ / ⌘⇧] and
@@ -331,6 +354,7 @@ export function managerKey(e: {
   const digit = /^Digit([1-9])$/.exec(e.code ?? '')?.[1] ?? (/^[1-9]$/.test(e.key) ? e.key : '');
   if (digit) return { select: Number(digit) - 1 };
   if (e.code === 'KeyW' || e.key.toLowerCase() === 'w') return { close: true };
+  if (e.code === 'KeyR' || e.key.toLowerCase() === 'r') return { reopen: true };
   return null;
 }
 
@@ -445,3 +469,15 @@ export function groupRows(rows: BuiltinSessionRow[]): TermGroup[] {
 
 /** The rows in the order the grouped list shows them (what ⌘1…9 and stepping follow). */
 export const groupedOrder = (groups: TermGroup[]) => groups.flatMap((g) => g.rows);
+
+/**
+ * The session to show once the selected one left the list (the daemon dropped an ended one, or
+ * it was closed): the first running one, else the first that is not asleep, else none.
+ */
+export function nextSelection(
+  rows: BuiltinSessionRow[],
+  selected: string | null,
+): string | null | undefined {
+  if (!selected || rows.some((r) => r.id === selected)) return undefined;
+  return (rows.find(rowRunning) ?? rows.find((r) => !r.asleep))?.id ?? null;
+}
