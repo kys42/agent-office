@@ -10,6 +10,7 @@ import {
   processTree,
   resumableConversation,
   SLEEP_GRACE_MS,
+  SLEPT_MAX,
   SleepError,
   sleepBlock,
   SleepStore,
@@ -945,4 +946,25 @@ test('a handover ends nothing when its record could not be written', async () =>
   });
   await assert.rejects(failing.handOver('ao-1', {}), (e: unknown) => e instanceof SleepError);
   assert.deepEqual(t.killed, []);
+});
+
+test('a handover record never pushes an asleep conversation out of the kept list', () => {
+  const store = new SleepStore(memoryFile());
+  const rec = (i: number, handover?: object): SleptSession => ({
+    id: `s${i}`,
+    provider: 'claude',
+    nativeId: `n${i}`,
+    cwd: '/w',
+    program: 'claude',
+    startedAt: 0,
+    at: i,
+    officeId: `o${i}`,
+    name: 'x',
+    ...(handover && { handover }),
+  });
+  for (let i = 0; i < SLEPT_MAX; i++) store.add(rec(i));
+  store.add(rec(1000, {}));
+  assert.equal(store.list().length, SLEPT_MAX + 1);
+  assert.ok(store.get('s0'), 'the oldest asleep record is kept');
+  assert.ok(store.get('s1000'));
 });

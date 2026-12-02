@@ -76,6 +76,8 @@ export const termDaemon: Messages['termDaemon'] = {
     woke
       ? `터미널 데몬을 업데이트했어요. 세션 ${woke}개를 이어 열었어요.`
       : '터미널 데몬을 업데이트했어요.',
+  wakeUncertain: (n) =>
+    `세션 ${n}개는 시작했을 수 있지만 확인하지 못했어요. 다시 띄우기 전에 확인해주세요.`,
   wakeFailed: (n) => `세션 ${n}개는 이어 열지 못해 ‘잠듦’으로 남겨 뒀어요.`,
   updateFailed:
     '터미널 데몬을 멈추지 못했어요. 다시 시도하거나 활성 상태 보기에서 agent-office-term-host를 끝내 주세요.',

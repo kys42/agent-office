@@ -82,6 +82,8 @@ export const termDaemon = {
     woke
       ? `Terminal host updated. ${woke} ${woke === 1 ? 'session' : 'sessions'} resumed.`
       : 'Terminal host updated.',
+  wakeUncertain: (n: number) =>
+    `${n} ${n === 1 ? 'session' : 'sessions'} may have started but could not be confirmed: check before starting again.`,
   wakeFailed: (n: number) =>
     `${n} ${n === 1 ? 'session' : 'sessions'} could not resume and stay listed as asleep.`,
   updateFailed: 'Could not stop the terminal host. Try again, or quit it from Activity Monitor.',

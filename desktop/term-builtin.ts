@@ -192,7 +192,14 @@ export class TermBuiltin implements BuiltinTerminals {
    */
   expected(): ExpectedDaemon {
     const command = this.daemonCommand;
-    const file = command.script ? fileIdentity(command.script) : null;
+    // Inside an asar archive a member's stat is made up anew each time: the archive's own file
+    // says whether it changed (a loose development file says it itself).
+    const archive = command.script ? /^(.*?\.asar)[\\/]/.exec(command.script)?.[1] : undefined;
+    const file = archive
+      ? fileIdentity(archive)
+      : command.script
+        ? fileIdentity(command.script)
+        : null;
     const key = file ? `${file.ino}:${file.size}:${file.mtimeMs}` : '';
     if (!this.expectedDaemon || this.expectedDaemon.key !== key) {
       const build = scriptBuild(command.script);

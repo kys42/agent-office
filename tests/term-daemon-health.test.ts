@@ -632,7 +632,7 @@ test('on ask, a launch into a protected folder asks: cancel leaves the launch', 
   assert.deepEqual(c.calls, []);
 });
 
-test('a stuck daemon is found by the pid it reported or by its socket, never anything else', () => {
+test('a stuck daemon is found by its title (with the pid it told, or its socket), nothing else', () => {
   const table = [
     '  10 agent-office-term-host',
     '  14 agent-office-term-host --socket /Users/me/Library/Application Support/Agent Office/term-host/v2.sock',
@@ -642,7 +642,14 @@ test('a stuck daemon is found by the pid it reported or by its socket, never any
     '  13 /x/Agent Office /x/term-host.cjs --dir /e --socket /e/v2.sock',
   ].join('\n');
   assert.deepEqual(daemonPids(table, '/d/v2.sock', 10), [10]);
-  assert.deepEqual(daemonPids(table, '/d/v2.sock'), [11]);
+  // A command line merely naming the entry script and the socket (a wrapper, a tool) is not
+  // the daemon: only its own title is.
+  assert.deepEqual(daemonPids(table, '/d/v2.sock'), []);
+  assert.deepEqual(daemonPids(table, '/d/v2.sock', 11), []);
+  assert.deepEqual(
+    daemonPids('  40 sh -c node /x/term-host.cjs --socket /d/v2.sock', '/d/v2.sock'),
+    [],
+  );
   // A reported pid that is gone or no terminal host now (reused): nothing, never a stranger
   // found by the socket instead (that may be a new daemon).
   assert.deepEqual(daemonPids(table, '/d/v2.sock', 12), []);
@@ -1370,6 +1377,10 @@ test('after a wait, a launch is held to what the person accepted and the command
   const changed = await run(['none'], ['a', 'a', 'b']);
   assert.equal(changed.outcome.state, 'refused');
   assert.deepEqual(changed.started, []);
+  // Changed while the dialog was open (shown A, planned B): refused too.
+  const during = await run(['none'], ['a', 'b', 'b']);
+  assert.equal(during.outcome.state, 'refused');
+  assert.deepEqual(during.started, []);
 });
 
 test('a reservation is cleared only for the session it names', () => {
@@ -1409,4 +1420,86 @@ test('the manager keeps the ended session it shows past the latest few', () => {
   );
   // Not in the sidebar, but still listed: it has not left.
   assert.equal(nextSelection(managerRows(listing), 'e4', listing.sessions), undefined);
+});
+
+test('a handover acts only on the daemon approved: another one now, nothing moves or stops', async () => {
+  let now = { pid: 42, startedAt: 1 };
+  const { deps, calls } = handoverDeps([candidate()]);
+  deps.daemon = async () => now;
+  const replaced = new DaemonHandover(deps);
+  now = { pid: 43, startedAt: 2 };
+  const result = await replaced.run({ expect: { pid: 42, startedAt: 1 } });
+  assert.equal(result.state, 'blocked');
+  assert.deepEqual(calls, []);
+  // Same daemon: its stop names it.
+  let stopped: unknown;
+  deps.shutdown = async (_allow, daemon) => {
+    stopped = daemon;
+    return true;
+  };
+  now = { pid: 42, startedAt: 1 };
+  assert.equal((await new DaemonHandover(deps).run({ expect: now })).state, 'done');
+  assert.deepEqual(stopped, { pid: 42, startedAt: 1 });
+});
+
+test('an unconfirmed wake is not counted as resumed', async () => {
+  const { deps, records } = handoverDeps([]);
+  records.push({
+    id: 'ao-1',
+    provider: 'claude',
+    nativeId: conversation.nativeId,
+    cwd: '/w',
+    program: 'claude',
+    startedAt: 0,
+    at: NOW,
+    officeId: 's1',
+    name: '버터',
+    handover: {},
+  });
+  deps.wake = async () => null;
+  const result = await new DaemonHandover(deps).wakeAll();
+  assert.equal(result.woke, 0);
+  assert.equal(result.uncertain, 1);
+});
+
+test('macOS folder permissions are never the diagnosis on Linux', () => {
+  const linux = failure(['Error: EPERM: operation not permitted, uv_cwd'], {
+    mac: false,
+    daemonOutdated: true,
+  });
+  assert.equal(linux.kind, 'folder-access');
+  assert.deepEqual(linux.actions, []);
+  assert.equal(linux.folder, undefined);
+  assert.equal(failureHint(linux), 'folder');
+  const generic = failure(['bye'], { mac: false, daemonOutdated: true });
+  assert.deepEqual(generic.actions, []);
+  assert.equal(failureHint(generic), 'generic');
+  assert.equal(hiddenFailure(failure(['x'])).folder, undefined);
+});
+
+test('a restore skips the launch check only for the very session it wakes back', async () => {
+  const { deps, records } = handoverDeps([]);
+  records.push({
+    id: 'ao-1',
+    provider: 'claude',
+    nativeId: 'n1',
+    cwd: '/w',
+    program: 'claude',
+    startedAt: 0,
+    at: NOW,
+    officeId: 's1',
+    name: '버터',
+    handover: {},
+  });
+  const seen: boolean[] = [];
+  let handover!: DaemonHandover;
+  deps.wake = async () => {
+    seen.push(handover.restores({ provider: 'claude', nativeId: 'n1' }));
+    seen.push(handover.restores({ provider: 'claude', nativeId: 'other' }));
+    return 'new';
+  };
+  handover = new DaemonHandover(deps);
+  await handover.restore();
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(handover.restores({ provider: 'claude', nativeId: 'n1' }), false);
 });

@@ -97,16 +97,11 @@ export function daemonPids(table: string, socket: string, known?: number): numbe
   }
   // A terminal host by its process title (`agent-office-term-host`, with its socket since #458).
   const titled = (command: string) => /^agent-office-term-host(\s|$)/.test(command);
-  // Run from source or before the title is set: its entry script as the first argument after
-  // the runtime's options. Only together with this socket (an editor showing the file is not).
-  const scripted = (command: string) =>
-    /\s(--[\w-]+(=\S+)?\s+|--import\s+\S+\s+)*\S*(\/term-host\.cjs|\/term-host\/daemon\.ts)(\s|$)/.test(
-      command,
-    );
   // Its title (or, from source, its arguments) names its socket: `… --socket <path>`.
   const ours = (command: string) => `${command} `.includes(` --socket ${socket} `);
   const named = (command: string) => / --socket /.test(command);
-  const host = (command: string) => titled(command) || (scripted(command) && ours(command));
+  // Only its own title counts: any other command line merely mentioning it is no daemon.
+  const host = titled;
   if (known) {
     // The pid it reported, only while that process is still a terminal host of this socket
     // (a title without one is an earlier daemon's). Gone or anything else: nothing — never a
@@ -146,7 +141,7 @@ export class DaemonControl {
     this.now = deps.now ?? Date.now;
     this.handover = new DaemonHandover({
       ...deps.handover,
-      shutdown: (allow) => this.stop(false, allow),
+      shutdown: (allow, daemon) => this.stop(false, allow, daemon),
       quiesce: () => this.quiet(),
       daemon: async () => {
         const list = await deps.builtin.listing(true, false);
@@ -206,12 +201,16 @@ export class DaemonControl {
    * Stops the old daemon by asking it. Ending its process (`kill`) only for a daemon confirmed
    * not answering for a while, on the person's restart: never for one that may be busy.
    */
-  private async stop(kill: boolean, allow?: string[]): Promise<boolean> {
+  private async stop(
+    kill: boolean,
+    allow?: string[],
+    daemon?: { pid: number; startedAt: number },
+  ): Promise<boolean> {
     this.health.expectStop();
-    const pid = this.health.health.pid;
-    // Only the daemon planned for, and only with the sessions planned for (it refuses else).
+    // A handover's stop is always bound to its daemon and sessions (never unconditional).
+    if (allow && !daemon) return false;
     let gone = await this.deps.builtin
-      .shutdown(undefined, allow && pid !== undefined ? { pid, allow } : undefined)
+      .shutdown(undefined, allow && daemon ? { pid: daemon.pid, allow } : undefined)
       .catch(() => false);
     if (!gone && kill && this.health.unresponsive) gone = await this.deps.terminate();
     // Stopped on purpose: no longer "disconnected" (a crash said before is settled).
@@ -404,6 +403,10 @@ export class DaemonControl {
       interrupt,
       quietMs,
       auto: options.auto,
+      ...(health.pid !== undefined &&
+        health.startedAt !== undefined && {
+          expect: { pid: health.pid, startedAt: health.startedAt },
+        }),
     });
     if (result.state === 'blocked') {
       // Sessions changed meanwhile (one started or began working): forced, it is asked again;
@@ -478,7 +481,11 @@ export class DaemonControl {
 
   private wakeNote(woke: WakeResult) {
     const t = m().termDaemon;
-    return [t.updated(woke.woke), woke.failed ? t.wakeFailed(woke.failed) : '']
+    return [
+      t.updated(woke.woke),
+      woke.uncertain ? t.wakeUncertain(woke.uncertain) : '',
+      woke.failed ? t.wakeFailed(woke.failed) : '',
+    ]
       .filter(Boolean)
       .join(' ');
   }
@@ -550,7 +557,7 @@ export class DaemonControl {
     let waited = this.handover.busy;
     await this.handover.settled();
     // Sessions a handover moved, woken back where they were: no check, no handover again.
-    if (!this.handover.restoring && (await this.check(target, ask))) waited = true;
+    if (!this.handover.restores(target) && (await this.check(target, ask))) waited = true;
     if (this.handover.busy) waited = true;
     await this.handover.settled();
     this.launching++;

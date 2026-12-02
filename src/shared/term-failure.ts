@@ -114,15 +114,18 @@ export function classifyLaunchFailure(input: {
   mac: boolean;
 }): LaunchFailure {
   const text = input.lines.join('\n');
-  const folder = protectedFolder(input.cwd, input.home) ?? undefined;
+  // Folder permissions tied to an app's signature are macOS's: elsewhere neither the protected
+  // folder nor an earlier daemon explains anything.
+  const folder = input.mac ? (protectedFolder(input.cwd, input.home) ?? undefined) : undefined;
+  const outdated = input.mac && input.daemonOutdated;
   const kind: LaunchFailureKind = FOLDER_ACCESS.some((re) => re.test(text))
     ? 'folder-access'
     : NOT_FOUND.some((re) => re.test(text)) || input.code === 127
       ? 'not-found'
       : 'generic';
   const actions: LaunchFailureAction[] = [];
-  if (kind === 'folder-access' || (folder && input.daemonOutdated)) {
-    if (input.daemonOutdated) actions.push('daemon-update');
+  if (kind === 'folder-access' || (folder && outdated)) {
+    if (outdated) actions.push('daemon-update');
     else if (input.mac) actions.push('privacy-settings');
   }
   return {
@@ -132,7 +135,7 @@ export function classifyLaunchFailure(input: {
     signal: input.signal,
     seconds: input.seconds,
     ...(folder && { folder }),
-    daemonOutdated: input.daemonOutdated,
+    daemonOutdated: outdated,
     actions,
     lines: lastLines(input.lines),
     cwd: input.cwd,
@@ -167,5 +170,7 @@ export function lastLines(lines: string[], max = FAILURE_LINES): string[] {
 
 /** The card with nothing of the screen in it (screen content hidden). */
 export function hiddenFailure(failure: LaunchFailure): LaunchFailure {
-  return { ...failure, lines: [], cwd: '', program: '', hidden: true };
+  const { folder: _folder, ...rest } = failure;
+  void _folder;
+  return { ...rest, lines: [], cwd: '', program: '', hidden: true };
 }

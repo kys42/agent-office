@@ -72,6 +72,8 @@ export function TermManagerWindow() {
   /** The session asked for last: a slower answer for an earlier one is dropped. */
   const wanted = useRef<string | null>(null);
   const previous = useRef(new Map<string, BuiltinSessionRow>());
+  /** The selected session as some list has had it (only then can it be said to have left). */
+  const seenSelected = useRef<string | null>(null);
   const hidden = !!listing?.hidden;
   const previewMode = listing?.preview ?? 'message';
   const sleepOn = !!listing?.sleep;
@@ -157,7 +159,11 @@ export function TermManagerWindow() {
   useEffect(() => {
     // Only a list the daemon answered says a session left (a failed one omits them all).
     if (!listing || listing.error) return;
-    const next = nextSelection(rows, selectedRef.current, listing.sessions);
+    const current = selectedRef.current;
+    // Left only once a list had it: one chosen just now may not be in a list from before.
+    if (current && listing.sessions.some((r) => r.id === current)) seenSelected.current = current;
+    if (current && seenSelected.current !== current) return;
+    const next = nextSelection(rows, current, listing.sessions);
     if (next === undefined) return;
     wanted.current = null;
     setTarget(null);

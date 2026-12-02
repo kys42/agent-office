@@ -391,10 +391,14 @@ export class SleepStore {
 
   /** Answers whether it was written to the file (it is kept in memory either way). */
   add(record: SleptSession): boolean {
-    const next = [...this.list().filter((r) => r.id !== record.id), record]
-      .sort((a, b) => a.at - b.at)
-      .slice(-SLEPT_MAX);
-    return this.save(next);
+    const all = [...this.list().filter((r) => r.id !== record.id), record].sort(
+      (a, b) => a.at - b.at,
+    );
+    // A handover's records are brief and must come back: never counted against the limit, and
+    // never the reason an older asleep conversation's record is dropped.
+    const moved = all.filter((r) => r.handover);
+    const asleep = all.filter((r) => !r.handover).slice(-SLEPT_MAX);
+    return this.save([...asleep, ...moved].sort((a, b) => a.at - b.at));
   }
 
   remove(id: string): boolean {

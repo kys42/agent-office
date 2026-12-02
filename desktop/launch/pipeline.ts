@@ -170,7 +170,8 @@ export function runLaunch<T, D, R>(
       const hold = () => {
         if (pending && key) pending.add(key, destination.place ?? 'other');
       };
-      const confirmed = probe;
+      // What the confirmation showed the person.
+      const confirmed = first;
       const recheck = async () => {
         const again = await destination.probe(target, true);
         if (!again.available) throw new Error(again.reason ?? '');

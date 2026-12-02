@@ -1417,10 +1417,6 @@ function setupBuiltinViews(
       view: (id) => ({
         window: termWindows.has(id),
         manager: termManager.selected?.session === id,
-        // Whether the person was in it: only then does the new view take the keyboard.
-        focused:
-          termWindows.focused(id) ||
-          (termManager.selected?.session === id && termManager.focused()),
       }),
       handOver: (id, view, force, quietMs) => sleeper.handOver(id, view, force, quietMs),
       records: () => sleeper.asleep().filter((r) => r.handover),
@@ -1429,11 +1425,14 @@ function setupBuiltinViews(
       // session's, and the manager switches to it; both when both showed it.
       reattach: async (id, view, previous) => {
         if (delivery.latest?.preferences?.privacy) return;
+        // Each view takes the keyboard only if it still has it now (the person may have moved on
+        // meanwhile, or this is a leftover woken at the next start).
         if (view.window) {
+          const had = termWindows.focused(previous);
           termWindows.close(previous);
-          await showWindow(id, !view.focused).catch(() => undefined);
+          await showWindow(id, !had).catch(() => undefined);
         }
-        if (view.manager) await showManager(id, !view.focused);
+        if (view.manager) await showManager(id, !termManager.focused());
       },
     },
     prefs: () => delivery.latest?.preferences ?? null,
@@ -1452,6 +1451,10 @@ function setupBuiltinViews(
   builtin.observer = (list) => daemonCtl.observe(list);
   // A resume knows its conversation before any list finds it (an ended row can still resume it).
   rememberLaunch = (session, target) => {
+    // Its conversation by agent and id, known before any list finds it: a resume's own, or the
+    // id a new or forked one was started with (resolved once the office has collected it).
+    const nativeId = target.kind === 'resume' ? target.nativeId : target.sessionId;
+    if (nativeId) launchedAs.set(session, { provider: target.provider, nativeId });
     const from = target.from;
     if (target.kind !== 'resume' || !from || from.remote) return;
     ranIn.set(session, [
@@ -1536,6 +1539,8 @@ function setupBuiltinViews(
    * daemon forgets it a few minutes later by itself (its protocol has no release).
    */
   const ranIn = new Map<string, BuiltinSessionAgent[]>();
+  /** The conversation a launch started in a session, by agent and id (#458). */
+  const launchedAs = new Map<string, { provider: string; nativeId: string }>();
   const dismissed = new Set<string>();
   /** Whether an ended agent asked to be restarted (read once from its kept last screen). */
   const restartAsked = new Map<string, boolean>();
@@ -1554,7 +1559,15 @@ function setupBuiltinViews(
   };
   /** The one conversation an ended session can be resumed as (null: none, or not here). */
   const endedConversation = (session: string) => {
-    const agents = ranIn.get(session) ?? [];
+    let agents = ranIn.get(session) ?? [];
+    // Never listed while it ran: the conversation its launch started, once collected.
+    const launched = launchedAs.get(session);
+    if (!agents.length && launched) {
+      const c = (delivery.latest?.sessions ?? []).find(
+        (x) => !x.remote && x.provider === launched.provider && x.nativeId === launched.nativeId,
+      );
+      if (c) agents = [{ id: c.id, name: c.alias || c.title || c.provider, provider: c.provider }];
+    }
     if (agents.length !== 1) return null;
     const c = (delivery.latest?.sessions ?? []).find((x) => x.id === agents[0].id);
     if (!c || c.remote) return null;
@@ -1653,6 +1666,7 @@ function setupBuiltinViews(
       const listed = new Set(result.sessions.map((r) => r.id));
       for (const id of dismissed) if (!listed.has(id)) dismissed.delete(id);
       for (const id of [...ranIn.keys()]) if (!listed.has(id)) ranIn.delete(id);
+      for (const id of [...launchedAs.keys()]) if (!listed.has(id)) launchedAs.delete(id);
       for (const id of [...restartAsked.keys()]) if (!listed.has(id)) restartAsked.delete(id);
     }
     result.sessions = result.sessions.filter((r) => !(r.exit && dismissed.has(r.id)));

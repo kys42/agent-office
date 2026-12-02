@@ -87,7 +87,7 @@ export interface HandoverDeps {
    * Stops the old daemon (ending whatever still runs there); answers whether it is gone. `allow`:
    * the live sessions it may end (moved, or agreed to): it refuses when any other runs.
    */
-  shutdown(allow: string[]): Promise<boolean>;
+  shutdown(allow: string[], daemon?: { pid: number; startedAt: number }): Promise<boolean>;
   /**
    * Resolves once no built-in launch is under way (one started before the handover must finish
    * creating its session before the plan is taken; new ones wait for `settled`).
@@ -126,6 +126,8 @@ export interface HandoverResult {
 
 export interface WakeResult {
   woke: number;
+  /** Started, maybe, but not seen: never retried (it may run), said as unconfirmed. */
+  uncertain?: number;
   /** Still asleep (listed as 잠듦: the person can wake them). */
   failed: number;
   errors: string[];
@@ -146,6 +148,8 @@ export class DaemonHandover {
     daemon?: { pid: number; startedAt: number };
   } | null = null;
   private waking = false;
+  /** The record being woken now. */
+  private current: SleptSession | null = null;
   private lastError = '';
 
   constructor(private readonly deps: HandoverDeps) {}
@@ -219,6 +223,8 @@ export class DaemonHandover {
        * Never consent to lose them: one that can no longer be resumed blocks the run.
        */
       interrupt?: ReadonlySet<string>;
+      /** The daemon the person approved (pid and start): another one now, nothing happens. */
+      expect?: { pid: number; startedAt: number };
       quietMs?: number;
       /**
        * A handover nobody asked for (the `auto` setting): it never turns into a wait. Blocked
@@ -242,8 +248,19 @@ export class DaemonHandover {
     };
     try {
       await this.deps.quiesce?.();
+      // The daemon this run is about: the one approved, else the one there now. Checked again
+      // before anything moves and before it stops; another one then (or none), it gives up.
+      const daemonNow = async () =>
+        this.deps.daemon ? await this.deps.daemon().catch(() => null) : undefined;
+      const same = (
+        a?: { pid: number; startedAt: number } | null,
+        b?: { pid: number; startedAt: number } | null,
+      ) => !!a && !!b && a.pid === b.pid && a.startedAt === b.startedAt;
+      const planned = options.expect ?? (await daemonNow()) ?? undefined;
+      if (this.deps.daemon && !planned) return { state: 'blocked', plan: empty, moved: 0, lost: 0 };
       const quietMs = options.quietMs ?? HANDOVER_ASKED_QUIET_MS;
       const plan = (await this.plan(quietMs)) ?? empty;
+      if (this.deps.daemon && !same(planned, await daemonNow())) return blocked(plan, 0, 'changed');
       const consented = options.consented ?? new Set<string>();
       const agreed = (id: string) => consented.has(id);
       // Forced or not, only what the person saw may end: waiting work only when forced and named
@@ -280,8 +297,13 @@ export class DaemonHandover {
         (left ?? []).some((c) => c.live && !ended.has(c.id) && !agreed(c.id))
       )
         return blocked(plan, moved, 'changed');
+      if (this.deps.daemon && !same(planned, await daemonNow()))
+        return blocked(plan, moved, 'changed');
       if (
-        !(await this.deps.shutdown([...ended, ...[...consented].filter((id) => !ended.has(id))]))
+        !(await this.deps.shutdown(
+          [...ended, ...[...consented].filter((id) => !ended.has(id))],
+          planned ?? undefined,
+        ))
       ) {
         this.lastError = 'shutdown';
         // The old daemon still runs: what moved comes back there.
@@ -314,6 +336,7 @@ export class DaemonHandover {
         if (delay) await new Promise((r) => setTimeout(r, delay));
         const round = await this.wakeAll();
         total.woke += round.woke;
+        total.uncertain = (total.uncertain ?? 0) + (round.uncertain ?? 0);
         total.failed = round.failed;
         total.errors = round.errors;
         if (!round.failed) break;
@@ -354,16 +377,29 @@ export class DaemonHandover {
   async wakeAll(): Promise<WakeResult> {
     const result: WakeResult = { woke: 0, failed: 0, errors: [] };
     for (const record of [...this.deps.records()]) {
+      this.current = record;
       try {
         const next = await this.deps.wake(record.id);
+        if (next === null) {
+          result.uncertain = (result.uncertain ?? 0) + 1;
+          continue;
+        }
         result.woke++;
         if (next && record.handover && (record.handover.window || record.handover.manager))
           await this.deps.reattach(next, record.handover, record.id).catch(() => undefined);
       } catch (error) {
         result.failed++;
         result.errors.push((error as Error).message);
+      } finally {
+        this.current = null;
       }
     }
     return result;
+  }
+
+  /** This launch is a moved session being woken back by `restore` (it skips the launch checks). */
+  restores(target: { provider: string; nativeId?: string }) {
+    const r = this.current;
+    return this.waking && !!r && r.provider === target.provider && r.nativeId === target.nativeId;
   }
 }
