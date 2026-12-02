@@ -236,7 +236,7 @@ export const pendingCheck =
       pending: pending(),
     });
 
-const SEVERITY: Record<DuplicateCheck['state'], number> = {
+export const SEVERITY: Record<DuplicateCheck['state'], number> = {
   none: 0,
   unknown: 1,
   open: 2,
@@ -266,6 +266,8 @@ export class DuplicateLaunchError extends Error {
 export async function confirmLaunch(
   check: ((fresh: boolean) => Promise<DuplicateCheck>) | undefined,
   confirm: (check: DuplicateCheck) => Promise<boolean>,
+  /** Told the check the person accepted (what a later recheck is held to). */
+  accepted?: (check: DuplicateCheck) => void,
 ): Promise<boolean> {
   if (!check) return confirm({ state: 'none' });
   const before = await check(true);
@@ -274,6 +276,7 @@ export async function confirmLaunch(
   const after = await check(true);
   if (after.state === 'running' || SEVERITY[after.state] > SEVERITY[before.state])
     throw new DuplicateLaunchError(after);
+  accepted?.(before);
   return true;
 }
 

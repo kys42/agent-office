@@ -365,6 +365,30 @@ test('shutdown ends every live session and every client', async () => {
   assert.equal(fake.idleExits, 1);
 });
 
+test('a conditional shutdown (#458) refuses another daemon and any session not planned', async () => {
+  const fake = fakeTermHost({ killGraceMs: 30 });
+  const { client } = await fake.connect();
+  await client.create({ id: 'a', argv: ['/bin/sh'], cwd: '/', cols: 80, rows: 10 });
+  await client.create({ id: 'b', argv: ['/bin/sh'], cwd: '/', cols: 80, rows: 10 });
+  const refused = (e: TermHostError) => e.code === 'refused';
+  await assert.rejects(client.shutdown({ pid: process.pid + 1, allow: ['a', 'b'] }), refused);
+  // `b` started after the plan: nothing ends.
+  await assert.rejects(client.shutdown({ pid: process.pid, allow: ['a'] }), refused);
+  assert.equal((await client.list()).total.live, 2);
+  assert.equal(fake.idleExits, 0);
+  const closed = new Promise<void>((r) => client.onClose(r));
+  setTimeout(() => fake.ptys.forEach((p) => p.exit(0, 1)), 10);
+  const stopping = client.shutdown({ pid: process.pid, allow: ['a', 'b'] });
+  // Accepted: nothing new starts in the moment before the teardown.
+  await assert.rejects(
+    client.create({ id: 'c', argv: ['/bin/sh'], cwd: '/', cols: 80, rows: 10 }),
+    (e: TermHostError) => e.code === 'unavailable',
+  );
+  await stopping;
+  await closed;
+  assert.equal(fake.idleExits, 1);
+});
+
 test('create validates its input and refuses duplicates', async () => {
   const fake = fakeTermHost();
   const { client } = await fake.connect();

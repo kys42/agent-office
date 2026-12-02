@@ -1,6 +1,7 @@
 import { Notification } from 'electron';
 import type { Snapshot } from '../src/shared/types.js';
 import {
+  notifyPreferences,
   colleagueResolver,
   flushNotifications,
   notifyReady,
@@ -18,6 +19,18 @@ export interface RecordedNotification extends NotifyItem {
   click: () => void;
 }
 
+/** News of the app itself (the built-in terminal's daemon, #458), not of a colleague. */
+export interface AppNotice {
+  /** Says the same thing again replaces nothing: one key is shown once per this long. */
+  key: string;
+  title: string;
+  body: string;
+  click?: () => void;
+}
+
+/** The same app notice is not shown again within this long. */
+const APP_NOTICE_GAP_MS = 10 * 60_000;
+
 /**
  * OS notifications (#229) through Electron's Notification (macOS Notification Center, Windows
  * toasts). It watches every office the main process hands its windows; `notify-plan` decides
@@ -33,6 +46,7 @@ export class Notifier {
   private timer: ReturnType<typeof setTimeout> | undefined;
   // Electron drops a notification's click handler once nothing references it.
   private live = new Set<Notification>();
+  private appShown = new Map<string, number>();
   readonly recorded: RecordedNotification[] = [];
 
   constructor(
@@ -86,8 +100,33 @@ export class Notifier {
     next.show.forEach((item) => this.show(item));
   }
 
-  private show(item: NotifyItem) {
-    const click = () => this.options.open(item.sessionId);
+  /**
+   * An app notice: shown like an error (Settings › 알림 › calls and errors), at most once per
+   * key in a while. It carries no screen content: callers say what happened, never what a
+   * terminal showed.
+   */
+  app(notice: AppNotice) {
+    if (!notifyPreferences(this.latest?.preferences).calls) return;
+    const now = Date.now();
+    const last = this.appShown.get(notice.key);
+    if (last !== undefined && now - last < APP_NOTICE_GAP_MS) return;
+    this.appShown.set(notice.key, now);
+    this.show(
+      {
+        key: `app:${notice.key}`,
+        kind: 'error',
+        title: notice.title,
+        body: notice.body,
+        silent: !notifyPreferences(this.latest?.preferences).sound,
+        count: 1,
+        finals: 0,
+      },
+      notice.click,
+    );
+  }
+
+  private show(item: NotifyItem, onClick?: () => void) {
+    const click = onClick ?? (() => this.options.open(item.sessionId));
     if (this.options.record) {
       this.recorded.push({ ...item, click });
       return;

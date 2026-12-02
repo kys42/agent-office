@@ -29,6 +29,7 @@ import { terminal } from './terminal';
 import { prompts } from './prompts';
 import { launchSheet } from './launchSheet';
 import { launch } from './launch';
+import { termDaemon } from './termDaemon';
 import { brief } from './brief';
 
 /** English is the source catalog: every other language must match its shape. */
@@ -64,6 +65,7 @@ export const en = {
   guide,
   launchSheet,
   launch,
+  termDaemon,
   brief,
 };
 

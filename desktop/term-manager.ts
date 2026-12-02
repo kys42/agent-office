@@ -50,7 +50,7 @@ export class TermManagerWindow extends PopupWindows<null> {
    * Opens the manager beside `anchor` (or brings it forward). With a session, it is chosen and
    * the window, if already open, is told to switch to it.
    */
-  show(anchor: Rect, target?: TermTarget, options?: { float?: boolean }) {
+  show(anchor: Rect, target?: TermTarget, options?: { float?: boolean; inactive?: boolean }) {
     if (!this.has(KEY)) this.chosen = null;
     if (target) this.chosen = target;
     const how = this.open(KEY, null, anchor, options);

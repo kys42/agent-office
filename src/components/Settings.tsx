@@ -12,10 +12,12 @@ import { AppHealth } from './AppHealth';
 import { BriefSettings } from './BriefSettings';
 import { BuiltinTerminals } from './BuiltinTerminals';
 import { BUILTIN_SLEEP_MINUTES, builtinSleepMinutes } from '../shared/term-list';
+import { daemonUpdateMode } from '../shared/term-daemon';
 import { petLook, PET_CHARACTERS, PET_ACCESSORIES } from '../shared/pets';
 import {
   ShieldCheck,
   RotateCw,
+  RefreshCcw,
   Check,
   Eye,
   Pause,
@@ -729,6 +731,27 @@ export function Settings({
                       {s.builtinSleepAfter(minutes)}
                     </option>
                   ))}
+                </select>
+              </div>
+            )}
+          {terminalSend !== undefined &&
+            !isWindows &&
+            snapshot.preferences?.builtinTerminal === true && (
+              <div className="setting-row" data-setting="builtin-terminal-daemon-update">
+                <RefreshCcw size={18} />
+                <div>
+                  <b>{t.termDaemon.mode}</b>
+                  <p>{t.termDaemon.modeHint}</p>
+                </div>
+                <select
+                  aria-label={t.termDaemon.mode}
+                  value={daemonUpdateMode(snapshot.preferences?.builtinTerminalDaemonUpdate)}
+                  onChange={(e) =>
+                    onPrefs({ builtinTerminalDaemonUpdate: daemonUpdateMode(e.target.value) })
+                  }
+                >
+                  <option value="auto">{t.termDaemon.modeAuto}</option>
+                  <option value="ask">{t.termDaemon.modeAsk}</option>
                 </select>
               </div>
             )}

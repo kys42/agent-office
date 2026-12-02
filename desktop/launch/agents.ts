@@ -71,6 +71,11 @@ export interface AgentLauncher {
    * as the built-in terminal does): its name, a Windows `.exe`, an installer's versioned file.
    */
   isCli?(file: string): boolean;
+  /**
+   * What the agent prints when it ends to be started again (it updated itself): its last
+   * screen matching one of these means 업데이트 후 다시 시작 필요 (#458).
+   */
+  restartAsked?: RegExp[];
   words(launch: AgentLaunch, flags: string[]): string[];
 }
 
@@ -83,6 +88,24 @@ export const agentRuns = (provider: string, file: string): boolean =>
 /** Whether `file` is any known agent's own CLI (a wrapper's real binary, for one). */
 export const anyAgentCli = (file: string): boolean =>
   Object.keys(AGENT_LAUNCH).some((provider) => agentRuns(provider, file));
+
+/** The agent whose own CLI `file` is (null: none the office knows). */
+export const agentOf = (file: string): Provider | null =>
+  (Object.keys(AGENT_LAUNCH) as Provider[]).find((p) => agentRuns(p, file)) ?? null;
+
+/**
+ * Whether an ended agent asked to be started again (its last screen, `AgentLauncher.restartAsked`):
+ * pure, per agent, never for a program the office does not know.
+ */
+export const agentAskedRestart = (provider: string | null, lines: readonly string[]): boolean => {
+  const patterns = provider
+    ? (AGENT_LAUNCH as Partial<Record<string, AgentLauncher>>)[provider]?.restartAsked
+    : undefined;
+  if (!patterns?.length) return false;
+  // The last stretch only: an old notice far up the history is not why it ended.
+  const tail = lines.slice(-12).join('\n');
+  return patterns.some((re) => re.test(tail));
+};
 
 /** Whether a running agent was started without permission prompts (its own skip flag). */
 export const agentSkips = (provider: string, argv: readonly string[]): boolean => {
@@ -111,6 +134,8 @@ export const AGENT_LAUNCH: Record<Provider, AgentLauncher> = {
       builtin: [{ words: ['--teammate-mode', 'in-process'], since: '2.1.16' }],
     },
     newSessionId: () => randomUUID(),
+    // Its updater: "Restart to update", "restart Claude Code to apply the update".
+    restartAsked: [/\brestart to (update|apply)\b/i, /\brestart claude( code)? to (use|apply)\b/i],
     // `claude`, `claude.exe`, or the native installer's `…/claude/versions/<version>`.
     isCli: (file) =>
       /^claude(\.exe)?$/i.test(baseName(file)) ||
@@ -126,6 +151,8 @@ export const AGENT_LAUNCH: Record<Provider, AgentLauncher> = {
     refusal: () => '',
     home: 'CODEX_HOME',
     skipFlag: '--dangerously-bypass-approvals-and-sandbox',
+    // Its self-update: "Update ran successfully! Please restart Codex."
+    restartAsked: [/\bplease restart codex\b/i, /\brestart codex to (use|apply|finish)\b/i],
     // `codex`, `codex.exe`, or the npm package's platform binary (`codex-aarch64-apple-darwin`).
     isCli: (file) => /^codex(-[a-z0-9_]+(-[a-z0-9_]+)*)?(\.exe)?$/i.test(baseName(file)),
     // Codex takes the flags as options of its subcommand.

@@ -61,6 +61,8 @@ interface Entry<Target> {
   /** Take the person's focus once loaded (opened by a click, not in a quiet run). */
   steal: boolean;
   ready: boolean;
+  /** Shown without taking the keyboard (a view put back after a handover, #458). */
+  inactive?: boolean;
 }
 
 /**
@@ -116,9 +118,9 @@ export class PopupWindows<Target> {
   owns(sender: WebContents) {
     return !!this.entry(sender);
   }
-  /** Whether a window of this kind has the keyboard now. */
-  focused() {
-    return this.live().some((e) => e.window.isFocused());
+  /** Whether a window of this kind (or the one for `key`) has the keyboard now. */
+  focused(key?: string) {
+    return this.live().some((e) => (key === undefined || e.key === key) && e.window.isFocused());
   }
   private require(sender: WebContents) {
     const e = this.entry(sender);
@@ -136,7 +138,9 @@ export class PopupWindows<Target> {
 
   private present(e: Entry<Target>) {
     if (e.window.isDestroyed()) return;
-    if (quiet) {
+    if (quiet || e.inactive) {
+      e.inactive = false;
+      e.steal = false;
       e.window.showInactive();
       return;
     }
@@ -168,12 +172,18 @@ export class PopupWindows<Target> {
    * open (it stays where the person left it). `'reopened'` tells the caller it was already
    * there, so what it shows may need reading again (an output's file changed meanwhile).
    */
-  open(key: string, target: Target, anchor: Rect, { float = false } = {}): 'opened' | 'reopened' {
+  open(
+    key: string,
+    target: Target,
+    anchor: Rect,
+    { float = false, inactive = false } = {},
+  ): 'opened' | 'reopened' {
     const plan = popupOpenPlan(this.live(), key, this.kind.max);
     if ('focus' in plan) {
       const open = plan.focus;
       this.setFloat(open, popupReopenFloats(open.float, float));
-      open.steal = true;
+      open.steal = !inactive;
+      open.inactive = inactive;
       if (open.ready) this.present(open);
       return 'reopened';
     }
@@ -186,11 +196,11 @@ export class PopupWindows<Target> {
     );
     // Too many at once: the oldest one goes.
     plan.evict?.window.close();
-    this.create(key, target, bounds, float);
+    this.create(key, target, bounds, float, inactive);
     return 'opened';
   }
 
-  private create(key: string, target: Target, bounds: Rect, float: boolean) {
+  private create(key: string, target: Target, bounds: Rect, float: boolean, inactive = false) {
     const window = new BrowserWindow({
       ...bounds,
       show: false,
@@ -217,8 +227,9 @@ export class PopupWindows<Target> {
       target,
       float: false,
       placed: { width: bounds.width, height: bounds.height },
-      steal: true,
+      steal: !inactive,
       ready: false,
+      inactive,
     };
     this.entries.add(e);
     this.options.secure(window);

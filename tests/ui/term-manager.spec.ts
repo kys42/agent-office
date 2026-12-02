@@ -437,10 +437,12 @@ test('a row hides its own window or ends its session through main', async ({ pag
       ['ao-2', 'kill'],
       ['ao-2', 'open'],
     ]);
-  // An ended session cannot be ended again.
+  // An ended session cannot be ended again: it offers 이어서 다시 열기 (none known here) and 닫기.
   const ended = list(page).locator('li[data-term-session="ao-3"]');
   await ended.hover();
-  await expect(ended.getByRole('button', { name: '종료' })).toBeDisabled();
+  await expect(ended.getByRole('button', { name: '종료' })).toHaveCount(0);
+  await expect(ended.getByRole('button', { name: '이어서 다시 열기' })).toBeDisabled();
+  await expect(ended.getByRole('button', { name: '닫기' })).toBeEnabled();
 });
 
 test('an asleep session is dimmed with no memory; choosing it wakes it into a new session', async ({

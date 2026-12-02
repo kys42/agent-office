@@ -242,6 +242,20 @@ export interface BuiltinDestinationDeps {
    * stop at a prompt, such as trusting the folder, that only the screen shows).
    */
   opened?: (sessionId: string, target: LaunchTarget) => void;
+  /**
+   * Right before the session is created (#458): may hand the daemon over first (an earlier
+   * install's daemon cannot read protected folders), or throw to cancel with the reason.
+   * Answers a release, called once the session is created or failed (a handover waits for it),
+   * and whether it waited (a dialog, a handover): the last launch checks then run again.
+   */
+  preflight?: (target: LaunchTarget) => Promise<{ release: () => void; waited: boolean } | void>;
+  /**
+   * Why a session that ended right after it started ended, in the person's words (its last
+   * screen, classified; null when it cannot be told).
+   */
+  diagnose?: (sessionId: string) => Promise<string | null>;
+  /** A session was created for this launch (its id), right after the daemon answered. */
+  created?: (sessionId: string, target: LaunchTarget) => void;
 }
 
 /** What a built-in terminal launch starts: its session, and the command shown to confirm it. */
@@ -359,10 +373,23 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
     async start(t, context) {
       const plan = context.probe.detail as BuiltinPlan;
       context.authorized?.();
+      const pre = await deps.preflight?.(t);
+      const release = pre ? pre.release : undefined;
+      if (pre?.waited && context.recheck) {
+        try {
+          await context.recheck();
+        } catch (error) {
+          release?.();
+          throw error;
+        }
+      }
       let id: string;
       try {
         id = (await deps.terminals.create(plan.spec)).id;
+        // Which conversation runs in it, known right away (an ended session can resume it).
+        deps.created?.(id, t);
       } catch (error) {
+        release?.();
         // The request went out but the connection closed before the answer: it may have started.
         if (error instanceof TermHostError && error.code === 'closed') {
           context.hold();
@@ -374,15 +401,24 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
         }
         throw new Error(m().launch.builtinFailed((error as Error).message));
       }
+      release?.();
       // Gone right after starting: stopped at a prompt never finished (login, folder trust) or
       // failed. A look that fails proves nothing either way.
       await (deps.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(START_CHECK_MS);
       const now = await deps.terminals.sessions(true).catch(() => undefined);
-      if (now !== undefined && !now?.sessions.some((s) => s.id === id))
-        throw new Error(m().launch.builtinExited);
+      if (now !== undefined && !now?.sessions.some((s) => s.id === id)) {
+        // What it printed says why (a folder it could not read, a program not found).
+        const why = await deps.diagnose?.(id).catch(() => null);
+        throw new Error(why || m().launch.builtinExited);
+      }
       // A remote office's launch never brings anything to the front of this computer.
       if (!t.background) deps.opened?.(id, t);
-      return { state: 'launched', message: m().launch.builtinLaunched, command: plan.command };
+      return {
+        state: 'launched',
+        message: m().launch.builtinLaunched,
+        command: plan.command,
+        session: id,
+      };
     },
   };
 }

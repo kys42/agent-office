@@ -1,10 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, EyeOff, Moon, Power, SquareTerminal, Sunrise, Trash2, X } from 'lucide-react';
+import {
+  AppWindow,
+  EyeOff,
+  Moon,
+  Power,
+  RotateCcw,
+  SquareTerminal,
+  Sunrise,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n, useSharedLocale } from '../lib/i18n';
 import { isMac } from '../lib/platform';
 import { shortPath } from '../lib/format';
 import { OnTopButton, usePopupOnTop } from './WindowPin';
+import { TermDaemonStatus } from './TermDaemonStatus';
 import {
   BUILTIN_LIST_REFRESH_MS,
   formatBytes,
@@ -16,6 +27,7 @@ import {
   previewTargets,
   rowPreview,
   stepSelection,
+  nextSelection,
   TERM_MANAGER_PREVIEW_MS,
   termRowTitle,
   type BuiltinListing,
@@ -60,12 +72,17 @@ export function TermManagerWindow() {
   /** The session asked for last: a slower answer for an earlier one is dropped. */
   const wanted = useRef<string | null>(null);
   const previous = useRef(new Map<string, BuiltinSessionRow>());
+  /** The selected session as some list has had it (only then can it be said to have left). */
+  const seenSelected = useRef<string | null>(null);
   const hidden = !!listing?.hidden;
   const previewMode = listing?.preview ?? 'message';
   const sleepOn = !!listing?.sleep;
   const wakeOff = !!listing?.wakeOff;
   // Under project headings; ⌘1…9 and stepping follow the order drawn.
-  const groups = useMemo(() => groupRows(managerRows(listing)), [listing]);
+  const groups = useMemo(
+    () => groupRows(managerRows(listing, target?.session)),
+    [listing, target?.session],
+  );
   const rows = useMemo(() => groupedOrder(groups), [groups]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -137,6 +154,21 @@ export function TermManagerWindow() {
       off();
     };
   }, [service, choose]);
+
+  // The session shown left the list (the daemon dropped it, or it was closed): the next one.
+  useEffect(() => {
+    // Only a list the daemon answered says a session left (a failed one omits them all).
+    if (!listing || listing.error) return;
+    const current = selectedRef.current;
+    // Left only once a list had it: one chosen just now may not be in a list from before.
+    if (current && listing.sessions.some((r) => r.id === current)) seenSelected.current = current;
+    if (current && seenSelected.current !== current) return;
+    const next = nextSelection(rows, current, listing.sessions);
+    if (next === undefined) return;
+    wanted.current = null;
+    setTarget(null);
+    if (next) void choose(next);
+  }, [rows, listing, choose]);
 
   // Nothing chosen yet: the newest session.
   useEffect(() => {
@@ -214,6 +246,7 @@ export function TermManagerWindow() {
       e.preventDefault();
       e.stopPropagation();
       if ('close' in key) void term?.window('close').catch(() => window.close());
+      else if ('reopen' in key) reopenRef.current();
       else if ('select' in key) pickRef.current(rowsRef.current[key.select] ?? null);
       // Stepping passes over asleep rows: only an explicit choice wakes one.
       else
@@ -225,8 +258,30 @@ export function TermManagerWindow() {
           ),
         );
     };
+    // Enter on an ended session (nothing takes keys there any more): 이어서 다시 열기.
+    const onEnter = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing)
+        return;
+      // A focused control (a row, a button, a field) takes its own Enter.
+      // (The terminal's own key field is no such control: Enter there resumes.)
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('.xterm') &&
+        e.target.closest('button, a, input, textarea, select, [role="button"]')
+      )
+        return;
+      const row = rowsRef.current.find((r) => r.id === selectedRef.current);
+      if (!row?.exit) return;
+      e.preventDefault();
+      e.stopPropagation();
+      reopenRef.current();
+    };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onEnter, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onEnter, true);
+    };
   }, [choose, term]);
 
   // The page of a frameless dark window, like a terminal window's.
@@ -285,6 +340,13 @@ export function TermManagerWindow() {
   };
   const pickRef = useRef(pick);
   pickRef.current = pick;
+  /** ⌘R / Enter on the selected ended session: its conversation resumed (이어서 다시 열기). */
+  const reopenSelected = () => {
+    const row = rowsRef.current.find((r) => r.id === selectedRef.current);
+    if (row?.exit && row.reopen && !hidden) void act(row, 'reopen');
+  };
+  const reopenRef = useRef(reopenSelected);
+  reopenRef.current = reopenSelected;
 
   if (!service || !term)
     return (
@@ -327,6 +389,7 @@ export function TermManagerWindow() {
           <X size={13} />
         </button>
       </header>
+      <TermDaemonStatus health={listing?.health} variant="banner" onDone={() => void refresh()} />
       <div className="term-manager-body">
         <nav className="term-manager-list" aria-label={s.list}>
           {hidden && <p className="term-manager-hint">{s.hidden}</p>}
@@ -410,6 +473,16 @@ export function TermManagerWindow() {
                                 {ended ? s.ended : row.windowOpen ? s.windowOpen : s.background}
                               </span>
                             )}
+                            {ended && row.failed && (
+                              <span className="term-failed-badge" data-failed={row.failed}>
+                                {t.termDaemon.failure.badge}
+                              </span>
+                            )}
+                            {ended && row.restart && !row.failed && (
+                              <span className="term-restart-badge">
+                                {t.termDaemon.ended.restart}
+                              </span>
+                            )}
                             {!asleep && row.rss !== undefined && (
                               <span>{formatBytes(row.rss)}</span>
                             )}
@@ -446,6 +519,33 @@ export function TermManagerWindow() {
                                 onClick={() => void act(row, 'kill')}
                               >
                                 <Trash2 size={12} />
+                              </button>
+                            </>
+                          ) : ended ? (
+                            <>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={t.termDaemon.ended.reopen}
+                                title={
+                                  row.reopen
+                                    ? t.termDaemon.ended.reopenTitle
+                                    : t.termDaemon.ended.reopenOff
+                                }
+                                disabled={!row.reopen || hidden || !!acting}
+                                onClick={() => void act(row, 'reopen')}
+                              >
+                                <RotateCcw size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="mini-shell-btn icon"
+                                aria-label={t.termDaemon.ended.dismiss}
+                                title={t.termDaemon.ended.dismissTitle}
+                                disabled={!!acting}
+                                onClick={() => void act(row, 'dismiss')}
+                              >
+                                <X size={12} />
                               </button>
                             </>
                           ) : (
@@ -517,6 +617,17 @@ export function TermManagerWindow() {
                     : undefined;
                 })()}
                 onTitle={(title) => titleChanged(target.session, title)}
+                ended={(() => {
+                  const row = rows.find((r) => r.id === target.session);
+                  return row?.exit
+                    ? {
+                        reopen: !!row.reopen,
+                        restart: !!row.restart,
+                        onReopen: () => void act(row, 'reopen'),
+                        onDismiss: () => void act(row, 'dismiss'),
+                      }
+                    : undefined;
+                })()}
               />
             </Suspense>
           ) : (

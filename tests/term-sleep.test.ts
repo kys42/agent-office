@@ -10,6 +10,7 @@ import {
   processTree,
   resumableConversation,
   SLEEP_GRACE_MS,
+  SLEPT_MAX,
   SleepError,
   sleepBlock,
   SleepStore,
@@ -887,4 +888,83 @@ test('the last look reapplies both quiets to the wait as set now', async () => {
   armed = true;
   assert.deepEqual(await t.s.tick(), []);
   assert.deepEqual(t.killed, []);
+});
+
+test('a handover (#458) records where it showed and ends it; work is refused unless forced', async () => {
+  const t = sleeper();
+  // Shown in a window: a handover moves it all the same (the window follows it).
+  t.show(['ao-1']);
+  assert.equal(await t.s.handOver('ao-1', { window: true }), true);
+  assert.deepEqual(t.killed, ['ao-1']);
+  assert.deepEqual(t.s.asleep()[0].handover, { window: true });
+  const busy = sleeper({ status: 'work' });
+  await assert.rejects(
+    busy.s.handOver('ao-1', {}),
+    (e: unknown) => e instanceof SleepError && e.code === 'busy',
+  );
+  assert.deepEqual(busy.killed, []);
+  // Forced (the person agreed to interrupt it): resumed later all the same.
+  assert.equal(await busy.s.handOver('ao-1', {}, true), true);
+  assert.deepEqual(busy.killed, ['ao-1']);
+  assert.deepEqual(busy.s.asleep()[0].handover, {});
+  // Activity since it looked: refused, never ended.
+  const typing = sleeper({ onTrees: (x) => x.type('ao-1') });
+  await assert.rejects(
+    typing.s.handOver('ao-1', {}),
+    (e: unknown) => e instanceof SleepError && e.code === 'active',
+  );
+  assert.deepEqual(typing.killed, []);
+  // A shell cannot come back: refused even forced.
+  const shell = sleeper({ sessions: [stats({ id: 'ao-1', argv: ['/bin/zsh'] })] });
+  await assert.rejects(
+    shell.s.handOver('ao-1', {}, true),
+    (e: unknown) => e instanceof SleepError && e.code === 'unknown',
+  );
+});
+
+test('a handover looks at the quiet again: input since its plan keeps the session', async () => {
+  const t = sleeper();
+  // First seen now (the tracker counts that as activity): not quiet for a minute yet.
+  await assert.rejects(
+    t.s.handOver('ao-1', {}, false, 60_000),
+    (e: unknown) => e instanceof SleepError && e.code === 'active',
+  );
+  t.advance(2 * MIN);
+  assert.equal(await t.s.handOver('ao-1', {}, false, 60_000), true);
+});
+
+test('a handover ends nothing when its record could not be written', async () => {
+  const t = sleeper();
+  const failing = new TermSleeper({
+    ...(t.s as unknown as { deps: ConstructorParameters<typeof TermSleeper>[0] }).deps,
+    store: new SleepStore({
+      read: () => null,
+      write: () => {
+        throw new Error('disk full');
+      },
+    }),
+  });
+  await assert.rejects(failing.handOver('ao-1', {}), (e: unknown) => e instanceof SleepError);
+  assert.deepEqual(t.killed, []);
+});
+
+test('a handover record never pushes an asleep conversation out of the kept list', () => {
+  const store = new SleepStore(memoryFile());
+  const rec = (i: number, handover?: object): SleptSession => ({
+    id: `s${i}`,
+    provider: 'claude',
+    nativeId: `n${i}`,
+    cwd: '/w',
+    program: 'claude',
+    startedAt: 0,
+    at: i,
+    officeId: `o${i}`,
+    name: 'x',
+    ...(handover && { handover }),
+  });
+  for (let i = 0; i < SLEPT_MAX; i++) store.add(rec(i));
+  store.add(rec(1000, {}));
+  assert.equal(store.list().length, SLEPT_MAX + 1);
+  assert.ok(store.get('s0'), 'the oldest asleep record is kept');
+  assert.ok(store.get('s1000'));
 });

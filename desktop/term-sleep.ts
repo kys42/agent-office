@@ -313,6 +313,11 @@ export interface SleptSession {
    * Always written; a record from before it was kept (missing) wakes with prompts.
    */
   skipPermissions?: boolean;
+  /**
+   * Ended to move to a new terminal host daemon (#458, desktop/term-handover.ts), not for being
+   * idle: the handover wakes it once the new daemon runs, and shows it where it was shown.
+   */
+  handover?: { window?: boolean; manager?: boolean; focused?: boolean };
 }
 
 /** Longer than an end takes (SIGHUP, then SIGKILL after 3 s): a live session past it is awake. */
@@ -356,7 +361,9 @@ export function sleepFile(dataDir: string): SleepFile {
     write: (text) => {
       mkdirSync(dataDir, { recursive: true });
       const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, text, { mode: 0o600 });
+      // Flushed to disk before it replaces the file: a handover ends a session only after its
+      // record is surely kept (#458).
+      writeFileSync(tmp, text, { mode: 0o600, flush: true });
       renameSync(tmp, file);
     },
   };
@@ -382,11 +389,16 @@ export class SleepStore {
     return this.list().find((r) => r.id === id);
   }
 
-  add(record: SleptSession) {
-    const next = [...this.list().filter((r) => r.id !== record.id), record]
-      .sort((a, b) => a.at - b.at)
-      .slice(-SLEPT_MAX);
-    this.save(next);
+  /** Answers whether it was written to the file (it is kept in memory either way). */
+  add(record: SleptSession): boolean {
+    const all = [...this.list().filter((r) => r.id !== record.id), record].sort(
+      (a, b) => a.at - b.at,
+    );
+    // A handover's records are brief and must come back: never counted against the limit, and
+    // never the reason an older asleep conversation's record is dropped.
+    const moved = all.filter((r) => r.handover);
+    const asleep = all.filter((r) => !r.handover).slice(-SLEPT_MAX);
+    return this.save([...asleep, ...moved].sort((a, b) => a.at - b.at));
   }
 
   remove(id: string): boolean {
@@ -396,12 +408,14 @@ export class SleepStore {
     return true;
   }
 
-  private save(next: SleptSession[]) {
+  private save(next: SleptSession[]): boolean {
     this.records = next;
     try {
       this.file.write(JSON.stringify(next));
+      return true;
     } catch {
       /* kept in memory: the list still shows it until the app quits */
+      return false;
     }
   }
 }
@@ -492,6 +506,38 @@ export class TermSleeper {
 
   has(id: string) {
     return !!this.deps.store.get(id);
+  }
+
+  /**
+   * Every live session as the decision sees it, fresh (a handover's plan, #458); none when no
+   * daemon runs.
+   */
+  async look(): Promise<SleepCandidate[]> {
+    return (await this.candidates()).map((c) => c.candidate);
+  }
+
+  /**
+   * Ends a session to resume it in a new daemon (#458): recorded as asleep with `handover`, then
+   * ended. Without `force` the same checks as 지금 재우기 (at work or waiting, or activity since
+   * it looked, refuse it), and it must have been quiet for `quietMs` as seen now; with `force`
+   * (the person agreed to interrupt it) only a session that cannot be resumed is refused.
+   */
+  async handOver(
+    session: string,
+    view: NonNullable<SleptSession['handover']>,
+    force = false,
+    quietMs = 0,
+  ): Promise<boolean> {
+    const found = (await this.candidates(session))[0];
+    if (!found) throw new SleepError('gone');
+    if (!resumableConversation(found.candidate)) throw new SleepError('unknown');
+    if (!force) {
+      const block = sleepBlock(found.candidate, this.now(), 0, true);
+      if (block) throw new SleepError(block);
+      // Typed into or printed since the plan: as quiet as the plan asked, looked at again now.
+      if (this.now() - found.candidate.lastActivity < quietMs) throw new SleepError('active');
+    }
+    return this.put(found.stats, found.candidate, false, { handover: view }, force);
   }
 
   /**
@@ -603,6 +649,8 @@ export class TermSleeper {
     stats: SessionStats,
     candidate: SleepCandidate,
     auto = false,
+    extra: Partial<SleptSession> = {},
+    force = false,
   ): Promise<boolean> {
     const conversation = resumableConversation(candidate);
     // Being put to sleep already (the tick and a 지금 재우기, or two windows), or asleep: the
@@ -616,8 +664,8 @@ export class TermSleeper {
       if (!latest || latest.exit) return false;
       if (auto && !this.unchanged(stats, latest, candidate)) return false;
       // 지금 재우기 skips the wait and the window, never activity since it looked: said so.
-      if (!auto && counters(latest) !== counters(stats)) throw new SleepError('active');
-      return await this.record(stats, candidate, conversation);
+      if (!auto && !force && counters(latest) !== counters(stats)) throw new SleepError('active');
+      return await this.record(stats, candidate, conversation, extra);
     } finally {
       this.putting.delete(stats.id);
     }
@@ -644,8 +692,9 @@ export class TermSleeper {
     stats: SessionStats,
     candidate: SleepCandidate,
     conversation: SleepConversation,
+    extra: Partial<SleptSession> = {},
   ): Promise<boolean> {
-    this.deps.store.add({
+    const kept = this.deps.store.add({
       id: stats.id,
       provider: conversation.provider,
       nativeId: conversation.nativeId,
@@ -659,7 +708,14 @@ export class TermSleeper {
       ...(conversation.title && { title: conversation.title }),
       ...(conversation.project && { project: conversation.project }),
       skipPermissions: agentSkips(conversation.provider, stats.argv),
+      ...extra,
     });
+    // A handover's record must survive the app (it is what brings the session back): not
+    // written, nothing is ended.
+    if (extra.handover && !kept) {
+      this.deps.store.remove(stats.id);
+      throw new SleepError('unknown', 'record not kept');
+    }
     let killed = false;
     try {
       killed = await this.deps.kill(stats.id);
