@@ -62,7 +62,14 @@ import { parseTermCommand, validTermInput } from '../src/shared/term-view.js';
 import { DaemonControl, HEALTH_TICK_MS, daemonPids, type Ask } from './term-daemon-control.js';
 import { parseDaemonAction } from '../src/shared/term-daemon.js';
 import { quickExit } from '../src/shared/term-failure.js';
-import { agentAskedRestart, agentOf, agentRefusal, agentSkips } from './launch/agents.js';
+import {
+  agentAskedRestart,
+  agentBin,
+  agentOf,
+  agentRefusal,
+  agentSkips,
+  agentWords,
+} from './launch/agents.js';
 import { buildDetails } from '../src/shared/app-health.js';
 import { ReaderWindows } from './reader-windows.js';
 import {
@@ -179,6 +186,7 @@ import {
   submitTerminalDraft,
   terminalTarget,
   TerminalInputError,
+  type LiveTerminal,
   type TerminalHost,
   type TerminalLookup,
 } from './terminals.js';
@@ -189,6 +197,7 @@ import {
   sendToCodex,
 } from './codex-send.js';
 import { findCodexTerminal, lookupCodexTerminal } from './codex-focus.js';
+import { findAgyTerminal, lookupAgyTerminal } from './agy-terminal.js';
 import { composerFor } from './composer/index.js';
 import { renameSession } from './session-rename.js';
 import { sessionRenameFor } from '../src/shared/session-rename.js';
@@ -1144,10 +1153,30 @@ function setupMiniShell() {
  * Each provider's own lookup of where its live conversation runs (its adapter), for finding
  * which conversations run in a built-in session. A provider without one is never matched.
  */
-const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocator>> => ({
-  claude: (nativeId) => locateTerminal(nativeId, { fresh }),
-  codex: (nativeId) => findCodexTerminal(nativeId, { fresh }),
-});
+const hostLocators: Partial<
+  Record<Provider, (nativeId: string, fresh: boolean) => Promise<{ host: TerminalHost } | null>>
+> = {
+  claude: (nativeId, fresh) => locateTerminal(nativeId, { fresh }),
+  codex: (nativeId, fresh) => findCodexTerminal(nativeId, { fresh }),
+  antigravity: (nativeId, fresh) => findAgyTerminal(nativeId, { fresh }),
+};
+const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocator>> =>
+  Object.fromEntries(
+    Object.entries(hostLocators).map(([provider, locate]) => [
+      provider,
+      (nativeId: string) => locate!(nativeId, fresh),
+    ]),
+  );
+/**
+ * The live terminal a follow-up is typed into, per agent (its adapter's lookup). Codex takes
+ * follow-ups through its queue instead, so it has none here.
+ */
+const typedTerminals: Partial<
+  Record<Provider, (nativeId: string, fresh: boolean) => Promise<TerminalLookup<LiveTerminal>>>
+> = {
+  claude: (nativeId, fresh) => lookupTerminal(nativeId, { fresh }),
+  antigravity: (nativeId, fresh) => lookupAgyTerminal(nativeId, { fresh }),
+};
 /**
  * The built-in terminal's windows (#401, docs/development/TERM-HOST.md): each shows one session
  * main chose (a jump, a launch), attached through a connection of its own only while it is shown.
@@ -2710,8 +2739,10 @@ function setupIPC() {
     if (!known) throw new Error(m().server.store.notFound);
     return known;
   };
-  const live = (known: SessionIdentity, fresh = false) =>
-    known.provider === 'claude' ? locateTerminal(known.nativeId, { fresh }) : null;
+  const live = async (known: SessionIdentity, fresh = false) => {
+    const lookup = await typedTerminals[known.provider]?.(known.nativeId, fresh);
+    return lookup?.kind === 'found' ? lookup.terminal : null;
+  };
   /** Why `live` found no terminal, when the agent's records can tell (else the generic note). */
   const noTerminal = async (known: SessionIdentity) =>
     (known.provider === 'claude'
@@ -2743,11 +2774,10 @@ function setupIPC() {
     known: SessionIdentity,
     fresh = false,
   ): Promise<TerminalLookup<{ host: TerminalHost }>> =>
-    known.provider === 'claude'
-      ? lookupTerminal(known.nativeId, { fresh })
-      : known.provider === 'codex'
-        ? lookupCodexTerminal(known.nativeId, { fresh })
-        : Promise.resolve({ kind: 'none' });
+    known.provider === 'codex'
+      ? lookupCodexTerminal(known.nativeId, { fresh })
+      : (typedTerminals[known.provider]?.(known.nativeId, fresh) ??
+        Promise.resolve({ kind: 'none' }));
   const sendTargets = async (ids: unknown, focus = true) => {
     if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => typeof id !== 'string'))
       throw new Error(m().desktop.badRequest);
@@ -2765,10 +2795,11 @@ function setupIPC() {
           const unknown = { kind: 'unknown' } as const;
           if (known.provider !== 'codex') {
             const lookup =
-              known.provider === 'claude'
-                ? await lookupTerminal(known.nativeId).catch(() => unknown)
-                : ({ kind: 'none' } as const);
-            if (lookup.kind === 'found') return [id, terminalTarget(lookup.terminal)] as const;
+              (await typedTerminals[known.provider]?.(known.nativeId, false).catch(
+                () => unknown,
+              )) ?? ({ kind: 'none' } as const);
+            if (lookup.kind === 'found')
+              return [id, terminalTarget(lookup.terminal, composerFor(known.provider))] as const;
             const tab = lookup.kind === 'none' ? await orcaTab(sessions.get(id)) : null;
             return [id, tab ? orcaTabTarget(tab) : null] as const;
           }
@@ -2805,16 +2836,13 @@ function setupIPC() {
         s.cwd &&
         cwd &&
         path.resolve(s.cwd) === path.resolve(cwd) &&
-        ['claude', 'codex'].includes(s.provider),
+        !!hostLocators[s.provider],
     );
     const connections: NonNullable<import('../src/shared/types.js').TmuxResumeInfo['connections']> =
       [];
     const seenTmux = new Set<string>();
     for (const s of candidates) {
-      const terminal =
-        s.provider === 'claude'
-          ? await locateTerminal(s.nativeId, { fresh: true })
-          : await findCodexTerminal(s.nativeId, { fresh: true });
+      const terminal = await hostLocators[s.provider]!(s.nativeId, true);
       if (terminal) {
         connections.push({ id: s.id, name: s.alias || s.title, label: hostName(terminal.host) });
         if (terminal.host.kind === 'tmux') seenTmux.add(terminal.host.label.split(':')[0]);
@@ -2859,20 +2887,11 @@ function setupIPC() {
       if (!folders.size) return;
       const snapshot: Snapshot = await bridge.call('snapshot');
       for (const s of snapshot.sessions.filter(
-        (s) =>
-          !s.remote &&
-          s.cwd &&
-          folders.has(path.resolve(s.cwd)) &&
-          ['claude', 'codex'].includes(s.provider),
+        (s) => !s.remote && s.cwd && folders.has(path.resolve(s.cwd)) && !!hostLocators[s.provider],
       )) {
-        const terminal =
-          s.provider === 'claude'
-            ? await locateTerminal(s.nativeId)
-            : await findCodexTerminal(s.nativeId);
+        const terminal = await hostLocators[s.provider]!(s.nativeId, false);
         if (!terminal || terminal.host.kind !== 'tmux') continue;
-        await tmuxResume
-          .adopt(terminal.host, s.provider as 'claude' | 'codex', s.nativeId)
-          .catch(() => false);
+        await tmuxResume.adopt(terminal.host, s.provider, s.nativeId).catch(() => false);
         if (named.has(s.id)) continue;
         const alias = await tmuxResume.aliasFor(terminal.host, s.id).catch(() => null);
         if (!alias) continue;
@@ -3366,11 +3385,19 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
   const attach =
     s.provider === 'claude' ? await claudeAttachCommand(s.nativeId).catch(() => null) : null;
   if (attach) return { action: 'copy', text: attach };
+  // Otherwise the command that resumes it, where the office can start the agent at all.
+  const words = agentRefusal({ kind: 'resume', ...s })
+    ? null
+    : agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
   return {
     action: 'copy',
-    text:
-      s.provider === 'claude'
-        ? `claude --resume ${shellQuote(s.nativeId)}`
+    text: words
+      ? // The id quoted, as before (`claude --resume '<id>'`); the agent's own words as they are.
+        [agentBin(s.provider), ...words.map((w) => (w === s.nativeId ? shellQuote(w) : w))].join(
+          ' ',
+        )
+      : s.provider === 'antigravity'
+        ? m().launch.antigravityApp
         : m().desktop.openclawSession(s.nativeId),
   };
 }

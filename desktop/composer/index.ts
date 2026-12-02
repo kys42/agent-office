@@ -1,5 +1,6 @@
 import type { Provider } from '../../src/shared/types.js';
 import { claudeCodeComposer } from './claude-code.js';
+import { antigravityComposer } from './antigravity.js';
 import type { ComposerAdapter } from './types.js';
 
 export {
@@ -18,6 +19,7 @@ export {
 export { parseStyledScreen, sameWrapped, type Screen } from './screen.js';
 export { containsLines, mergeBackup } from './backup.js';
 export { draftView } from './preview.js';
+export { antigravityComposer, antigravityHolds, readAntigravityComposer } from './antigravity.js';
 export * from './types.js';
 
 /**
@@ -65,5 +67,6 @@ const NAMES: Record<Provider, string> = {
 export function composerFor(provider: Provider): ComposerAdapter {
   if (provider === 'claude') return claudeCodeComposer;
   if (provider === 'codex') return codexQueueComposer;
+  if (provider === 'antigravity') return antigravityComposer;
   return unsupportedComposer(NAMES[provider] ?? provider);
 }

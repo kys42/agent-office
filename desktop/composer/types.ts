@@ -184,6 +184,13 @@ export interface ComposerAdapter {
    * below it (a list there would take Enter out of sight). Absent: never.
    */
   typesIntoCut?(state: Extract<ComposerState, { kind: 'cut' }>, text: string): boolean;
+  /**
+   * Whether the box on `screen` holds exactly `text` as typed: the check after typing and right
+   * before Enter. Absent: Claude Code's box rules (`promptHolds`).
+   */
+  holds?(screen: Screen | null, text: string): boolean;
+  /** Whether `text` can be typed into this agent's box at all (absent: any text). */
+  accepts?(text: string): boolean;
 }
 
 /** Ready to type into: typing replaces a suggestion, and the box is otherwise empty. */

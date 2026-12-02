@@ -5,6 +5,7 @@ import type { HostPlace, HostWay } from './host-app.js';
 import type { PendingState } from './pending-launch.js';
 import type { SleepingLookup } from './orca-sleeping.js';
 import { codexThreadOnScreen } from './codex-focus.js';
+import { lookupAgyTerminal } from './agy-terminal.js';
 import type { TerminalLookup } from './terminal-host.js';
 import {
   claudeHolder,
@@ -96,9 +97,28 @@ export const codexLiveness: LivenessAdapter = {
   },
 };
 
+/**
+ * Antigravity `agy`: the interactive agy process naming the conversation
+ * (desktop/agy-terminal.ts). Several such processes, or one that could not be read, are
+ * unknown, never absent; as for Codex, only macOS terminals are read.
+ */
+export const antigravityLiveness: LivenessAdapter = {
+  async lookup(nativeId, fresh, deps) {
+    const live = await lookupAgyTerminal(nativeId, { fresh, deps });
+    if (live.kind === 'found') return { kind: 'found', terminal: placeOfHost(live.terminal.host) };
+    if (
+      live.kind === 'none' &&
+      ((deps as { platform?: string } | undefined)?.platform ?? process.platform) !== 'darwin'
+    )
+      return { kind: 'unknown' };
+    return live;
+  },
+};
+
 const ADAPTERS: Partial<Record<Provider, LivenessAdapter>> = {
   claude: claudeLiveness,
   codex: codexLiveness,
+  antigravity: antigravityLiveness,
 };
 /** An agent without an adapter can never be shown absent. */
 export const livenessFor = (provider: Provider): LivenessAdapter =>

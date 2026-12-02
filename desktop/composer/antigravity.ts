@@ -1,0 +1,155 @@
+import type { Screen } from './screen.js';
+import type { ComposerAdapter, ComposerState } from './types.js';
+
+/**
+ * The composer of Antigravity's `agy` CLI. Its rules are re-implemented from the screens Orca
+ * captured and the rules it ships for them (stablyai/orca ef7e03f, MIT:
+ * `src/main/runtime/agent-state-rules/antigravity.json`, `antigravity-text-composer.ts` and the
+ * PTY fixtures `src/main/runtime/__fixtures__/antigravity-*.txt`, agy 1.2.0–1.4.11). Not yet
+ * measured by this app (#464): until it is, anything but the exact idle box is refused.
+ *
+ * At rest the bottom of the screen is
+ *
+ *     ──────────────────── (a rule)
+ *     >                    (the caret row; or `> Plan mode: …`, the edit mode's hint)
+ *     ────────────────────
+ *     ? for shortcuts        Gemini 3.8 Flash · low
+ *
+ * agy 1.4 lists running background tasks (`● [14:12:56] sleep 900 running`) below the box,
+ * closed by one more rule above the hint row. Mid-turn the hint reads `esc to cancel`; a draft
+ * drops the hint and shows `> <text>`; menus and dialogs keep a `> ` on their highlighted row.
+ * So only the hint row proves the box is idle and empty, and nothing is typed unless it shows.
+ *
+ * What is never done here, all unmeasured: clearing a draft (agy's keys for it are unknown),
+ * images, multi-line text (agy collapses a multi-line paste and expands it over seconds) and
+ * answering its dialogs.
+ */
+
+const RULE = /^─{8,}$/;
+/** The caret row of an empty box: the caret alone, or the edit mode's hint (agy 1.2.7+). */
+const EMPTY_CARET = /^>$|^>\s+[a-z][a-z-]*\s+mode:\s/i;
+const HINT = /^\? for shortcuts/i;
+/** The slash palette's own hint row (`↑/↓ Navigate · enter Select · tab Complete`). */
+const PALETTE = /navigate\s*·\s*enter/i;
+const TASK = /^●\s+\[\d{1,2}:\d{2}:\d{2}\]\s+\S/;
+/** Words of agy's dialogs and menus, which also draw a `> ` row (Orca's list). */
+const DIALOG =
+  /do you trust|sign in|select a model|collect usage|choose a theme|press enter to continue/i;
+/** At most this many background task rows are read as such (more: not recognised). */
+const MAX_TASKS = 6;
+
+/** The screen's rows, trailing blank rows (tmux pads to the pane's height) left out. */
+function rows(screen: Screen): string[] {
+  const lines = screen.text.split('\n').map((line) => line.replace(/\s+$/, ''));
+  while (lines.length && !lines.at(-1)) lines.pop();
+  return lines;
+}
+
+/** The box: the rows between its two rules, and the row after it (hint, task, footer). */
+interface Box {
+  /** Row indexes of the two rules. */
+  top: number;
+  bottom: number;
+  /** The rows between them, trimmed. */
+  inside: string[];
+  /** The rows below the box, trimmed. */
+  below: string[];
+  width: number;
+}
+
+/**
+ * The last box drawn at the bottom of the screen: two rules with the caret row right after the
+ * first. Null when the bottom of the screen is anything else.
+ */
+function lastBox(lines: string[]): Box | null {
+  // The box sits within the last rows: at most its footer, the task list and its rule below.
+  const from = Math.max(0, lines.length - (MAX_TASKS + 16));
+  for (let top = lines.length - 3; top >= from; top--) {
+    if (!RULE.test(lines[top].trim()) || !lines[top + 1]?.trim().startsWith('>')) continue;
+    let bottom = top + 2;
+    while (bottom < lines.length && !RULE.test(lines[bottom].trim())) bottom++;
+    if (bottom >= lines.length) return null;
+    return {
+      top,
+      bottom,
+      inside: lines.slice(top + 1, bottom).map((line) => line.trim()),
+      below: lines.slice(bottom + 1).map((line) => line.trim()),
+      width: lines[top].trim().length,
+    };
+  }
+  return null;
+}
+
+/** The box is empty and agy at rest: the hint row right below it, or below its task list. */
+function idle(box: Box): boolean {
+  if (box.inside.length !== 1 || !EMPTY_CARET.test(box.inside[0])) return false;
+  const below = box.below.filter(Boolean);
+  if (below.length === 1) return HINT.test(below[0]);
+  // Background tasks: one to six task rows, a rule, then the hint (the last rows on screen).
+  const tasks = below.slice(0, -2);
+  return (
+    tasks.length >= 1 &&
+    tasks.length <= MAX_TASKS &&
+    tasks.every((row) => TASK.test(row)) &&
+    RULE.test(below.at(-2)!) &&
+    HINT.test(below.at(-1)!)
+  );
+}
+
+/** What the screen shows of agy's composer (see the rules above). */
+export function readAntigravityComposer(screen: Screen | null): ComposerState {
+  if (!screen) return { kind: 'unreadable' };
+  // A composer reported apart (Orca's `draft`) holding anything is text in the box.
+  if (typeof screen.composer === 'string' && screen.composer.trim())
+    return { kind: 'draft', text: screen.composer, whole: false };
+  const lines = rows(screen);
+  const box = lastBox(lines);
+  if (!box) return { kind: 'closed' };
+  // A dialog drawn above an older box keeps its words on screen.
+  if (DIALOG.test(lines.slice(Math.max(0, box.top - 12)).join('\n'))) return { kind: 'closed' };
+  if (idle(box)) return { kind: 'empty' };
+  // Text after the caret that is no mode hint, with no hint row: someone's draft. It is never
+  // cleared (canClear is off), so a send stops there and the person is told.
+  const typed = box.inside[0].replace(/^>\s?/, '');
+  // The slash palette lists commands under a `> /…` row: a menu, not a box to type into.
+  if (typed.startsWith('/') || box.below.some((row) => PALETTE.test(row)))
+    return { kind: 'closed' };
+  if (typed && !EMPTY_CARET.test(box.inside[0]) && !box.below.some((row) => HINT.test(row)))
+    return { kind: 'draft', text: [typed, ...box.inside.slice(1)].join('\n'), whole: false };
+  // Mid-turn (`esc to cancel`), a palette or anything else: not ready for typing.
+  return { kind: 'closed' };
+}
+
+const squash = (text: string) => text.replace(/\s+/g, '');
+
+/**
+ * The box holds exactly `text` as typed: its rows after the caret, wrapped or not, are the
+ * text and nothing else (whitespace aside, which wrapping moves). The hint row is gone then.
+ */
+export function antigravityHolds(screen: Screen | null, text: string): boolean {
+  if (!screen || !text.trim()) return false;
+  const box = lastBox(rows(screen));
+  if (!box || !box.inside[0].startsWith('>')) return false;
+  const shown = [box.inside[0].replace(/^>\s?/, ''), ...box.inside.slice(1)].join(' ');
+  return squash(shown) === squash(text) && !EMPTY_CARET.test(box.inside[0]);
+}
+
+export const antigravityComposer: ComposerAdapter = {
+  agent: 'Antigravity',
+  capabilities: () => ({
+    delivery: 'terminal',
+    canInspect: true,
+    canDetectSuggestion: false,
+    canClear: false,
+  }),
+  inspect: async (host) => readAntigravityComposer(await host.read()),
+  // Never cleared: agy's keys for emptying its box were not measured.
+  clear: async (host) => ({
+    status: 'failed',
+    state: readAntigravityComposer(await host.read()),
+  }),
+  holds: (screen, text) => antigravityHolds(screen, text),
+  // One line only: a multi-line paste is collapsed and expanded by agy over seconds (Orca
+  // tui-agent-config.ts), which the check before Enter cannot follow.
+  accepts: (text) => !/[\r\n]/.test(text),
+};
