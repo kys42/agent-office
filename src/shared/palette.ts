@@ -60,3 +60,19 @@ export function paletteStep(active: number, delta: number, length: number) {
   if (length <= 0) return 0;
   return Math.min(length - 1, Math.max(0, active + delta));
 }
+
+/**
+ * The quick switch lists the office's colleagues (one per actor, as the dock draws them, so a
+ * choice opens the card the dock would), each dated by the latest activity of any run it stands
+ * for: a recent run behind a colleague shown for another of its runs still sorts it first.
+ */
+export function residentsByActivity(residents: readonly Session[], sessions: readonly Session[]) {
+  const at = new Map(sessions.map((s) => [s.id, s.updatedAt]));
+  return residents.map((r) => {
+    const latest = Math.max(
+      r.updatedAt,
+      ...(r.resident?.sessionIds ?? []).map((id) => at.get(id) ?? 0),
+    );
+    return latest === r.updatedAt ? r : { ...r, updatedAt: latest };
+  });
+}

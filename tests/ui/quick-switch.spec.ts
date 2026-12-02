@@ -88,9 +88,12 @@ test('Quick switch filters as ⌘K does and closes on Esc', async ({ page }) => 
 test('Quick switch ignores Enter while Korean is still composing, and starts over on each open', async ({
   page,
 }) => {
-  await open(page, fixture());
+  const s = fixture();
+  await open(page, s);
   const box = page.getByRole('combobox');
-  await box.fill('ㄱ');
+  // A query with a match chosen: only the composition keeps Enter from opening it.
+  await box.fill(sessionName(s.sessions[2]));
+  await expect(page.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
   await box.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
   await page.waitForTimeout(150);
   expect(await calls(page)).toEqual([]);

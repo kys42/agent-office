@@ -272,7 +272,8 @@ else {
         !!shellWindows?.focused() ||
         !!termWindows?.focused() ||
         !!termManager?.focused() ||
-        !!readerWindows?.focused(),
+        !!readerWindows?.focused() ||
+        !!quickSwitch?.focused(),
       material: () => cardMaterial(delivery.latest),
     });
     app.on('before-quit', () => cards.dispose());
@@ -286,6 +287,11 @@ else {
       choose: (id) => {
         if (dockShown()) cards.reveal({ id, compose: true }, placeOf(dock!));
         else showMain(id);
+      },
+      // Settings (the page or its window) shows a binding another app holds.
+      changed: (status) => {
+        for (const w of [main, settingsWindow])
+          if (w && !w.isDestroyed()) w.webContents.send('office:quick-switch-status', status);
       },
     });
     app.on('will-quit', () => quickSwitch?.dispose());
@@ -365,6 +371,7 @@ else {
     // shells, and a reader closes like the in-page one does.
     const hidePopups = (s: Snapshot) => {
       if (!s.preferences?.privacy) return;
+      quickSwitch?.forget();
       shellWindows.closeAll();
       termWindows.closeAll();
       termManager.closeAll();
@@ -993,14 +1000,18 @@ const finite = (n: unknown, max = 100_000) =>
 function trusted(e: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>) {
   if (
     (![main?.webContents, dock?.webContents, settingsWindow?.webContents].includes(e.sender) &&
-      !cards.owns(e.sender) &&
-      !quickSwitch?.owns(e.sender)) ||
+      !cards.owns(e.sender)) ||
     e.senderFrame !== e.sender.mainFrame
   )
     throw new Error(m().desktop.untrustedWindow);
 }
 /** What a reader window may ask the service: the office it shows and the bookmark it reads. */
 const READER_CALLS = new Set(['snapshot', 'bookmarkById', 'outputPreview']);
+/** What the quick switch window may ask the service: the office and the records search (#466). */
+const SWITCH_CALLS = new Set(['snapshot', 'search']);
+/** The quick switch window, from its own top frame: only the few channels it uses. */
+const fromSwitch = (e: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>) =>
+  !!quickSwitch?.owns(e.sender) && e.senderFrame === e.sender.mainFrame;
 /**
  * The bookmark reader's IPC (its window, the office's reads, copying and opening links) also
  * trusts the reader windows; nothing else does.
@@ -2099,14 +2110,16 @@ function setupIPC() {
   });
   // Whether this page's window is on screen right now (the page also hears each change).
   ipcMain.handle('office:visible', (e) => {
-    trustedReader(e);
+    if (!fromSwitch(e)) trustedReader(e);
     const w = BrowserWindow.fromWebContents(e.sender);
     return w ? onScreen(w) : true;
   });
   ipcMain.handle('office:call', async (e, method, args) => {
     if (readerWindows.owns(e.sender) && !READER_CALLS.has(method))
       throw new Error(m().desktop.untrustedWindow);
-    trustedReader(e);
+    if (quickSwitch?.owns(e.sender)) {
+      if (!fromSwitch(e) || !SWITCH_CALLS.has(method)) throw new Error(m().desktop.untrustedWindow);
+    } else trustedReader(e);
     if (
       typeof method !== 'string' ||
       [
@@ -2171,13 +2184,15 @@ function setupIPC() {
     else throw new Error(m().desktop.badRequest);
   });
   ipcMain.handle('office:quick-switch', (e, action: unknown, id: unknown) => {
-    trusted(e);
     if (!quickSwitch) throw new Error(m().desktop.badRequest);
-    if (action === 'status') return quickSwitch.status();
-    // ⌘K inside the dock or a card window.
-    if (action === 'open') return void quickSwitch.open();
-    // Only the switch window closes itself or picks a session.
-    if (!quickSwitch.owns(e.sender)) throw new Error(m().desktop.untrustedWindow);
+    // Only the switch window closes itself or picks a session; nothing else of the app's.
+    if (!fromSwitch(e)) {
+      trusted(e);
+      if (action === 'status') return quickSwitch.status();
+      // ⌘K inside the dock or a card window.
+      if (action === 'open') return void quickSwitch.open();
+      throw new Error(m().desktop.untrustedWindow);
+    }
     if (action === 'close') return void quickSwitch.close();
     if (action === 'select' && typeof id === 'string' && id.length && id.length <= 400)
       return void quickSwitch.select(id);

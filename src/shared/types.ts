@@ -1448,6 +1448,8 @@ export interface OfficeAPI {
     select: (id: string) => Promise<void>;
     status: () => Promise<QuickSwitchStatus>;
     onOpen: (callback: () => void) => () => void;
+    /** The big office and the settings window: each change of the shortcut's registration. */
+    onStatus: (callback: (status: QuickSwitchStatus) => void) => () => void;
   };
   /** Desktop only. Browser previews switch the dock layout locally. */
   dock?: (action: DockAction) => Promise<void>;

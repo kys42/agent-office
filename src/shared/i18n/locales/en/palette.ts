@@ -24,12 +24,12 @@ export const palette = {
     search: 'Search sessions to switch to',
     placeholder: 'Teammate, project, a word you remember…',
     settingTitle: 'Quick switch shortcut',
-    settingHint: (keys: string) =>
-      `While the desk pet, desk row or floor is shown, ${keys} opens a session switcher from any app. Inside the dock or a card, ⌘K opens it too.`,
+    settingHint: (keys: string, inside: string) =>
+      `While the desk pet, desk row or floor is shown, ${keys} opens a session switcher from any app. Inside the dock or a card, ${inside} opens it too.`,
     toggle: 'Quick switch shortcut',
     record: 'Change',
     recording: 'Press the new keys…',
-    recordHint: 'Use at least one of ⌘, ⌃ or ⌥. Esc cancels.',
+    recordHint: (modifiers: string) => `Use at least one of ${modifiers}. Esc cancels.`,
     reset: 'Default',
     keysLabel: (keys: string) => `Shortcut: ${keys}`,
     taken: (keys: string) =>

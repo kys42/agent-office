@@ -45,20 +45,9 @@ export function DockCard() {
   const receivedTarget = useRef(false);
   const [opened, setOpened] = useState(0);
   const [conversation, setConversation] = useState(0);
-  // The quick switch chose this colleague (#466): the caret goes to the message box.
-  const [compose, setCompose] = useState(0);
-  useEffect(() => {
-    if (!compose) return;
-    let frame = 0;
-    const until = Date.now() + 2000;
-    const tryFocus = () => {
-      const box = document.querySelector<HTMLTextAreaElement>('.terminal-send textarea');
-      if (box && !box.disabled) return box.focus({ preventScroll: true });
-      if (Date.now() < until) frame = requestAnimationFrame(tryFocus);
-    };
-    tryFocus();
-    return () => cancelAnimationFrame(frame);
-  }, [compose]);
+  // The quick switch chose this colleague (#466): the caret goes to its message box once that
+  // box is there (a slow load too), and the request goes with the colleague it was made for.
+  const [compose, setCompose] = useState<{ id: string; n: number } | null>(null);
   const { reload } = send;
   const acceptTarget = useCallback(
     (next: CardTarget | null) => {
@@ -80,7 +69,7 @@ export function DockCard() {
       // A bookmark in the same card preserves notes and the pages already read.
       if (previous?.id !== next.id) setOpened((n) => n + 1);
       if (next.conversation) setConversation((n) => n + 1);
-      if (next.compose) setCompose((n) => n + 1);
+      setCompose((c) => (next.compose ? { id: next.id, n: (c?.n ?? 0) + 1 } : null));
       reload();
     },
     [reload],
@@ -157,6 +146,30 @@ export function DockCard() {
   }, []);
   const sessions = snapshot?.sessions ?? [];
   const session = target ? sessions.find((s) => s.id === target.id) : undefined;
+  useEffect(() => {
+    if (!compose || target?.id !== compose.id) return;
+    const take = () => {
+      const box = document.querySelector<HTMLTextAreaElement>('.terminal-send textarea');
+      if (!box || box.disabled) return false;
+      box.focus({ preventScroll: true });
+      setCompose(null);
+      return true;
+    };
+    if (take()) return;
+    const watch = new MutationObserver(() => {
+      if (take()) watch.disconnect();
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    // A colleague with no message box: the request lapses rather than waiting for the next one.
+    const lapse = setTimeout(() => {
+      watch.disconnect();
+      setCompose(null);
+    }, 10_000);
+    return () => {
+      watch.disconnect();
+      clearTimeout(lapse);
+    };
+  }, [compose, target?.id]);
   const prefs = snapshot?.preferences;
   const cardPin = readCardPin(windowState);
   const ownWindow = cardOwnWindow(cardPin);

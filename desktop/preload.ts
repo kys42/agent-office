@@ -235,6 +235,12 @@ const api: OfficeAPI = {
       ipcRenderer.on('office:quick-switch', f);
       return () => ipcRenderer.removeListener('office:quick-switch', f);
     },
+    onStatus: (cb) => {
+      const f = (_: unknown, status: import('../src/shared/types.js').QuickSwitchStatus) =>
+        cb(status);
+      ipcRenderer.on('office:quick-switch-status', f);
+      return () => ipcRenderer.removeListener('office:quick-switch-status', f);
+    },
   },
   dock: (action) => ipcRenderer.invoke('office:dock', action),
   dockLook: () => ipcRenderer.invoke('office:dock-look'),

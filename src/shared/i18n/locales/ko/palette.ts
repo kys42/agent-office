@@ -26,12 +26,12 @@ export const palette: Messages['palette'] = {
     search: '옮겨 갈 세션 찾기',
     placeholder: '동료 이름, 프로젝트, 기억하는 단어…',
     settingTitle: '빠른 세션 전환 단축키',
-    settingHint: (keys) =>
-      `데스크 펫·책상 줄·바닥을 띄워 둔 동안 어느 앱에서든 ${keys}로 세션 전환 창을 열어요. 데스크나 카드 안에서는 ⌘K로도 열려요.`,
+    settingHint: (keys, inside) =>
+      `데스크 펫·책상 줄·바닥을 띄워 둔 동안 어느 앱에서든 ${keys}로 세션 전환 창을 열어요. 데스크나 카드 안에서는 ${inside}로도 열려요.`,
     toggle: '빠른 세션 전환 단축키',
     record: '바꾸기',
     recording: '새 키를 누르세요…',
-    recordHint: '⌘·⌃·⌥ 중 하나 이상을 함께 누르세요. Esc는 취소예요.',
+    recordHint: (modifiers) => `${modifiers} 중 하나 이상을 함께 누르세요. Esc는 취소예요.`,
     reset: '기본값',
     keysLabel: (keys) => `단축키: ${keys}`,
     taken: (keys) =>

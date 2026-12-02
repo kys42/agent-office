@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoSnapshot } from '../src/lib/demo.js';
-import { paletteSessions, paletteStep, SWITCH_LIMIT } from '../src/shared/palette.js';
+import {
+  paletteSessions,
+  paletteStep,
+  residentsByActivity,
+  SWITCH_LIMIT,
+} from '../src/shared/palette.js';
 import {
   acceleratorFromKeys,
   acceleratorLabel,
@@ -78,6 +83,8 @@ test('shortcut strings parse, normalize and reject what would steal typing', () 
     'Hyper+K',
     'Alt+KK',
     'Cmd+CmdOrCtrl+K',
+    'constructor+K',
+    'toString+Alt+K',
     '',
   ])
     assert.equal(parseAccelerator(bad), null, bad);
@@ -141,4 +148,34 @@ test('the window opens centred across the display under the pointer, within its 
   });
   const small = quickSwitchBounds({ x: -800, y: 0, width: 500, height: 400 });
   assert.deepEqual(small, { x: -800, y: 0, width: 500, height: 400 });
+});
+
+test('a colleague is dated by the latest of the runs it stands for', () => {
+  const base = demoSnapshot().sessions[0];
+  const lead = {
+    ...base,
+    id: 'lead',
+    updatedAt: 10,
+    resident: { sessionIds: ['lead', 'old', 'new'] },
+  } as Session;
+  const solo = { ...base, id: 'solo', updatedAt: 20, resident: undefined } as Session;
+  const runs = [
+    lead,
+    solo,
+    { ...base, id: 'old', updatedAt: 5 },
+    { ...base, id: 'new', updatedAt: 30 },
+  ] as Session[];
+  const dated = residentsByActivity([lead, solo], runs);
+  assert.deepEqual(
+    dated.map((s) => [s.id, s.updatedAt]),
+    [
+      ['lead', 30],
+      ['solo', 20],
+    ],
+  );
+  assert.equal(dated[1], solo, 'unchanged colleagues are passed through');
+  assert.deepEqual(
+    paletteSessions(dated, [], '', false, 'recent').map((s) => s.id),
+    ['lead', 'solo'],
+  );
 });

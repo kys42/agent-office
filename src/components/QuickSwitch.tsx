@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { useOffice } from '../lib/useOffice';
+import { residentsByActivity } from '../shared/palette';
 import { CommandPalette } from './CommandPalette';
+import { PetAppearanceContext } from './PetAppearanceContext';
 
 /**
  * The quick switch window (`#switch`, #466): the big office's ⌘K palette on its own, opened by a
- * global shortcut while the dock is shown. It lists the sessions by their last activity; the one
+ * global shortcut while the dock is shown. It lists the colleagues by their last activity; the one
  * chosen opens as the dock would open it (its card, or the card already open brought forward).
  * The window is kept and reused: each open starts again with an empty search.
  */
 export function QuickSwitch() {
   const [toast, setToast] = useState('');
   const notify = useCallback((message: string) => setToast(message), []);
-  const { snapshot, model } = useOffice(false, notify);
+  // No desks drawn here: no usage limits read.
+  const { snapshot, model } = useOffice(false, notify, { quotas: false });
   const [round, setRound] = useState(0);
   useEffect(() => {
     document.body.classList.add('switch-mode');
@@ -27,12 +30,16 @@ export function QuickSwitch() {
     [],
   );
   const privacy = snapshot?.preferences.privacy ?? false;
+  const sessions = useMemo(
+    () => residentsByActivity(model.residents, snapshot?.sessions ?? []),
+    [model.residents, snapshot?.sessions],
+  );
   return (
-    <>
+    <PetAppearanceContext.Provider value={snapshot?.preferences.petAppearance}>
       <CommandPalette
         key={round}
         variant="switch"
-        sessions={model.residents}
+        sessions={sessions}
         notices={snapshot?.notices ?? []}
         actions={[]}
         demo={false}
@@ -45,6 +52,6 @@ export function QuickSwitch() {
           {toast}
         </div>
       )}
-    </>
+    </PetAppearanceContext.Provider>
   );
 }

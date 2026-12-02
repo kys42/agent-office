@@ -79,7 +79,8 @@ export function parseAccelerator(value: string) {
   if (!key) return null;
   const modifiers = new Set<Modifier>();
   for (const t of tokens) {
-    const m = MODIFIERS[t.toLowerCase()];
+    const name = t.toLowerCase();
+    const m = Object.hasOwn(MODIFIERS, name) ? MODIFIERS[name] : undefined;
     if (!m || modifiers.has(m)) return null;
     modifiers.add(m);
   }

@@ -30,9 +30,24 @@ export class QuickSwitchWindow {
       watch: (window: BrowserWindow) => void;
       /** The person chose a session: open it as the dock would. */
       choose: (id: string) => void;
+      /** Whether the shortcut is held changed (Settings shows a refused binding). */
+      changed?: (status: QuickSwitchStatus) => void;
     },
   ) {}
 
+  /** Focused now: a preview card it was opened from stays meanwhile (a companion window). */
+  focused() {
+    return !!this.window && !this.window.isDestroyed() && this.window.isFocused();
+  }
+  /**
+   * Screen content was hidden: a hidden switch window still draws the names it last had, and
+   * would show them for a moment on the next open. It goes; the next open loads it anew.
+   */
+  forget() {
+    clearTimeout(this.hideTimer);
+    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    this.window = null;
+  }
   owns(sender: WebContents) {
     return !!this.window && !this.window.isDestroyed() && this.window.webContents === sender;
   }
@@ -45,12 +60,24 @@ export class QuickSwitchWindow {
    * dock shown); registered again when the keys change, let go otherwise.
    */
   sync(setting: { enabled: boolean; keys: string }, dockShown: boolean) {
-    const keyChange = setting.keys !== this.setting.keys;
+    const before = JSON.stringify(this.status());
+    this.apply(setting, dockShown);
+    const after = this.status();
+    if (JSON.stringify(after) !== before) this.options.changed?.(after);
+  }
+  private apply(setting: { enabled: boolean; keys: string }, dockShown: boolean) {
+    if (setting.keys !== this.setting.keys) this.failed = null;
     this.setting = setting;
-    if (keyChange) this.failed = null;
-    const want = quickSwitchWanted(setting, dockShown);
+    // A quiet run (tests) never takes a key from the person's other apps.
+    const want = !quiet && quickSwitchWanted(setting, dockShown);
     if (this.registered && (!want || this.registered !== setting.keys)) this.unregister();
-    if (!want || this.registered || this.failed === setting.keys) return;
+    // Not wanted now: the next time it is (the dock back, the setting on again) tries again, the
+    // other app may have let the keys go meanwhile. Wanted, it is tried once, not each snapshot.
+    if (!want) {
+      this.failed = null;
+      return;
+    }
+    if (this.registered || this.failed === setting.keys) return;
     let ok = false;
     try {
       ok = globalShortcut.register(setting.keys, () => this.toggle());
