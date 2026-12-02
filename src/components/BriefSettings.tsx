@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { Preferences } from '../shared/types';
 import {
-  BRIEF_CONCURRENCY,
   BRIEF_DEFAULT_MODEL,
   BRIEF_ENGINES,
-  BRIEF_INTERVALS,
   BRIEF_SECTIONS,
+  averageInput,
   briefSettings,
   type BriefEngine,
   type BriefUsageSummary,
@@ -126,35 +125,9 @@ export function BriefSettings({
           </div>
           <div className="setting-row brief-row">
             <div>
-              <b>{s.interval}</b>
+              <b>{s.triggers}</b>
+              <p>{s.triggersHint}</p>
             </div>
-            <select
-              aria-label={s.interval}
-              value={resolved.minIntervalMs / 60_000}
-              onChange={(e) => void save({ minIntervalMinutes: Number(e.target.value) })}
-            >
-              {BRIEF_INTERVALS.map((n) => (
-                <option key={n} value={n}>
-                  {s.minutes(n)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="setting-row brief-row">
-            <div>
-              <b>{s.concurrency}</b>
-            </div>
-            <select
-              aria-label={s.concurrency}
-              value={resolved.concurrency}
-              onChange={(e) => void save({ concurrency: Number(e.target.value) })}
-            >
-              {BRIEF_CONCURRENCY.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
           </div>
           <fieldset className="brief-display">
             <legend>{s.display}</legend>
@@ -251,6 +224,7 @@ function BriefUsage({ stamp }: { stamp?: string }) {
       <th scope="row">{label}</th>
       <td>{s.runs(u.runs, u.failed)}</td>
       <td>{s.tokens(compact(u.inputTokens), compact(u.outputTokens))}</td>
+      <td>{u.runs ? s.avgInput(compact(averageInput(u))) : ''}</td>
       <td>
         {u.costUsd === null ? s.noCost : s.cost(u.costUsd.toFixed(u.costUsd < 1 ? 4 : 2))}
         {u.costUsd !== null && u.uncosted > 0 && <small> {s.partialCost(u.uncosted)}</small>}

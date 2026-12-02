@@ -60,6 +60,7 @@ import { projectKey, sessionName } from './shared/office';
 import { projectColor } from './shared/office-layout';
 import { messageExcerpt } from './shared/activity';
 import { Inspector } from './components/Inspector';
+import { BriefSide } from './components/SessionBrief';
 import { ZoneEditor } from './components/ZoneEditor';
 import { Memory } from './components/Memory';
 import { OutputsPage } from './components/Outputs';
@@ -1168,6 +1169,21 @@ export default function App() {
           )}
         </main>
         {current && (
+          // Session brief beta (#462): a side panel beside the card, over the office.
+          <BriefSide
+            key={`brief:${current.id}`}
+            session={current}
+            settings={prefs?.sessionBrief}
+            stamp={snapshot?.briefStamp}
+            demo={demo}
+            privacy={prefs?.privacy ?? false}
+            placement="beside"
+            outputStamp={outputStamp}
+            outputVisibility={outputVisibility}
+            notify={notify}
+          />
+        )}
+        {current && (
           <Inspector
             onPrefs={onPrefs}
             session={current}
@@ -1220,7 +1236,6 @@ export default function App() {
             showChatOutputs={prefs?.chatOutputs !== false}
             onOutputs={() => setView('outputs')}
             sessionBrief={prefs?.sessionBrief}
-            briefStamp={snapshot?.briefStamp}
           />
         )}
         {showUsage && (

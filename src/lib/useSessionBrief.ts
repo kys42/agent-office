@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '../shared/types';
-import type { BriefContent, BriefView } from '../shared/brief';
+import { applyBriefPatch, emptyBrief, type BriefView } from '../shared/brief';
 import { sessionName } from '../shared/office';
 import { m } from '../shared/i18n';
 import { api } from './api';
@@ -11,23 +11,31 @@ import { api } from './api';
  */
 export function demoBrief(s: Session, at = Date.now()): BriefView {
   const d = m().brief.demo;
-  const content: BriefContent = {
-    goal: sessionName(s),
-    scope: [s.project, ...d.scope],
-    status: s.activity?.text || s.action || d.status,
-    decisions: d.decisions,
-    nextSteps: d.nextSteps,
-    openQuestions: s.status === 'call' ? d.openQuestions : [],
-    files: s.cwd ? [`${s.cwd}/README.md`] : [],
-    links: ['https://github.com/kys42/agent-branch-office'],
-  };
+  const { doc } = applyBriefPatch(
+    emptyBrief(s.id),
+    {
+      goal: sessionName(s),
+      status: s.activity?.text || s.action || d.status,
+      add: {
+        questions: s.status === 'call' ? d.openQuestions : [],
+        nextSteps: d.nextSteps,
+        decisions: d.decisions,
+        scope: [s.project, ...d.scope],
+        files: s.cwd ? [`${s.cwd}/README.md`] : [],
+        links: ['https://github.com/kys42/agent-branch-office'],
+      },
+      update: [],
+      resolve: [],
+      remove: [],
+    },
+    { at },
+  );
   return {
     brief: {
-      sessionId: s.id,
-      content,
+      ...doc,
       updatedAt: at,
-      sourceEventId: s.activity?.eventId ?? '',
-      sourceAt: at,
+      lastEventId: s.activity?.eventId ?? '',
+      lastEventAt: at,
       engine: 'claude',
       model: 'haiku',
     },

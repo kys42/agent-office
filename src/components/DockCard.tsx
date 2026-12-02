@@ -7,6 +7,7 @@ import { useTerminalSend } from '../lib/useTerminalSend';
 import type { CardTarget, CardWindowState, ZoneRule } from '../shared/types';
 import type { BookmarkFocus } from '../shared/bookmarks';
 import { Inspector } from './Inspector';
+import { BriefSide } from './SessionBrief';
 import { useI18n } from '../lib/i18n';
 import { cardReadSettings } from '../shared/card-reads';
 import {
@@ -205,7 +206,6 @@ export function DockCard() {
           outputStamp={snapshot?.outputStamp ?? ''}
           outputVisibility={JSON.stringify([prefs?.excludedProjects, prefs?.enabledProviders])}
           sessionBrief={prefs?.sessionBrief}
-          briefStamp={snapshot?.briefStamp}
           onUnbookmark={unbookmark}
           onOpenBookmark={(b) =>
             select({ id: b.sessionId, bookmark: { eventId: b.eventId, at: b.at } })
@@ -219,7 +219,23 @@ export function DockCard() {
           onCardPin={(next) => void changeWindow(cardPinAction(next))}
           onPositionRemember={(on) => void changeWindow(on ? 'position-on' : 'position-off')}
         />
-      ) : (
+      ) : null}
+      {session && target && (
+        // Session brief beta (#462): a drawer over the card's left side, folded by default.
+        <BriefSide
+          key={`brief:${session.id}`}
+          session={session}
+          settings={prefs?.sessionBrief}
+          stamp={snapshot?.briefStamp}
+          demo={false}
+          privacy={prefs?.privacy ?? false}
+          placement="drawer"
+          outputStamp={snapshot?.outputStamp ?? ''}
+          outputVisibility={JSON.stringify([prefs?.excludedProjects, prefs?.enabledProviders])}
+          notify={notify}
+        />
+      )}
+      {!(session && target) && (
         <div className="dock-card-empty">
           <p>{snapshot ? t.dock.card.missing : t.dock.card.opening}</p>
           <button className="button subtle" onClick={close}>
