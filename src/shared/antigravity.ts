@@ -33,3 +33,13 @@ export function antigravitySurface(nativeId: string): AntigravitySurface {
 
 /** Only `agy` conversations are started, resumed or written to from the office. */
 export const antigravityReadOnly = (nativeId: string) => antigravitySurface(nativeId) !== 'cli';
+
+/**
+ * Agents whose conversations run in a terminal the office can start, resume and type into:
+ * Claude Code, Codex and Antigravity's `agy` (never its app or IDE). The screens ask this, never
+ * the provider names themselves.
+ */
+const TERMINAL_AGENTS = new Set(['claude', 'codex', 'antigravity']);
+export const runsInTerminal = (s: { provider: string; nativeId?: string }) =>
+  TERMINAL_AGENTS.has(s.provider) &&
+  !(s.provider === 'antigravity' && antigravityReadOnly(s.nativeId ?? ''));
