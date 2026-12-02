@@ -20,6 +20,10 @@ export const pets = {
       name: 'Code Cat',
       description: 'A thoughtful developer in glasses',
     },
+    calico: { name: 'Calico', description: 'A calico coder in a mint scarf' },
+    tux: { name: 'Tux', description: 'A sleepy pencil-carrying tuxedo cat' },
+    otter: { name: 'Key Otter', description: 'An otter holding a favorite keycap' },
+    bud: { name: 'Pip', description: 'A fluffy long-tailed tit with a leafy twig' },
     pebble: {
       name: 'Pebble',
       description: 'An easygoing little stone',
@@ -69,7 +73,7 @@ export const pets = {
   saving: 'Saving…',
   save: 'Save this look',
   settingsTitle: 'Your little colleagues',
-  newFriends: '5 new friends',
+  newFriends: '9 new friends',
   settingsHint:
     'Pick a default character for each tool. Customize one teammate from their work card.',
   changeCharacter: 'Change character',

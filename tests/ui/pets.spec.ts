@@ -80,11 +80,11 @@ test('Provider customization saves across reload and matches office, roster, lou
   await page.getByRole('button', { name: '연결과 설정', exact: true }).click();
   await page.getByRole('tab', { name: '모습' }).click();
   await page.getByRole('button', { name: 'Codex 캐릭터 꾸미기' }).click();
-  await page.getByRole('button', { name: '캐릭터 돌돌', exact: true }).click();
+  await page.getByRole('button', { name: '캐릭터 삼색냥', exact: true }).click();
   await page.getByRole('button', { name: '이 모습으로 저장' }).click();
   await page.getByRole('button', { name: '우리 사무실', exact: true }).click();
   await page.getByRole('tab', { name: /대기 라운지/ }).click();
-  await expect(page.locator('.rest-pet [data-asset-id="pet.pebble.v1"]')).toHaveCount(1);
+  await expect(page.locator('.rest-pet [data-asset-id="pet.calico.v1"]')).toHaveCount(1);
   for (const mode of ['row', 'floor']) {
     await page.goto(`/?demo&dock=${mode}#mini=${mode}`);
     await expect(page.locator('.desk-row .office-pet [data-asset-id="pet.slime.v1"]')).toHaveCount(

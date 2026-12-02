@@ -48,6 +48,42 @@ export const PET_CHARACTERS = {
     },
     kind: 'new',
   },
+  calico: {
+    get name() {
+      return m().pets.characters.calico.name;
+    },
+    get description() {
+      return m().pets.characters.calico.description;
+    },
+    kind: 'new',
+  },
+  tux: {
+    get name() {
+      return m().pets.characters.tux.name;
+    },
+    get description() {
+      return m().pets.characters.tux.description;
+    },
+    kind: 'new',
+  },
+  otter: {
+    get name() {
+      return m().pets.characters.otter.name;
+    },
+    get description() {
+      return m().pets.characters.otter.description;
+    },
+    kind: 'new',
+  },
+  bud: {
+    get name() {
+      return m().pets.characters.bud.name;
+    },
+    get description() {
+      return m().pets.characters.bud.description;
+    },
+    kind: 'new',
+  },
   pebble: {
     get name() {
       return m().pets.characters.pebble.name;

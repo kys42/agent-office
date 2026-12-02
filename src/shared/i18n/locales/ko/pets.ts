@@ -21,6 +21,10 @@ export const pets: Messages['pets'] = {
       name: '코딩냥',
       description: '안경 너머 꼼꼼한 개발자',
     },
+    calico: { name: '삼색냥', description: '민트 스카프를 두른 삼색 개발자' },
+    tux: { name: '턱시도냥', description: '졸린 눈에 연필을 꽂은 코딩 친구' },
+    otter: { name: '키캡수달', description: '아끼는 키캡을 꼭 안은 수달' },
+    bud: { name: '오목눈이', description: '잎사귀를 단 동그란 오목눈이' },
     pebble: {
       name: '돌돌',
       description: '느긋하고 단단한 조약돌',
@@ -70,7 +74,7 @@ export const pets: Messages['pets'] = {
   saving: '저장 중…',
   save: '이 모습으로 저장',
   settingsTitle: '우리 동료들의 모습',
-  newFriends: '새 친구 5종',
+  newFriends: '새 친구 9종',
   settingsHint:
     '도구마다 좋아하는 캐릭터를 골라 주세요. 동료의 업무 카드에서는 한 명만 따로 꾸밀 수 있어요.',
   changeCharacter: '캐릭터 바꾸기',
