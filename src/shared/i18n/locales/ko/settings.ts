@@ -318,8 +318,10 @@ export const settings: Messages['settings'] = {
   updates: {
     title: '업데이트',
     startupCheck: '시작할 때 새 버전 확인',
-    startupCheckHint:
-      '설치한 앱을 열 때 GitHub에 새 정식 버전이 나왔는지 한 번 물어봐요. 사무실 정보는 보내지 않고, 끄면 아무 요청도 하지 않아요.',
+    check: '지금 확인',
+    current: '사용 가능한 새 버전이 없어요.',
+    failed: 'GitHub에서 업데이트를 확인하지 못했어요.',
+    startupCheckHint: '앱을 열 때와 사용 중 한 시간마다 GitHub에서 새 버전을 확인해요.',
   },
   notifications: {
     title: '알림',

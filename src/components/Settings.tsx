@@ -1,3 +1,4 @@
+import { Modal } from './Modal';
 import { durationLabel, officeSchedule } from '../shared/lifecycle';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ModePreview, usePreviewOffice } from './ModePreview';
@@ -287,6 +288,8 @@ export function Settings({
   ): Promise<void> => {
     if (await onPrefs({ [key]: Date.now() })) notify(done);
   };
+  const [manualRelease, setManualRelease] = useState<{ version: string; url: string } | null>(null);
+  const [checkingRelease, setCheckingRelease] = useState(false);
   const [customizing, setCustomizing] = useState<Provider | null>(null);
   const [decorating, setDecorating] = useState(false);
   // #324: screen choices saved but not back yet, so quick clicks build on each other (a second
@@ -519,6 +522,34 @@ export function Settings({
       {isDesktop && !demo && (
         <section className="settings-section" data-guide-section="updates" tabIndex={-1}>
           <h2>{s.updates.title}</h2>
+          {manualRelease && (
+            <Modal
+              title={t.app.releaseNotice.available(manualRelease.version)}
+              onClose={() => setManualRelease(null)}
+            >
+              <button className="button" onClick={() => void api.openLink?.(manualRelease.url)}>
+                {t.app.releaseNotice.view}
+              </button>
+            </Modal>
+          )}
+          <button
+            className="button"
+            disabled={checkingRelease}
+            onClick={async () => {
+              setCheckingRelease(true);
+              try {
+                const next = await api.startupRelease?.(true);
+                if (next) setManualRelease(next);
+                else notify(s.updates.current);
+              } catch {
+                notify(s.updates.failed);
+              } finally {
+                setCheckingRelease(false);
+              }
+            }}
+          >
+            {s.updates.check}
+          </button>
           <div className="setting-row">
             <Download size={18} />
             <div>

@@ -80,7 +80,8 @@ test('with the update check off nothing is asked; turning it on in Settings chec
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.release-banner')).toContainText('0.2.0');
   expect(await page.evaluate(() => (window as any).asked)).toBe(1);
-  // Off again hides the notice already shown.
+  await page.keyboard.press('Escape');
+  // Return to the settings after dismissing the dialog.
   await toggle.click();
   await expect(page.locator('.release-banner')).toHaveCount(0);
 });

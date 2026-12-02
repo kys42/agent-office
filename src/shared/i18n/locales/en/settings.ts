@@ -330,8 +330,10 @@ export const settings = {
   updates: {
     title: 'Updates',
     startupCheck: 'Check for a new version on launch',
-    startupCheckHint:
-      'When the installed app opens, it asks GitHub once whether a newer stable release is out, without sending any office data. Turn this off and no request is made.',
+    check: 'Check now',
+    current: 'No newer release is available.',
+    failed: 'Could not check GitHub for updates.',
+    startupCheckHint: 'Checks GitHub on launch and hourly while the office is open.',
   },
   /** Desktop only (#229). */
   notifications: {
