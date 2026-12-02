@@ -54,6 +54,8 @@ import { DeskCustomizer } from './DeskCustomizer';
 import { MOODS } from '../shared/types';
 import { sessionScopeLabel } from '../shared/residents';
 import { Sprite } from './Sprite';
+import { SessionBriefPanel } from './SessionBrief';
+import type { SessionBriefSettings } from '../shared/brief';
 import { Modal } from './Modal';
 import { ago, compact, shortPath, time, date } from '../lib/format';
 import { api, isDesktop } from '../lib/api';
@@ -139,6 +141,8 @@ export function Inspector({
   showOutputs = true,
   showChatOutputs = true,
   onOutputs,
+  sessionBrief,
+  briefStamp,
 }: {
   session: Session;
   sessions: Session[];
@@ -198,6 +202,9 @@ export function Inspector({
    * the big office's right column. `movable`: it is the card window, moved by its header.
    */
   movable?: boolean;
+  /** Session brief beta (#462): its settings, and the collector's stamp of brief changes. */
+  sessionBrief?: SessionBriefSettings;
+  briefStamp?: string;
   /**
    * Independent native window, separate from keeping a colleague in the office: the preview,
    * pinned, or pinned on top. One button cycles them (`nextCardPin`) and asks for the next. A
@@ -1379,6 +1386,19 @@ export function Inspector({
             </label>
           )}
         </div>
+        {/* Session brief beta (#462): above the chat, outside its scroll, so it stays in view. */}
+        {tab === 'history' && sessionBrief?.enabled && (
+          <SessionBriefPanel
+            key={`brief:${s.id}`}
+            session={s}
+            settings={sessionBrief}
+            stamp={briefStamp}
+            demo={demo}
+            privacy={privacy}
+            outputs={chatOutputsOn ? chatOutputs.list : undefined}
+            notify={notify}
+          />
+        )}
         {scrollArea}
         {/* While bubbles are picked, their bar stands where the chat box is; the box stays as it
             was underneath (a draft, a send under way) and is back once picking stops. */}

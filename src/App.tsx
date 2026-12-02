@@ -1219,6 +1219,8 @@ export default function App() {
             showOutputs={prefs?.cardOutputs !== false}
             showChatOutputs={prefs?.chatOutputs !== false}
             onOutputs={() => setView('outputs')}
+            sessionBrief={prefs?.sessionBrief}
+            briefStamp={snapshot?.briefStamp}
           />
         )}
         {showUsage && (

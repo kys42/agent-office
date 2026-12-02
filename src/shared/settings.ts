@@ -45,6 +45,8 @@ const SECTION_CATEGORY = {
   records: 'records',
   exclude: 'records',
   mcp: 'records',
+  // Session brief beta (#462).
+  brief: 'records',
   // The single long page before #87 called pause·motion·privacy·terminal "rhythm".
   rhythm: 'general',
 } as const satisfies Record<string, SettingsCategory>;

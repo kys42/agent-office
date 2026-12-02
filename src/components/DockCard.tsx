@@ -204,6 +204,8 @@ export function DockCard() {
           showChatOutputs={prefs?.chatOutputs !== false}
           outputStamp={snapshot?.outputStamp ?? ''}
           outputVisibility={JSON.stringify([prefs?.excludedProjects, prefs?.enabledProviders])}
+          sessionBrief={prefs?.sessionBrief}
+          briefStamp={snapshot?.briefStamp}
           onUnbookmark={unbookmark}
           onOpenBookmark={(b) =>
             select({ id: b.sessionId, bookmark: { eventId: b.eventId, at: b.at } })

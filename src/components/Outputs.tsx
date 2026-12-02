@@ -393,15 +393,18 @@ function OutputChip({
   privacy,
   demo,
   notify,
+  inert = false,
 }: {
   output: SessionOutput;
   privacy: boolean;
   demo: boolean;
   notify: (s: string) => void;
+  /** A name only (a path a session brief mentions that is no recorded output). */
+  inert?: boolean;
 }) {
   const { t } = useI18n();
   const { busy, run } = useOutputAction(o, notify);
-  const actions = !privacy && !demo && !!api.outputAction;
+  const actions = !inert && !privacy && !demo && !!api.outputAction;
   const missing = o.kind === 'file' && o.exists === false;
   const preview = o.kind === 'file' && !!previewFormat(o.ext);
   const name = privacy ? t.outputs.hiddenName : o.name;
@@ -473,17 +476,27 @@ export function OutputChips({
   privacy,
   demo,
   notify,
+  inert,
 }: {
   outputs: SessionOutput[];
   privacy: boolean;
   demo: boolean;
   notify: (s: string) => void;
+  /** Chips drawn with their name only (no open, reveal or copy). */
+  inert?: (o: SessionOutput) => boolean;
 }) {
   const { t } = useI18n();
   return (
     <ul className="output-chips" aria-label={t.outputs.chipsLabel}>
       {outputs.map((o) => (
-        <OutputChip key={o.id} output={o} privacy={privacy} demo={demo} notify={notify} />
+        <OutputChip
+          key={o.id}
+          output={o}
+          privacy={privacy}
+          demo={demo}
+          notify={notify}
+          inert={inert?.(o)}
+        />
       ))}
     </ul>
   );
