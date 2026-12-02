@@ -13,50 +13,69 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
   BRIEF_ENGINES,
-  normalizeBrief,
+  migrateBrief,
+  sessionBriefSchema,
   type BriefUsageRecord,
   type SessionBrief,
 } from '../../src/shared/brief.js';
 
+const PROVIDERS = new Set(['claude', 'codex', 'openclaw']);
+const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
 /**
- * Briefs on disk, one JSON file per session under `<data>/briefs/`, plus `usage.jsonl` (one line
- * per run). Nothing is created until the first brief or run is written, so a person who never
- * turns the beta on never gets the folder.
+ * A session's file name: its native id when that is a plain file name, else a readable prefix
+ * and a hash (so no id can name a path outside the folder).
+ */
+function fileName(rest: string) {
+  if (/^[A-Za-z0-9._-]{1,120}$/.test(rest) && !rest.startsWith('.')) return `${rest}.json`;
+  return `${rest.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60)}-${hash(rest).slice(0, 16)}.json`;
+}
+
+/**
+ * Briefs on disk: one JSON document per session, `<data>/briefs/<provider>/<session>.json`
+ * (versioned, validated on every read and write), plus `usage.jsonl` (one line per run).
+ * Nothing is created until the first brief or run is written, so a person who never turns the
+ * beta on never gets the folder.
  */
 export class BriefStore {
   constructor(readonly dir: string) {}
-  private file(sessionId: string) {
-    return path.join(
-      this.dir,
-      `${createHash('sha256').update(sessionId).digest('hex').slice(0, 32)}.json`,
-    );
+  private ensure(dir = this.dir) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
   }
-  private ensure() {
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+  /** Where one session's brief lives (the provider is the session id's prefix). */
+  file(sessionId: string) {
+    const at = sessionId.indexOf(':');
+    const provider = at > 0 ? sessionId.slice(0, at) : '';
+    return PROVIDERS.has(provider)
+      ? path.join(this.dir, provider, fileName(sessionId.slice(at + 1)))
+      : path.join(this.dir, 'other', fileName(sessionId));
+  }
+  /** Where the first version kept it (one hashed file per session, no provider folder). */
+  private legacyFile(sessionId: string) {
+    return path.join(this.dir, `${hash(sessionId)}.json`);
   }
   read(sessionId: string): SessionBrief | null {
     try {
-      const raw = JSON.parse(readFileSync(this.file(sessionId), 'utf8')) as SessionBrief;
-      const content = normalizeBrief(raw.content);
-      if (
-        raw.sessionId !== sessionId ||
-        !content ||
-        typeof raw.updatedAt !== 'number' ||
-        typeof raw.sourceEventId !== 'string' ||
-        typeof raw.sourceAt !== 'number' ||
-        !BRIEF_ENGINES.includes(raw.engine)
-      )
-        return null;
-      return { ...raw, content, model: typeof raw.model === 'string' ? raw.model : '' };
+      return migrateBrief(JSON.parse(readFileSync(this.file(sessionId), 'utf8')), sessionId);
+    } catch {
+      /* none yet, or unreadable: try the first version's file */
+    }
+    try {
+      const old = migrateBrief(
+        JSON.parse(readFileSync(this.legacyFile(sessionId), 'utf8')),
+        sessionId,
+      );
+      if (old) this.write(old);
+      return old;
     } catch {
       return null;
     }
   }
   write(brief: SessionBrief) {
-    this.ensure();
+    const valid = sessionBriefSchema.parse(brief);
     const file = this.file(brief.sessionId);
+    this.ensure(path.dirname(file));
     const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify(brief), { mode: 0o600 });
+    writeFileSync(temp, JSON.stringify(valid, null, 1), { mode: 0o600 });
     renameSync(temp, file);
   }
   /**
@@ -65,8 +84,8 @@ export class BriefStore {
    * is taken over.
    */
   claim(sessionId: string, staleMs: number, now = Date.now()): (() => void) | null {
-    this.ensure();
     const lock = this.file(sessionId).replace(/\.json$/, '.lock');
+    this.ensure(path.dirname(lock));
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         closeSync(openSync(lock, 'wx', 0o600));

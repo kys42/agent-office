@@ -1,18 +1,17 @@
-/** A session as the scheduler sees it, from the office's existing state signals. */
+/** A session as the scheduler sees it, from the office's existing signals. */
 export interface BriefCandidate {
   id: string;
-  /** Not working right now: the turn ended, it waits for the person, or it went quiet. */
-  settled: boolean;
-  /** The newest conversation message's id, null when there is none. */
+  /**
+   * The newest message a brief would read — the person's request or the agent's answer — or
+   * null when there is none. A new one is the event a brief follows.
+   */
   latestId: string | null;
   updatedAt: number;
 }
 export interface SchedulerOptions {
-  /** A settled session waits this long before its brief (more may follow). */
+  /** Events of one session this close together share one run (a request, then its reply). */
   debounceMs: number;
-  /** One session's briefs are at least this far apart (manual refreshes excepted). */
-  minIntervalMs: number;
-  /** At most this many briefs are written at once. */
+  /** At most this many briefs are written at once (a safety cap). */
   concurrency: number;
   /** Only sessions active this recently are briefed on their own. */
   recentMs: number;
@@ -23,28 +22,24 @@ export interface SchedulerDeps {
   clearTimer: (timer: unknown) => void;
   /** Writes one session's brief. Resolves (never rejects) when it is done or skipped. */
   run: (id: string, manual: boolean) => Promise<void>;
-  /** The message the stored brief covers, so a session with nothing new is skipped. */
+  /** The newest message the brief has read (or was last tried with), so nothing runs twice. */
   covered: (id: string) => string | null;
   /** Something changed that the screens show (queued, running, finished). */
   changed?: () => void;
 }
 
 /**
- * When briefs are written. Sessions are watched only through `observe` (each published office);
- * a session that settled with something new is briefed after `debounceMs`, no sooner than
- * `minIntervalMs` after its last brief, `concurrency` at a time. A session that starts working
- * again before its turn cancels it. Holds no timer while nothing waits.
+ * When briefs are written: on events, not on a clock. A session whose newest request or answer
+ * is one its brief has not read gets a run `debounceMs` later (a newer event in the meantime
+ * starts the wait again, so a request and its quick reply share one run), `concurrency` at a
+ * time. Each message is run for once on its own, whatever the outcome; "지금 갱신" asks again.
+ * Holds no timer while nothing waits.
  */
 export class BriefScheduler {
-  private timers = new Map<string, unknown>();
+  private timers = new Map<string, { timer: unknown; latestId: string }>();
   private queue: { id: string; manual: boolean }[] = [];
   private active = new Set<string>();
-  private lastRun = new Map<string, number>();
-  /**
-   * The newest message each session was automatically briefed for, success or not: a failed run
-   * (timeout, budget, invalid answer) is not retried on its own for the same messages — only new
-   * messages or "지금 갱신" try again, so one bad transcript never bills every interval.
-   */
+  /** The newest message each session was automatically queued for, success or not. */
   private attempted = new Map<string, string>();
   private stopped = false;
   constructor(
@@ -53,12 +48,7 @@ export class BriefScheduler {
   ) {}
   configure(options: Partial<SchedulerOptions>) {
     this.options = { ...this.options, ...options };
-    // Waiting timers were set for the old interval: drop them, the next office sets them again.
-    for (const id of [...this.timers.keys()]) this.cancel(id);
     this.pump();
-  }
-  isRunning(id: string) {
-    return this.active.has(id);
   }
   isPending(id: string) {
     return this.active.has(id) || this.queue.some((q) => q.id === id);
@@ -74,7 +64,6 @@ export class BriefScheduler {
     for (const c of candidates) {
       seen.add(c.id);
       const due =
-        c.settled &&
         !!c.latestId &&
         c.latestId !== this.deps.covered(c.id) &&
         c.latestId !== this.attempted.get(c.id) &&
@@ -83,25 +72,24 @@ export class BriefScheduler {
         this.cancel(c.id);
         continue;
       }
-      if (this.timers.has(c.id) || this.isPending(c.id)) continue;
-      const last = this.lastRun.get(c.id);
-      const wait = Math.max(
-        this.options.debounceMs,
-        last === undefined ? 0 : last + this.options.minIntervalMs - now,
-      );
-      this.timers.set(
-        c.id,
-        this.deps.setTimer(() => {
+      const waiting = this.timers.get(c.id);
+      if (waiting?.latestId === c.latestId || this.queue.some((q) => q.id === c.id)) continue;
+      // A newer event while waiting starts the wait again: one run for the burst.
+      this.cancel(c.id);
+      const latestId = c.latestId!;
+      this.timers.set(c.id, {
+        latestId,
+        timer: this.deps.setTimer(() => {
           this.timers.delete(c.id);
-          this.attempted.set(c.id, c.latestId!);
+          this.attempted.set(c.id, latestId);
           this.enqueue(c.id, false);
-        }, wait),
-      );
+        }, this.options.debounceMs),
+      });
     }
     // A session that left the office (archived, hidden, excluded) waits no more.
     for (const id of [...this.timers.keys()]) if (!seen.has(id)) this.cancel(id);
   }
-  /** "지금 갱신": now, past the debounce and the interval, still within the concurrency cap. */
+  /** "지금 갱신": now, past the debounce, still within the concurrency cap. */
   request(id: string) {
     if (this.stopped) return;
     this.cancel(id);
@@ -111,14 +99,13 @@ export class BriefScheduler {
     this.enqueue(id, true);
   }
   private cancel(id: string) {
-    const timer = this.timers.get(id);
-    if (timer === undefined) return;
-    this.deps.clearTimer(timer);
+    const waiting = this.timers.get(id);
+    if (!waiting) return;
+    this.deps.clearTimer(waiting.timer);
     this.timers.delete(id);
   }
   private enqueue(id: string, manual: boolean) {
     if (this.stopped) return;
-    // A manual request goes ahead of automatic ones.
     if (manual) this.queue.unshift({ id, manual });
     else this.queue.push({ id, manual });
     this.deps.changed?.();
@@ -133,7 +120,6 @@ export class BriefScheduler {
         .catch(() => {})
         .finally(() => {
           this.active.delete(id);
-          this.lastRun.set(id, this.deps.now());
           this.deps.changed?.();
           this.pump();
         });

@@ -133,7 +133,7 @@ export class BriefRunner {
         const ok = !timedOut && !failure && code === 0;
         resolve({
           ...parsed,
-          brief: ok ? parsed.brief : null,
+          patch: ok ? parsed.patch : null,
           error: ok ? error : (error ?? (timedOut ? 'timeout' : `exit-${code ?? 'signal'}`)),
           timedOut,
         });

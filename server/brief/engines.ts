@@ -1,15 +1,15 @@
 import {
-  BRIEF_JSON_SCHEMA,
-  briefFromText,
-  normalizeBrief,
-  type BriefContent,
+  BRIEF_PATCH_JSON_SCHEMA,
+  normalizePatch,
+  patchFromText,
   type BriefEngine,
+  type BriefPatch,
   type BriefUsage,
 } from '../../src/shared/brief.js';
 
-/** What a finished run said: the brief (or why there is none) and what it used. */
+/** What a finished run said: the patch (or why there is none) and what it used. */
 export interface EngineResult {
-  brief: BriefContent | null;
+  patch: BriefPatch | null;
   usage: BriefUsage;
   error: string | null;
 }
@@ -17,8 +17,10 @@ export interface EngineRun {
   model: string;
   /** The dedicated working directory: the office never shows sessions started in it. */
   runnerDir: string;
-  /** `BRIEF_JSON_SCHEMA` written to a file, for engines that take a path. */
+  /** `BRIEF_PATCH_JSON_SCHEMA` written to a file, for engines that take a path. */
   schemaFile: string;
+  /** The instructions, for engines that take them apart from the data. */
+  system: string;
 }
 /**
  * One summarizer CLI. Every engine runs the same way — the prompt on stdin, no tools, no
@@ -30,6 +32,8 @@ export interface BriefEngineAdapter {
   /** The executable's name (resolved to a path by `findCli`). */
   command: string;
   argv(run: EngineRun): string[];
+  /** What goes on stdin: the data, and the instructions where argv cannot carry them. */
+  stdin(system: string, data: string): string;
   parse(stdout: string): EngineResult;
 }
 const NO_USAGE: BriefUsage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: null };
@@ -45,11 +49,13 @@ const record = (v: unknown): Record<string, unknown> =>
  * - `--no-session-persistence`: no transcript is written (nothing for the office to find).
  * - `--safe-mode`: no CLAUDE.md, hooks, plugins, MCP servers or skills; login and models as usual.
  * - `--tools ""` (no tools), `--strict-mcp-config` (no MCP config), `--permission-prompts none`.
+ * - `--system-prompt`: our short instructions replace Claude Code's own system prompt (measured:
+ *   about 3.8k input tokens of overhead per run without it). `--effort low`: little thinking.
  */
 export const claudeEngine: BriefEngineAdapter = {
   id: 'claude',
   command: 'claude',
-  argv: ({ model }) => [
+  argv: ({ model, system }) => [
     '-p',
     '--output-format',
     'json',
@@ -63,22 +69,32 @@ export const claudeEngine: BriefEngineAdapter = {
     'none',
     '--max-budget-usd',
     '0.5',
+    '--system-prompt',
+    system,
+    '--effort',
+    'low',
     '--json-schema',
-    JSON.stringify(BRIEF_JSON_SCHEMA),
+    JSON.stringify(BRIEF_PATCH_JSON_SCHEMA),
     ...(model ? ['--model', model] : []),
   ],
+  stdin: (_system, data) => data,
   parse(stdout) {
     let out: Record<string, unknown>;
     try {
-      // One JSON object; take the last line that is one in case anything was printed before it.
-      const line = stdout
-        .trim()
-        .split('\n')
-        .reverse()
-        .find((l) => l.trim().startsWith('{'));
-      out = record(JSON.parse(line ?? stdout));
+      // One JSON object (the whole output, else its last line that is one, in case anything was
+      // printed before it).
+      const whole = stdout.trim();
+      try {
+        out = record(JSON.parse(whole));
+      } catch {
+        const line = whole
+          .split('\n')
+          .reverse()
+          .find((l) => l.trim().startsWith('{'));
+        out = record(JSON.parse(line ?? whole));
+      }
     } catch {
-      return { brief: null, usage: NO_USAGE, error: 'unreadable-output' };
+      return { patch: null, usage: NO_USAGE, error: 'unreadable-output' };
     }
     const u = record(out.usage);
     const usage: BriefUsage = {
@@ -90,14 +106,14 @@ export const claudeEngine: BriefEngineAdapter = {
     };
     if (out.is_error === true || (out.subtype && out.subtype !== 'success'))
       return {
-        brief: null,
+        patch: null,
         usage,
         error: String(out.result || out.subtype || 'error').slice(0, 300),
       };
-    const brief =
-      normalizeBrief(out.structured_output) ??
-      (typeof out.result === 'string' ? briefFromText(out.result) : null);
-    return { brief, usage, error: brief ? null : 'invalid-brief' };
+    const patch =
+      normalizePatch(out.structured_output) ??
+      (typeof out.result === 'string' ? patchFromText(out.result) : null);
+    return { patch, usage, error: patch ? null : 'invalid-brief' };
   },
 };
 
@@ -145,9 +161,14 @@ export const codexEngine: BriefEngineAdapter = {
     '--output-schema',
     schemaFile,
     ...(model ? ['--model', model] : []),
+    // Low reasoning effort: a short patch needs little thought (`model_reasoning_effort`).
+    '-c',
+    'model_reasoning_effort="low"',
     // The prompt comes on stdin.
     '-',
   ],
+  // No separate system prompt in `codex exec`: the instructions lead the data.
+  stdin: (system, data) => `${system}\n\n${data}`,
   parse(stdout) {
     let text: string | null = null;
     let usage: BriefUsage = NO_USAGE;
@@ -182,11 +203,11 @@ export const codexEngine: BriefEngineAdapter = {
     // Only a completed turn counts: a failed one has no brief, whatever it printed before.
     const ok = completed && !failed;
     const error = failed ?? (ok ? null : (streamError ?? (completed ? null : 'incomplete')));
-    const brief = text && ok ? briefFromText(text) : null;
+    const patch = text && ok ? patchFromText(text) : null;
     return {
-      brief,
+      patch,
       usage,
-      error: brief ? null : (error ?? (text ? 'invalid-brief' : 'no-answer')),
+      error: patch ? null : (error ?? (text ? 'invalid-brief' : 'no-answer')),
     };
   },
 };

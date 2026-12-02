@@ -4,12 +4,15 @@ import { EventEmitter } from 'node:events';
 import type { OfficeNotice, Preferences, Session } from '../../src/shared/types.js';
 import { isVeiled } from '../../src/shared/veil.js';
 import {
+  BRIEF_CONCURRENCY,
   BRIEF_DEBOUNCE_MS,
-  BRIEF_JSON_SCHEMA,
+  BRIEF_PATCH_JSON_SCHEMA,
   BRIEF_RECENT_MS,
   BRIEF_TIMEOUT_MS,
   aggregateBriefUsage,
+  applyBriefPatch,
   briefEligible,
+  emptyBrief,
   briefModel,
   briefSettings,
   latestBriefMessage,
@@ -26,7 +29,6 @@ import { BriefScheduler, type BriefCandidate } from './scheduler.js';
 import { BriefStore } from './store.js';
 import { BRIEF_RUNNER_DIR } from '../internal-runs.js';
 
-const WORKING = new Set(['work', 'think']);
 export interface BriefManagerDeps {
   dataDir: string;
   /** One session with its recent conversation (the store's normalized model), or null. */
@@ -54,8 +56,13 @@ export function briefCandidates(
     )
     .map((s) => ({
       id: s.id,
-      settled: !WORKING.has(s.status),
-      latestId: latestBriefMessage(s.events)?.id ?? null,
+      // The snapshot carries a few recent events; its activity names the latest message when
+      // tool calls pushed it out of them.
+      latestId:
+        latestBriefMessage(s.events)?.id ??
+        (s.activity && ['request', 'reply', 'message'].includes(s.activity.kind)
+          ? (s.activity.eventId ?? null)
+          : null),
       updatedAt: s.updatedAt,
     }));
 }
@@ -111,17 +118,10 @@ export class BriefManager extends EventEmitter {
     }
     const options = {
       debounceMs: BRIEF_DEBOUNCE_MS,
-      minIntervalMs: next.minIntervalMs,
-      concurrency: next.concurrency,
+      concurrency: BRIEF_CONCURRENCY,
       recentMs: BRIEF_RECENT_MS,
     };
     if (this.scheduler) {
-      if (
-        was.minIntervalMs !== next.minIntervalMs ||
-        was.concurrency !== next.concurrency ||
-        !was.enabled
-      )
-        this.scheduler.configure(options);
       if (was.engine !== next.engine) this.bump();
       return;
     }
@@ -139,8 +139,7 @@ export class BriefManager extends EventEmitter {
     this.bump();
   }
   private covered(id: string) {
-    if (!this.coveredIds.has(id))
-      this.coveredIds.set(id, this.store.read(id)?.sourceEventId ?? null);
+    if (!this.coveredIds.has(id)) this.coveredIds.set(id, this.store.read(id)?.lastEventId || null);
     return this.coveredIds.get(id)!;
   }
   /** Each office the collector publishes. A no-op while off. */
@@ -182,8 +181,6 @@ export class BriefManager extends EventEmitter {
     const session = this.deps.session(id);
     // Checked again now: it may have been archived, hidden or started working while it waited.
     if (!session || !briefEligible(session)) return;
-    if (!manual && session.status === 'work') return;
-    if (!manual && session.status === 'think') return;
     const previous = this.store.read(id);
     const input = buildBriefInput({
       events: session.events,
@@ -218,10 +215,10 @@ export class BriefManager extends EventEmitter {
     input: NonNullable<ReturnType<typeof buildBriefInput>>,
     generation: number,
   ) {
-    const schemaFile = path.join(this.runnerDir, 'brief.schema.json');
+    const schemaFile = path.join(this.runnerDir, 'brief-patch.schema.json');
     try {
       mkdirSync(this.runnerDir, { recursive: true, mode: 0o700 });
-      writeFileSync(schemaFile, JSON.stringify(BRIEF_JSON_SCHEMA), { mode: 0o600 });
+      writeFileSync(schemaFile, JSON.stringify(BRIEF_PATCH_JSON_SCHEMA), { mode: 0o600 });
     } catch {
       return this.fail(id, 'runner-dir');
     }
@@ -229,11 +226,12 @@ export class BriefManager extends EventEmitter {
     if (generation !== this.generation) return;
     // These messages were tried: not again on their own, whatever the outcome.
     this.coveredIds.set(id, input.source.id);
+    const stdin = adapter.stdin(input.system, input.prompt);
     const outcome = await this.runner.run(
       adapter,
       binary,
-      { model, runnerDir: this.runnerDir, schemaFile },
-      input.prompt,
+      { model, runnerDir: this.runnerDir, schemaFile, system: input.system },
+      stdin,
       BRIEF_TIMEOUT_MS,
     );
     // Turned off while it ran: keep nothing.
@@ -243,22 +241,30 @@ export class BriefManager extends EventEmitter {
         at: this.now(),
         engine: adapter.id,
         model,
-        ok: !!outcome.brief,
+        ok: !!outcome.patch,
         ...outcome.usage,
+        promptChars: input.system.length + input.prompt.length,
       });
     } catch {
       /* the ledger is best effort; the brief still counts */
     }
-    if (!outcome.brief) return this.fail(id, outcome.error ?? 'invalid-brief');
+    if (!outcome.patch) return this.fail(id, outcome.error ?? 'invalid-brief');
     try {
-      this.store.write({
-        sessionId: id,
-        content: outcome.brief,
-        updatedAt: this.now(),
+      // Applied to the brief as it is now (validated again on write): a patch that does not
+      // fit leaves the stored brief as it was.
+      const current = this.store.read(id) ?? emptyBrief(id);
+      const { doc } = applyBriefPatch(current, outcome.patch, {
+        at: this.now(),
         sourceEventId: input.source.id,
-        sourceAt: input.source.at,
+      });
+      this.store.write({
+        ...doc,
+        updatedAt: this.now(),
+        lastEventId: input.source.id,
+        lastEventAt: input.source.at,
         engine: adapter.id,
         model,
+        usage: outcome.usage,
       });
     } catch {
       return this.fail(id, 'save-failed');
