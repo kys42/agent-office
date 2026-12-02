@@ -837,6 +837,8 @@ export class OfficeService extends EventEmitter {
   }
   private async collect(): Promise<Snapshot> {
     const prefs = this.store.preferences();
+    // Another collector on the same data may have turned the brief beta on or off.
+    this.briefs.sync(prefs);
     if (prefs.paused) {
       this.connectors = this.connectors.map((c) => ({ ...c, state: 'paused' }));
       for (const c of this.connectors) this.say(c, () => m().server.connector.paused);

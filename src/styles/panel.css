@@ -1314,9 +1314,19 @@
     bottom: 28px;
   }
 }
+/* Narrow: the card fills the window, so the panel floats over its left side like the drawer. */
 @media (max-width: 860px) {
   .brief-beside {
-    display: none;
+    position: fixed;
+    z-index: 70;
+    top: 60px;
+    bottom: 8px;
+    left: 8px;
+    right: auto;
+    max-width: calc(100vw - 16px);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.45);
   }
 }
 .dock-card {

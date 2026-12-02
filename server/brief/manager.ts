@@ -60,7 +60,7 @@ export function briefCandidates(
       // tool calls pushed it out of them.
       latestId:
         latestBriefMessage(s.events)?.id ??
-        (s.activity && ['request', 'reply', 'message'].includes(s.activity.kind)
+        (s.activity && ['request', 'reply'].includes(s.activity.kind)
           ? (s.activity.eventId ?? null)
           : null),
       updatedAt: s.updatedAt,
@@ -138,13 +138,33 @@ export class BriefManager extends EventEmitter {
     );
     this.bump();
   }
+  /**
+   * The newest message a session's brief has read, or was last automatically tried with (kept on
+   * disk, so a restart does not send a failed run's messages again). Manual refreshes ignore it.
+   */
   private covered(id: string) {
-    if (!this.coveredIds.has(id)) this.coveredIds.set(id, this.store.read(id)?.lastEventId || null);
+    if (!this.coveredIds.has(id))
+      this.coveredIds.set(id, this.store.attempt(id) ?? (this.store.read(id)?.lastEventId || null));
     return this.coveredIds.get(id)!;
   }
+  /** The sessions the last published office allows a brief for (shown, not hidden). */
+  private visible = new Set<string>();
   /** Each office the collector publishes. A no-op while off. */
   observe(sessions: readonly Session[], notices: readonly OfficeNotice[] = []) {
-    if (this.scheduler) this.scheduler.observe(briefCandidates(sessions, notices));
+    if (!this.scheduler) return;
+    const candidates = briefCandidates(sessions, notices);
+    this.visible = new Set(candidates.map((c) => c.id));
+    this.scheduler.observe(candidates);
+  }
+  /**
+   * Whether `id` may be sent now: still briefed (not archived, a helper or a scheduled run),
+   * still shown in the office (not hidden, excluded or turned off) and the beta still on. Asked
+   * right before the conversation leaves, after every await.
+   */
+  private sendable(id: string) {
+    if (!this.settings.enabled || !this.visible.has(id)) return null;
+    const session = this.deps.session(id);
+    return session && briefEligible(session) ? session : null;
   }
   /** What changes when anything the panel shows changes; absent while off. */
   stamp(): string | undefined {
@@ -177,31 +197,32 @@ export class BriefManager extends EventEmitter {
     if (this.deps.prefs) this.sync(this.deps.prefs());
     const settings = this.settings;
     const generation = this.generation;
-    if (!settings.enabled) return;
-    const session = this.deps.session(id);
-    // Checked again now: it may have been archived, hidden or started working while it waited.
-    if (!session || !briefEligible(session)) return;
-    const previous = this.store.read(id);
-    const input = buildBriefInput({
-      events: session.events,
-      previous,
-      locale: getLocale(),
-      title: session.alias || session.title,
-      project: session.project,
-    });
-    if (!input) {
-      // Nothing new since the stored brief: a manual refresh says so instead of spending a run.
-      if (manual && !previous) this.fail(id, 'empty');
-      return;
-    }
+    if (!settings.enabled || !this.sendable(id)) return;
     const adapter = this.adapters[settings.engine];
     const binary = await (this.deps.findCli ?? findCli)(adapter.command);
     if (!binary) return this.fail(id, `cli-missing:${adapter.command}`);
     // Turned off (or switched) while the CLI was looked up: nothing is sent.
-    if (generation !== this.generation || !this.settings.enabled) return;
+    if (generation !== this.generation) return;
     const release = this.store.claim(id, BRIEF_TIMEOUT_MS + 60_000, this.now());
     if (!release) return;
     try {
+      // Under the claim: the brief as another collector may just have left it, and the session
+      // as it is now (archived, hidden or excluded since it was queued: nothing is sent).
+      const session = this.sendable(id);
+      if (!session) return;
+      const previous = this.store.read(id);
+      const input = buildBriefInput({
+        events: session.events,
+        previous,
+        locale: getLocale(),
+        title: session.alias || session.title,
+        project: session.project,
+      });
+      if (!input) {
+        // Nothing new: a manual refresh of a session with no brief says why.
+        if (manual && !previous) this.fail(id, 'empty');
+        return;
+      }
       await this.spawnBrief(id, adapter, binary, settings, input, generation);
     } finally {
       release();
@@ -224,8 +245,14 @@ export class BriefManager extends EventEmitter {
     }
     const model = briefModel(settings);
     if (generation !== this.generation) return;
-    // These messages were tried: not again on their own, whatever the outcome.
+    // These messages were tried: not again on their own, whatever the outcome, even after a
+    // restart. A manual refresh still can.
     this.coveredIds.set(id, input.source.id);
+    try {
+      this.store.writeAttempt(id, input.source.id);
+    } catch {
+      /* best effort: the in-memory cursor still holds for this run of the app */
+    }
     const stdin = adapter.stdin(input.system, input.prompt);
     const outcome = await this.runner.run(
       adapter,
@@ -234,8 +261,8 @@ export class BriefManager extends EventEmitter {
       stdin,
       BRIEF_TIMEOUT_MS,
     );
-    // Turned off while it ran: keep nothing.
-    if (!this.settings.enabled || generation !== this.generation) return;
+    // Turned off while it ran: keep nothing (the run was stopped).
+    if (!this.settings.enabled) return;
     try {
       this.store.appendUsage({
         at: this.now(),
@@ -248,6 +275,9 @@ export class BriefManager extends EventEmitter {
     } catch {
       /* the ledger is best effort; the brief still counts */
     }
+    // Its usage is recorded above (it was billed), but an engine or model changed while it ran
+    // leaves the brief to the next run.
+    if (generation !== this.generation) return;
     if (!outcome.patch) return this.fail(id, outcome.error ?? 'invalid-brief');
     try {
       // Applied to the brief as it is now (validated again on write): a patch that does not

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { OfficeEvent, Session, SessionOutput } from './types';
 import { isBackground, isHelper } from './residents';
+import { conversationEvents } from './conversation';
 
 /**
  * Session briefs (beta, #462): a light model keeps a structured brief of each recently active
@@ -522,17 +523,28 @@ export const averageInput = (t: BriefUsageTotals) =>
 // ── Which messages and sessions ──────────────────────────────────────────────
 
 /**
- * The messages a brief reads: the person's requests and the agent's answers. Progress chatter
- * (commentary) and tool output are left out.
+ * The messages a brief reads: the person's requests and the agent's answers, each once (a
+ * message a source records twice — Codex's event and response forms — is one, as in the
+ * conversation view). Progress chatter (commentary) and tool output are left out.
  */
 export const briefMessages = (events: readonly OfficeEvent[]) =>
-  events.filter(
-    (e) =>
-      (e.kind === 'user' || (e.kind === 'assistant' && e.phase !== 'commentary')) && e.text.trim(),
+  conversationEvents(
+    events.filter(
+      (e) =>
+        (e.kind === 'user' || (e.kind === 'assistant' && e.phase !== 'commentary')) &&
+        e.text.trim(),
+    ),
   );
-/** The newest message a brief would read, or null when the session has none. */
+/**
+ * The events a brief follows: the person's message, and the agent's answer with completion
+ * evidence (`final`). An unclassified assistant message is read but never starts a run, so a
+ * turn still at work is not briefed as if it had ended.
+ */
+export const isBriefTrigger = (e: OfficeEvent) =>
+  e.kind === 'user' || (e.kind === 'assistant' && e.phase === 'final');
+/** The newest event a brief follows, or null when the session has none. */
 export function latestBriefMessage(events: readonly OfficeEvent[]) {
-  const all = briefMessages(events);
+  const all = briefMessages(events).filter(isBriefTrigger);
   return all.length ? all[all.length - 1] : null;
 }
 /** Whether a session is one a brief is kept for: local, not archived, not a helper or a scheduled run. */

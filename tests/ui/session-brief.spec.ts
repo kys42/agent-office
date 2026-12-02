@@ -209,6 +209,29 @@ test('narrow window: the panel stays beside the floating card', async ({ page })
   await page.screenshot({ path: path.join(SHOTS, 'brief-narrow-dark.png') });
 });
 
+test('below 860px: the panel floats over the card instead of disappearing', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 760 });
+  await bridge(page, on());
+  await page.goto('/?lang=ko');
+  await page.locator('.speech-bubble').first().click();
+  const panel = page.getByRole('complementary', { name: '세션 브리핑' });
+  await expect(panel).toBeVisible();
+  const box = (await panel.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(800);
+  await expect(panel.locator('.brief-goal h3')).toBeVisible();
+  // On top, not merely in the page: what is under its middle is the panel itself.
+  const onTop = await page.evaluate(
+    ([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return !!hit?.closest('.brief-side');
+    },
+    [box.x + box.width / 2, box.y + box.height / 2],
+  );
+  expect(onTop).toBe(true);
+  await page.screenshot({ path: path.join(SHOTS, 'brief-phone-light.png') });
+});
+
 test('settings: hidden sections stay out of the panel', async ({ page }) => {
   await bridge(page, on({ hidden: ['decisions', 'references'] }));
   await openCard(page);

@@ -639,10 +639,20 @@ test('runner env drops only the nested-session markers; findCli on Windows wants
   const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-cli-'));
   await writeFile(path.join(temp, 'claude.exe'), '', { mode: 0o755 });
   assert.equal(
-    await findCli('claude', { PATH: temp }, temp, 'win32'),
+    await findCli('claude', { PATH: temp }, temp, 'win32', []),
     path.join(temp, 'claude.exe'),
   );
-  assert.equal(await findCli('claude', { PATH: temp }, temp, 'linux'), null);
+  // Only the given folders: never this machine's own installation.
+  assert.equal(await findCli('claude', { PATH: temp }, temp, 'linux', [], []), null);
+  // An npm install on Windows: the native codex.exe in the package beside the `.cmd` shim.
+  const exe = path.join(
+    temp,
+    'node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe',
+  );
+  await mkdir(path.dirname(exe), { recursive: true });
+  await writeFile(exe, '', { mode: 0o755 });
+  await writeFile(path.join(temp, 'codex.cmd'), '');
+  assert.equal(await findCli('codex', { PATH: temp }, temp, 'win32', [], [], 'x64'), exe);
 });
 
 // ── Usage ────────────────────────────────────────────────────────────────────
@@ -886,6 +896,7 @@ test('on: a failed run keeps the last brief and reports the error; turning off k
   const sessions = new Map([['claude:s1', session()]]);
   const { m, calls } = manager(temp, sessions);
   m.sync({ sessionBrief: { enabled: true, engine: 'codex' } });
+  m.observe([...sessions.values()]);
   m.refresh('claude:s1');
   await flush();
   assert.equal(calls[0].command, '/fake/codex');
@@ -912,6 +923,7 @@ test('turned off while the CLI is looked up: nothing is spawned', async () => {
     findCli: () => new Promise((r) => (resolveCli = r)),
   });
   m.sync(ON);
+  m.observe([...sessions.values()]);
   m.refresh('claude:s1');
   await flush();
   m.sync({ sessionBrief: { enabled: false, engine: 'claude' } });
@@ -926,7 +938,10 @@ test('two collectors on one data folder never brief the same session at once', a
   const sessions = new Map([['claude:s1', session()]]);
   const a = manager(temp, sessions);
   const b = manager(temp, sessions);
-  for (const x of [a, b]) x.m.sync(ON);
+  for (const x of [a, b]) {
+    x.m.sync(ON);
+    x.m.observe([...sessions.values()]);
+  }
   a.m.refresh('claude:s1');
   b.m.refresh('claude:s1');
   await flush();
@@ -977,4 +992,120 @@ test('brief files bind to a recorded output only when it is that file', () => {
     's1',
   ).map((o) => o.id);
   assert.deepEqual(ids, ['brief:index.ts', 'brief:docs/plan.md', 'b', 'brief:/elsewhere/x.md']);
+});
+
+// ── Third review: what leaves the computer, and when ─────────────────────────
+
+test('dispatch: a session hidden or excluded after it was queued is never sent', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-veil-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  const { m, calls } = manager(temp, sessions);
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  // Hidden by the person: the next office no longer shows it.
+  m.observe([session({ hiddenAt: Date.now() + 1000 })]);
+  m.refresh('claude:s1');
+  await flush();
+  assert.equal(calls.length, 0);
+  // Excluded (the store no longer gives it out) after it was queued.
+  m.observe([...sessions.values()]);
+  sessions.delete('claude:s1');
+  m.refresh('claude:s1');
+  await flush();
+  assert.equal(calls.length, 0);
+});
+
+test('outbound text is scrubbed with the strict redaction; stored text is untouched', () => {
+  const events = [
+    event('u1', 1, 'user', 'run curl -u admin:hunter2 https://x and AWS_SECRET_ACCESS_KEY=abc123'),
+  ];
+  const input = buildBriefInput({
+    events,
+    previous: doc({ lastEventId: '', lastEventAt: 0, goal: 'deploy with --password s3cret' }),
+    locale: 'en',
+    title: 'GITHUB_TOKEN=zzz',
+  })!;
+  for (const secret of ['hunter2', 'abc123', 's3cret', 'zzz'])
+    assert.ok(!input.prompt.includes(secret));
+  assert.match(events[0].text, /hunter2/);
+});
+
+test('input: the prior brief counts toward the budget; the newest message still fits', () => {
+  const long = (p: string, n: number) =>
+    Array.from({ length: n }, (_, i) => `${p} ${i} ${'z'.repeat(280)}`);
+  const big = applyBriefPatch(
+    emptyBrief('claude:s1'),
+    nothing({
+      add: { ...nothing().add, nextSteps: long('step', 12), decisions: long('decision', 12) },
+    }),
+    { at: 1 },
+  ).doc;
+  const input = buildBriefInput({
+    events: [event('u9', 9, 'user', 'latest ask')],
+    previous: { ...big, lastEventId: 'none', lastEventAt: 0 },
+    locale: 'en',
+  })!;
+  assert.ok(input.prompt.length < 6_000 + 600, `prompt ${input.prompt.length}`);
+  assert.match(input.prompt, /latest ask/);
+});
+
+test('input and cursor: a message recorded twice counts once; only final answers trigger', () => {
+  const events = [
+    event('u1', 1000, 'user', 'same ask'),
+    event('u1-dup', 1500, 'user', 'same ask'),
+    event('a1', 2000, 'assistant', 'partial words'),
+  ];
+  const input = buildBriefInput({ events, previous: null, locale: 'en' })!;
+  assert.equal(input.messages, 2);
+  assert.equal(input.trigger, 'request', 'an unclassified answer does not count as the reply');
+  assert.deepEqual(
+    briefCandidates([session({ events })]).map((c) => c.latestId),
+    ['u1'],
+  );
+});
+
+test('patch: twelve pending steps keep the list at twelve', () => {
+  let d = applyBriefPatch(
+    emptyBrief('claude:s1'),
+    nothing({
+      add: { ...nothing().add, nextSteps: Array.from({ length: 12 }, (_, i) => `s${i}`) },
+    }),
+    { at: 1 },
+  ).doc;
+  for (let i = 0; i < 3; i++)
+    d = applyBriefPatch(
+      d,
+      nothing({
+        resolve: [d.nextSteps.find((x) => !x.done)!.id],
+        add: { ...nothing().add, nextSteps: [`new ${i}`] },
+      }),
+      { at: 2 },
+    ).doc;
+  assert.equal(d.nextSteps.length, 12);
+});
+
+test('a run whose engine changed meanwhile is still counted; a failed attempt is not resent after a restart', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-usage-'));
+  const sessions = new Map([['claude:s1', session()]]);
+  const { m, c, calls } = manager(temp, sessions);
+  m.sync(ON);
+  m.observe([...sessions.values()]);
+  await c.advance(30_000);
+  await flush();
+  m.sync({ sessionBrief: { enabled: true, engine: 'claude', claudeModel: 'sonnet' } });
+  calls[0].child.close(0, fixture('claude-result.json'));
+  await flush();
+  assert.equal(m.store.usage().length, 1, 'billed, so recorded');
+  assert.equal(m.view('claude:s1').brief, null, 'but not applied');
+  // After a restart, the same messages are not sent again on their own.
+  const again = manager(temp, sessions);
+  again.m.sync(ON);
+  again.m.observe([...sessions.values()]);
+  await again.c.advance(60_000);
+  await flush();
+  assert.equal(again.calls.length, 0);
+  // A manual refresh still can.
+  again.m.refresh('claude:s1');
+  await flush();
+  assert.equal(again.calls.length, 1);
 });

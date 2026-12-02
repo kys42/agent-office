@@ -33,19 +33,43 @@ export async function findCli(
   env: NodeJS.ProcessEnv = process.env,
   home = os.homedir(),
   platform: NodeJS.Platform = process.platform,
+  /** The usual install folders besides PATH (tests pass none, to stay off this machine's). */
+  system: readonly string[] = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'],
+  native: readonly string[] = platform === 'win32' ? [] : (NATIVE[name] ?? []),
+  arch: string = process.arch,
 ): Promise<string | null> {
+  // Joined with this process's own path rules (the platform it runs on).
+  const p = path;
+  const fromPath = (env.PATH ?? '').split(platform === 'win32' ? ';' : ':');
   const dirs = [
-    path.join(home, '.local/bin'),
-    path.join(home, '.claude/local'),
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    ...(env.PATH ?? '').split(path.delimiter),
-    '/usr/bin',
-  ].filter((d) => path.isAbsolute(d));
-  // Windows: `access` does no PATHEXT lookup, and an npm shim is not a native executable.
-  const fileIn = (d: string) => path.join(d, platform === 'win32' ? `${name}.exe` : name);
-  const native = platform === 'win32' ? [] : (NATIVE[name] ?? []);
-  for (const file of [...native, ...dirs.map(fileIn)]) {
+    p.join(home, '.local/bin'),
+    p.join(home, '.claude/local'),
+    ...fromPath,
+    ...system,
+  ].filter((d) => d && p.isAbsolute(d));
+  // Windows: `access` does no PATHEXT lookup, and an npm `.cmd` shim is not a native executable:
+  // the package beside the shim holds it (`node_modules/@openai/codex/…/codex.exe`), as the
+  // macOS packages do.
+  const triple = arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
+  const npmNative = (d: string) =>
+    p.join(
+      d,
+      'node_modules',
+      '@openai',
+      'codex',
+      'node_modules',
+      '@openai',
+      `codex-win32-${arch === 'arm64' ? 'arm64' : 'x64'}`,
+      'vendor',
+      triple,
+      'bin',
+      'codex.exe',
+    );
+  const candidates =
+    platform === 'win32'
+      ? dirs.flatMap((d) => [p.join(d, `${name}.exe`), ...(name === 'codex' ? [npmNative(d)] : [])])
+      : dirs.map((d) => p.join(d, name));
+  for (const file of [...native, ...candidates]) {
     try {
       await access(file, constants.X_OK);
       if ((await stat(file)).isFile()) return file;

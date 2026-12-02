@@ -78,6 +78,22 @@ export class BriefStore {
     writeFileSync(temp, JSON.stringify(valid, null, 1), { mode: 0o600 });
     renameSync(temp, file);
   }
+  /** The message a session was last automatically tried with (success or not), or null. */
+  attempt(sessionId: string): string | null {
+    try {
+      const v = JSON.parse(
+        readFileSync(this.file(sessionId).replace(/\.json$/, '.attempt'), 'utf8'),
+      );
+      return typeof v?.eventId === 'string' ? v.eventId : null;
+    } catch {
+      return null;
+    }
+  }
+  writeAttempt(sessionId: string, eventId: string) {
+    const file = this.file(sessionId).replace(/\.json$/, '.attempt');
+    this.ensure(path.dirname(file));
+    writeFileSync(file, JSON.stringify({ eventId }), { mode: 0o600 });
+  }
   /**
    * One collector at a time writes a session's brief: a desktop app and a dev collector on the
    * same data folder never both bill the same messages. A claim older than `staleMs` (a crash)

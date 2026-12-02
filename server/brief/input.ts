@@ -5,9 +5,11 @@ import {
   BRIEF_MESSAGE_CAP,
   briefIsEmpty,
   briefMessages,
+  isBriefTrigger,
   type SessionBrief,
 } from '../../src/shared/brief.js';
 import type { Locale } from '../../src/shared/i18n/index.js';
+import { redactStrict } from '../adapters/normalize.js';
 
 export interface BriefInput {
   /** The instructions (Claude: `--system-prompt`, replacing its own; Codex: ahead of the data). */
@@ -22,6 +24,8 @@ export interface BriefInput {
   messages: number;
   truncated: boolean;
 }
+/** Of the input budget, at most this share goes to the current brief; the rest to messages. */
+const BRIEF_SHARE = 0.4;
 const cut = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max)}… [+${text.length - max} chars]` : text;
 
@@ -41,16 +45,27 @@ export function newMessages(events: readonly OfficeEvent[], previous: SessionBri
   return all.slice(from);
 }
 
-/** The brief as the model reads it: compact lines with item ids, so a patch can name them. */
-export function briefForPrompt(b: SessionBrief): string {
+/**
+ * The brief as the model reads it: compact lines with item ids, so a patch can name them. Open
+ * items first; it stops at `max` characters (done steps and older items are what is left out).
+ */
+export function briefForPrompt(b: SessionBrief, max = Infinity): string {
   const lines = [`goal: ${b.goal || '(none)'}`, `status: ${b.status || '(none)'}`];
   for (const q of b.questions.filter((x) => x.status === 'open'))
     lines.push(`question ${q.id}: ${q.text}`);
-  for (const s of b.nextSteps) lines.push(`step ${s.id}${s.done ? ' (done)' : ''}: ${s.text}`);
-  for (const d of b.decisions) lines.push(`decision ${d.id}: ${d.text}`);
+  for (const s of b.nextSteps.filter((x) => !x.done)) lines.push(`step ${s.id}: ${s.text}`);
+  for (const d of [...b.decisions].reverse()) lines.push(`decision ${d.id}: ${d.text}`);
   for (const s of b.scope) lines.push(`scope ${s.id}: ${s.text}`);
+  for (const s of b.nextSteps.filter((x) => x.done)) lines.push(`step ${s.id} (done): ${s.text}`);
   for (const r of b.refs) lines.push(`ref ${r.id}: ${r.path ?? r.url}`);
-  return lines.join('\n');
+  const out: string[] = [];
+  let used = 0;
+  for (const line of lines) {
+    if (used + line.length + 1 > max && out.length >= 2) break;
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out.join('\n');
 }
 
 export function briefSystemPrompt(locale: Locale) {
@@ -68,8 +83,10 @@ export function briefSystemPrompt(locale: Locale) {
 
 /**
  * One run's input: the current brief and only the messages it has not read — requests and
- * replies, not progress chatter or tool output — the newest kept and the oldest cut once they
- * pass `cap` characters. Null when there is nothing new.
+ * replies, not progress chatter or tool output — within `cap` characters in all: the brief takes
+ * at most part of it, the newest message always goes in, the oldest messages are cut first.
+ * Everything that leaves the computer goes through `redactStrict` first (the stored text keeps
+ * its own redaction). Null when there is nothing new.
  */
 export function buildBriefInput({
   events,
@@ -88,22 +105,31 @@ export function buildBriefInput({
 }): BriefInput | null {
   const fresh = newMessages(events, previous);
   if (!fresh.length) return null;
+  const scrub = (text: string, max: number) => redactStrict(text, max, locale);
+  const current =
+    previous && !briefIsEmpty(previous)
+      ? scrub(briefForPrompt(previous, Math.floor(cap * BRIEF_SHARE)), cap)
+      : '(empty: write the first one)';
+  const budget = Math.max(BRIEF_MESSAGE_CAP, cap - current.length);
   const lines: string[] = [];
   let used = 0;
   for (let i = fresh.length - 1; i >= 0; i--) {
     const e = fresh[i];
-    const line = `[${e.kind === 'user' ? 'USER' : 'AGENT'}] ${cut(e.text.trim(), BRIEF_MESSAGE_CAP)}`;
+    const text = cut(scrub(e.text.trim(), 20_000), BRIEF_MESSAGE_CAP);
+    const line = `[${e.kind === 'user' ? 'USER' : 'AGENT'}] ${text}`;
     // The newest message always goes in so a brief never misses the latest turn.
-    if (used + line.length > cap && lines.length) break;
+    if (used + line.length > budget && lines.length) break;
     lines.unshift(line);
     used += line.length + 1;
   }
   const source = fresh[fresh.length - 1];
-  const trigger = source.kind === 'user' ? 'request' : 'reply';
+  const latest = [...fresh].reverse().find(isBriefTrigger) ?? source;
+  const trigger = latest.kind === 'user' ? 'request' : 'reply';
   const truncated = lines.length < fresh.length;
+  const name = scrub(`${title || '(untitled)'}${project ? ` · ${project}` : ''}`, 300);
   const prompt = [
-    `SESSION: ${title || '(untitled)'}${project ? ` · ${project}` : ''}`,
-    `CURRENT BRIEF:\n${previous && !briefIsEmpty(previous) ? briefForPrompt(previous) : '(empty: write the first one)'}`,
+    `SESSION: ${name}`,
+    `CURRENT BRIEF:\n${current}`,
     trigger === 'request'
       ? 'FOCUS: the person just wrote. Update goal, scope and open questions first.'
       : 'FOCUS: the agent just answered. Update status, resolve answered questions and done steps, add decisions and next steps.',
