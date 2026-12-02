@@ -7,6 +7,9 @@ import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { isMac } from '../lib/platform';
 import { OnTopButton, usePopupOnTop } from './WindowPin';
+import { TermFailureCard } from './TermFailureCard';
+import { TermEndedBar } from './TermEndedBar';
+import type { LaunchFailure } from '../shared/term-failure';
 import { termOptions, useTermChrome } from './TermChrome';
 import {
   clampCols,
@@ -37,11 +40,17 @@ export default function TermPanel({
   embedded = false,
   onTitle,
   heading,
+  ended: endedFromList,
 }: {
   target: TermTarget;
   embedded?: boolean;
   onTitle?: (title: string) => void;
   heading?: string;
+  /**
+   * The manager's say on its ended session (#458): whether it can be resumed, whether it asked
+   * to be restarted, and the actions. A window asks main itself.
+   */
+  ended?: { reopen: boolean; restart: boolean; onReopen: () => void; onDismiss: () => void };
 }) {
   const titleRef = useRef(onTitle);
   titleRef.current = onTitle;
@@ -295,6 +304,57 @@ export default function TermPanel({
     return () => clearTimeout(timer);
   }, [note]);
 
+  // Ended (#458), in its own window: whether it can be resumed and asked to be restarted.
+  const [endedInfo, setEndedInfo] = useState<{ reopen: boolean; restart: boolean } | null>(null);
+  const [endedBusy, setEndedBusy] = useState(false);
+  useEffect(() => {
+    setEndedInfo(null);
+    if (status !== 'ended' || embedded) return;
+    let alive = true;
+    void term
+      .window('ended')
+      .then((info) => alive && setEndedInfo((info as typeof endedInfo) ?? null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [status, embedded, term]);
+  const windowEnded = async (what: 'reopen' | 'dismiss') => {
+    setEndedBusy(true);
+    try {
+      const said = what === 'reopen' ? await term.window('reopen') : await term.window('dismiss');
+      if (typeof said === 'string' && said) setNote(said);
+      // Closed, or resumed in a new window: this one is done.
+      if (what === 'dismiss' || said === '') void term.window('close').catch(() => window.close());
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setEndedBusy(false);
+    }
+  };
+  const ended = endedFromList
+    ? endedFromList
+    : endedInfo && {
+        ...endedInfo,
+        onReopen: () => void windowEnded('reopen'),
+        onDismiss: () => void windowEnded('dismiss'),
+      };
+
+  // Ended right after it started (#458): why, from main (its last screen, classified).
+  const [failure, setFailure] = useState<LaunchFailure | null>(null);
+  useEffect(() => {
+    setFailure(null);
+    if (status !== 'ended' || !api.termDaemon) return;
+    let alive = true;
+    void api.termDaemon
+      .failure()
+      .then((f) => alive && setFailure(f && f.session === target.session ? f : null))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [status, target.session]);
+
   // Hiding closes the window only: the view detaches and the session keeps running in the
   // daemon (Settings › 내장 터미널 lists it). ⌘W is the macOS window menu's own Close.
   const hide = () => void term.window('close').catch(() => window.close());
@@ -363,6 +423,16 @@ export default function TermPanel({
           <div className="mini-shell-state" role="alert">
             <span>{error}</span>
           </div>
+        )}
+        {status === 'ended' && failure && <TermFailureCard failure={failure} />}
+        {status === 'ended' && ended && (
+          <TermEndedBar
+            reopen={ended.reopen}
+            restart={ended.restart}
+            busy={endedBusy}
+            onReopen={ended.onReopen}
+            onDismiss={ended.onDismiss}
+          />
         )}
       </div>
       {(note || status === 'ended' || status === 'away') && (

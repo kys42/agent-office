@@ -187,8 +187,11 @@ test('Settings lists the built-in terminals running in the background, with thei
   await expect(codex.getByRole('button', { name: '숨기기' })).toBeDisabled();
   const ended = row(page, 'ao-3');
   await expect(ended).toContainText('끝남 (코드 0)');
-  await expect(ended.getByRole('button', { name: '열기' })).toBeDisabled();
-  await expect(ended.getByRole('button', { name: '종료' })).toBeDisabled();
+  // Ended: nothing to open or end; 이어서 다시 열기 (no conversation known here) and 닫기.
+  await expect(ended.getByRole('button', { name: '열기', exact: true })).toHaveCount(0);
+  await expect(ended.getByRole('button', { name: '종료' })).toHaveCount(0);
+  await expect(ended.getByRole('button', { name: '이어서 다시 열기' })).toBeDisabled();
+  await expect(ended.getByRole('button', { name: '닫기' })).toBeEnabled();
   await list(page).screenshot({ path: '.local/builtin-terminal-list.png' });
 });
 

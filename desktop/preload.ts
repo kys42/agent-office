@@ -147,6 +147,12 @@ const api: OfficeAPI = {
             return () => ipcRenderer.removeListener('office:term-manager-select', f);
           },
         } as OfficeAPI['termManager'],
+        // The built-in terminal's daemon (#458): its state, updating it, a launch failure's card.
+        termDaemon: {
+          health: () => action('office:term-daemon', 'health'),
+          act: (what: string) => action('office:term-daemon', 'act', what),
+          failure: () => action('office:term-daemon', 'failure'),
+        } as OfficeAPI['termDaemon'],
         // Both terminal windows: paste where the keyboard is, and a dropped file's path.
         termView: {
           paste: () => action('office:term-paste'),

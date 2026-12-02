@@ -45,6 +45,7 @@ import {
   BUILTIN_SLEEP_MINUTES,
   TERM_PREVIEW_MODES,
 } from '../src/shared/term-list.js';
+import { DAEMON_UPDATE_MODES } from '../src/shared/term-daemon.js';
 import { PET_NAME_CHOICES, PET_TALLY_GROUPS } from '../src/shared/view-prefs.js';
 import type { PetNameMode, PetTallyGroup } from '../src/shared/types.js';
 import { ACCENT_CHOICES } from '../src/shared/accent.js';
@@ -209,6 +210,7 @@ const prefsSchema = z
     builtinTerminalPreview: z.enum(TERM_PREVIEW_MODES).optional(),
     builtinTerminalSleep: z.boolean().optional(),
     builtinTerminalSleepMinutes: z.literal(BUILTIN_SLEEP_MINUTES).optional(),
+    builtinTerminalDaemonUpdate: z.enum(DAEMON_UPDATE_MODES).optional(),
     textSize: z.enum(['small', 'normal', 'large', 'larger']).optional(),
     readingFont: z.enum(['system', 'pretendard', 'mono']).optional(),
     accentColor: z.enum(ACCENT_CHOICES).optional(),

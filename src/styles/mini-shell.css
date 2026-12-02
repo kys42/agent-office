@@ -521,3 +521,127 @@ li[data-state='asleep'] .term-asleep-badge {
     flex-basis: 190px;
   }
 }
+
+/* A session that ended right after it started (#458, TermFailureCard.tsx): why, over its last
+   screen, in the terminal theme's colours. */
+.term-failure {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  max-height: calc(100% - 64px);
+  overflow: auto;
+  z-index: 4;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: var(--term-fg, #e5e5ea);
+  background: var(--term-pop, #2c2c2e);
+  border: 1px solid var(--term-danger, #d70015);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+  font-size: 12px;
+}
+.term-failure-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.term-failure-head > svg {
+  color: var(--term-danger, #d70015);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.term-failure-head b {
+  display: block;
+  font-size: 13px;
+}
+.term-failure-kind {
+  color: var(--term-danger, #d70015);
+  font-weight: 600;
+}
+.term-failure-meta,
+.term-failure-label,
+.term-failure-empty {
+  margin: 6px 0 0;
+  color: var(--term-muted, #aeaeb2);
+}
+.term-failure-hint {
+  margin: 8px 0 0;
+  line-height: 1.45;
+}
+.term-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.term-failure-actions .mini-shell-btn {
+  color: var(--term-fg, #e5e5ea);
+  border-color: var(--line-3, #fff4);
+}
+.term-failure-note {
+  color: var(--term-muted, #aeaeb2);
+}
+.term-failure-label {
+  font-weight: 600;
+}
+.term-failure-output {
+  margin: 4px 0 0;
+  padding: 8px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--term-bg, #1c1c1e);
+  font:
+    11.5px/1.4 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* An ended session (#458, TermEndedBar.tsx): resume it or close it, over the bottom of its
+   last screen (the terminal keeps its size). */
+.term-ended {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--term-fg, #e5e5ea);
+  background: var(--term-pop, #2c2c2e);
+  border-top: 1px solid var(--term-pop-line, #fff2);
+}
+.term-ended-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.term-ended-text span {
+  color: var(--term-muted, #aeaeb2);
+}
+.term-ended[data-restart='true'] .term-ended-text b,
+.term-ended[data-restart='true'] .term-ended-text svg {
+  color: var(--accent, var(--term-fg, #e5e5ea));
+}
+.term-ended-actions {
+  display: flex;
+  gap: 6px;
+}
+.term-ended-actions .mini-shell-btn {
+  color: var(--term-fg, #e5e5ea);
+  border-color: var(--term-pop-line, #fff2);
+}
+.term-ended-actions .mini-shell-btn.primary {
+  color: var(--accent-ink, #fff);
+  background: var(--accent, #0a84ff);
+  border-color: transparent;
+}

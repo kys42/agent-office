@@ -90,8 +90,45 @@ export interface HostTotals {
   arrayBuffers: number;
 }
 
+/**
+ * Who a daemon is, beyond its protocol (added within protocol 2, so every field is optional: a
+ * daemon from before them reports none, and the app takes that as an earlier build). The app
+ * compares them with its own (desktop/term-host/identity.ts) to tell a daemon left behind by an
+ * earlier install: macOS ties folder permissions (Documents, Desktop, …) to the code signature
+ * of the binary a process runs, so a daemon of an older build may start sessions that cannot
+ * read those folders.
+ */
+export interface DaemonIdentity {
+  /** The executable the daemon runs as (the app's own binary, as Node). */
+  execPath?: string;
+  /** That file as it was when the daemon started: a different one there now was replaced. */
+  exec?: FileIdentity | null;
+  /** A short hash of the daemon's own script (dist-desktop/term-host.cjs). */
+  build?: string;
+  /** The app version that started it (`--app-version`). */
+  version?: string;
+  /**
+   * It honours `shutdown`'s `pid` / `allow` (#458). A daemon without it ignores them and ends
+   * every session: the app then never hands it over by itself.
+   */
+  guardedShutdown?: boolean;
+}
+
+export interface FileIdentity {
+  ino: number;
+  size: number;
+  mtimeMs: number;
+}
+
+/** What `hello` answers. */
+export interface HelloResult extends DaemonIdentity {
+  protocol: number;
+  pid: number;
+  startedAt: number;
+}
+
 export interface ListResult {
-  daemon: { pid: number; protocol: number; startedAt: number };
+  daemon: { pid: number; protocol: number; startedAt: number } & DaemonIdentity;
   sessions: SessionStats[];
   total: HostTotals;
 }
@@ -144,8 +181,11 @@ export type Request =
   | { op: 'screen'; sessionId: string }
   | { op: 'resize'; sessionId: string; cols: number; rows: number }
   | { op: 'kill'; sessionId: string; signal?: string }
-  /** Ends every session and stops the daemon. */
-  | { op: 'shutdown' };
+  /**
+   * Ends every session and stops the daemon. `pid` / `allow` (#458): refused (`refused`) unless
+   * this is that daemon and every live session is in `allow`. A daemon from before ignores them.
+   */
+  | { op: 'shutdown'; pid?: number; allow?: string[] };
 
 export type RequestMessage = Request & { t: 'req'; id: number };
 
@@ -159,7 +199,8 @@ export type ErrorCode =
   | 'spawn-failed'
   | 'unavailable'
   | 'limit'
-  | 'closed';
+  | 'closed'
+  | 'refused';
 
 export type ResponseMessage =
   | { t: 'res'; id: number; ok: true; result: unknown }

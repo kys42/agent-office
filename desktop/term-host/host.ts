@@ -9,9 +9,11 @@ import {
   TERM_HOST_PROTOCOL,
   encodeData,
   encodeJson,
+  type DaemonIdentity,
   type ErrorCode,
   type EventMessage,
   type Frame,
+  type HelloResult,
   type ListResult,
   type ResponseMessage,
   type SessionSpec,
@@ -85,6 +87,8 @@ export interface HostDeps {
   onIdle?: () => void;
   /** A session's screen was freed (the daemon may collect garbage soon after). */
   onScreenFreed?: () => void;
+  /** Who this daemon is (its binary, script and app version), told in `hello` and `list`. */
+  identity?: DaemonIdentity;
   log?: (line: string) => void;
 }
 
@@ -172,6 +176,8 @@ export class TermHost implements SessionEvents {
   private idleTimer: NodeJS.Timeout | null = null;
   private retention = new Map<string, NodeJS.Timeout>();
   private stopping: Promise<void> | null = null;
+  /** A shutdown was accepted: no new session or client from now on (the teardown follows). */
+  private closing = false;
   private readonly tokenDigest: Buffer;
 
   constructor(private readonly deps: HostDeps) {
@@ -262,7 +268,7 @@ export class TermHost implements SessionEvents {
     if (!timingSafeEqual(digest(token), this.tokenDigest)) return refuse('auth', 'bad token');
     // About to exit, or another daemon holds the socket now: the client retries and reaches
     // (or starts) the one that serves it.
-    if (this.stopping) return refuse('unavailable', 'daemon is stopping');
+    if (this.stopping || this.closing) return refuse('unavailable', 'daemon is stopping');
     if (this.deps.ownsEndpoint && !this.deps.ownsEndpoint()) {
       return refuse('unavailable', 'daemon no longer owns its endpoint');
     }
@@ -274,7 +280,13 @@ export class TermHost implements SessionEvents {
       t: 'res',
       id,
       ok: true,
-      result: { protocol: TERM_HOST_PROTOCOL, pid: process.pid, startedAt: this.startedAt },
+      result: {
+        ...this.deps.identity,
+        guardedShutdown: true,
+        protocol: TERM_HOST_PROTOCOL,
+        pid: process.pid,
+        startedAt: this.startedAt,
+      } satisfies HelloResult,
     });
   }
 
@@ -319,10 +331,24 @@ export class TermHost implements SessionEvents {
         }
         return { killed: session.kill(signal as NodeJS.Signals) };
       }
-      case 'shutdown':
-        // After this answer is written.
+      case 'shutdown': {
+        // Conditional (#458, a handover): only the daemon the app planned for, and only when
+        // every live session is one it moved or the person agreed to end. A session someone
+        // started after its last look is never ended by it. Without these, as before.
+        if (message.pid !== undefined && message.pid !== process.pid)
+          throw new RequestError('refused', 'another daemon');
+        if (Array.isArray(message.allow)) {
+          const allowed = new Set(message.allow.filter((x): x is string => typeof x === 'string'));
+          for (const session of this.sessions.values())
+            if (session.live && !allowed.has(session.id))
+              throw new RequestError('refused', `session ${session.id} was not planned`);
+        }
+        // Accepted: nothing new starts from this moment (no session slips in between the check
+        // and the teardown); the teardown itself waits until this answer is written.
+        this.closing = true;
         setImmediate(() => void this.shutdown().then(() => this.deps.onIdle?.()));
         return null;
+      }
       default:
         throw new RequestError('bad-request', `unknown op ${String(message.op)}`);
     }
@@ -335,7 +361,7 @@ export class TermHost implements SessionEvents {
   }
 
   private create(raw: unknown) {
-    if (this.stopping) throw new RequestError('unavailable', 'daemon is stopping');
+    if (this.stopping || this.closing) throw new RequestError('unavailable', 'daemon is stopping');
     if (this.deps.ownsEndpoint && !this.deps.ownsEndpoint()) {
       throw new RequestError('unavailable', 'daemon no longer owns its endpoint; reconnect');
     }
@@ -502,7 +528,13 @@ export class TermHost implements SessionEvents {
     const sessions = [...this.sessions.values()].map((s) => s.stats());
     const memory = process.memoryUsage();
     return {
-      daemon: { pid: process.pid, protocol: TERM_HOST_PROTOCOL, startedAt: this.startedAt },
+      daemon: {
+        ...this.deps.identity,
+        guardedShutdown: true,
+        pid: process.pid,
+        protocol: TERM_HOST_PROTOCOL,
+        startedAt: this.startedAt,
+      },
       sessions,
       total: {
         sessions: sessions.length,

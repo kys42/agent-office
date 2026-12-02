@@ -473,3 +473,26 @@ test('a session is looked up, ended and viewed only through a daemon that runs',
   await assert.rejects(none.connectView(), (e: unknown) => (e as TermHostError).absent);
   await assert.rejects(none.kill('x'), (e: unknown) => (e as TermHostError).absent);
 });
+
+test('a shutdown is done once the daemon it asked is gone, even if a new one already serves', async () => {
+  // The asked daemon (pid 100) answers its list, takes the shutdown; a launch racing the
+  // handover starts another (pid 200): that one is not waited for, and never counted as old.
+  let pid = 100;
+  const stub = () =>
+    ({
+      closed: false,
+      onClose: () => () => {},
+      close() {},
+      destroy() {},
+      list: async () => ({ daemon: { pid, protocol: 2, startedAt: 0 }, sessions: [], total: {} }),
+      shutdown: async () => void (pid = 200),
+    }) as unknown as TermHostClient;
+  const builtin = new TermBuiltin({
+    dataDir: '/nonexistent/agent-office-test',
+    platform: 'darwin',
+    socketExists: () => true,
+    connect: async () => stub(),
+  });
+  assert.equal(await builtin.shutdown(2_000), true);
+  builtin.close();
+});

@@ -385,6 +385,13 @@ export interface TermActionDeps {
   asleep?(session: string): boolean;
   /** Forgets an asleep session. */
   forget?(session: string): boolean;
+  /**
+   * An ended session: resumes its conversation in a new session and shows it (이어서 다시 열기);
+   * refuses with a reason. Answers a note when the outcome needs one.
+   */
+  reopen?(session: string): Promise<string | undefined | void>;
+  /** An ended session: off the list now (닫기). */
+  dismiss?(session: string): boolean;
 }
 
 /**
@@ -403,8 +410,15 @@ export function rowActions(
   windows: SessionWindows,
   kill: (session: string) => Promise<boolean>,
   sleep?: Pick<TermActionDeps, 'sleep' | 'wake' | 'asleep' | 'forget'>,
+  ended?: Pick<TermActionDeps, 'reopen' | 'dismiss'>,
 ): TermActionDeps {
-  return { show: (id) => windows.open(id), hide: (id) => windows.close(id), kill, ...sleep };
+  return {
+    show: (id) => windows.open(id),
+    hide: (id) => windows.close(id),
+    kill,
+    ...sleep,
+    ...ended,
+  };
 }
 
 /** Runs one Settings action; answers whether something changed. */
@@ -434,6 +448,11 @@ export async function builtinAction(
     case 'sleep':
       if (asleep || !deps.sleep) return false;
       return deps.sleep(session);
+    case 'reopen':
+      if (asleep || !deps.reopen) return false;
+      return (await deps.reopen(session)) || true;
+    case 'dismiss':
+      return !asleep && !!deps.dismiss?.(session);
   }
 }
 
