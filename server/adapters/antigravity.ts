@@ -521,7 +521,8 @@ async function readOne(found: Found, now: number): Promise<Session> {
   const nativeId = antigravityNativeId(found.surface, found.id);
   const row = found.row;
   const listedTitle = cleanTitle(
-    row?.title ?? (row?.preview ? userRequest(row.preview).slice(0, 80) : undefined),
+    // Redacted whole, then shortened: a cut first could leave part of a secret to show.
+    row?.title ?? (row?.preview ? redact(userRequest(row.preview), 80) : undefined),
   );
   let steps: ReturnType<typeof antigravitySteps> | null = null;
   let partial = false;
