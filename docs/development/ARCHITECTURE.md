@@ -12,6 +12,15 @@ Electron main → 제한된 preload IPC → 워커 스레드 OfficeService → �
 - `desktop/`: contextIsolation + sandbox + nodeIntegration=false, 메인 프레임·창 검증 IPC. 외부 페이지 내비게이션·새 창·권한 요청은 차단한다. 새 창 요청 중 http·https 웹 링크만 기본 브라우저로 넘기고(`webLink`, IPC `office:open-link`도 같은 검사), 그 밖의 주소는 열지 않는다.
 - `server/mcp.ts`: 같은 SQLite를 readOnly로 열어 4개 조회 도구만 노출한다. 추가 수집기·모델 실행·외부 전송을 시작하지 않는다.
 
+## 세션 브리핑 베타 (#462)
+
+`OfficeService`가 `BriefManager`(`server/brief/`)를 가진다. 꺼짐(기본)이면 스케줄러·타이머·프로세스·파일이 없고 snapshot에 `briefStamp`도 없다. 켜면 게시하는 snapshot마다 `observe`로 세션을 보고, 일하는 중이 아닌(턴을 마친·질문 중·쉬는) 최근 6시간 안의 로컬 최상위 동료에 새 메시지가 있으면 20초 디바운스 뒤, 세션별 최소 간격(기본 3분)과 전역 동시 실행 상한(기본 1)을 지켜 엔진을 한 번 실행한다. 입력은 정규화된 `Session.events`의 요청·공개 응답만(도구 출력 제외), 이전 브리핑 + 그 뒤 새 메시지, 24,000자 상한(오래된 것부터 자름).
+
+- 엔진 어댑터(`server/brief/engines.ts`): argv와 출력 해석(브리핑·사용량·비용)만 다르다. Claude `-p --output-format json --no-session-persistence --safe-mode --tools "" --strict-mcp-config --permission-prompts none --json-schema`, Codex `exec --json --ephemeral --sandbox read-only --ignore-user-config --ignore-rules --skip-git-repo-check -C <runner> --output-schema <file> -`. 프롬프트는 stdin, 120초 시간 제한, 끄기·종료 시 SIGTERM.
+- 요약 실행은 cwd가 `<data>/brief-runner/`이다. 공통 수집 코어(`readSession`, OpenClaw DB 경로)가 cwd가 이 폴더 안인 세션을 공급자와 무관하게 버린다(`server/internal-runs.ts`).
+- 저장: `<data>/briefs/<sha256(sessionId)>.json`(내용·시각·근거 메시지 id·엔진·모델), `<data>/briefs/usage.jsonl`(실행마다 토큰·비용). 스키마는 `src/shared/brief.ts`(zod strict + JSON Schema)로 검증한다.
+- 화면: 업무 카드(큰 사무실 오른쪽 열·팝업 카드 공통 `Inspector`)의 대화 탭, 채팅 위 스크롤 밖의 접히는 패널(`SessionBriefPanel`). 렌더러는 켜졌을 때만 `brief`/`briefRefresh`/`briefUsage`를 부른다.
+
 ## 여러 Office 베타
 
 데스크톱 워커의 `FederatedService`가 기존 `OfficeService`와 별도 `PeerManager`를 합성한다. 꺼짐일 때 원래 snapshot/API를 유지하고 네트워크를 시작하지 않는다. 원격 내용은 메모리에만 두며 기존 SQLite에 저장하지 않는다. 송신기는 같은 앱의 별도 HTTPS 번들로 원본 DB를 readOnly로 연다. 전송은 독립 command token과 별도 시도 journal을 통해 기존 native adapter에 위임한다. 화면은 컴퓨터별 사무실 안에서 프로젝트 구역을 나눈다. 프로토콜·권한·운영 계약은 [여러 Office 베타](MULTI-OFFICE.md)를 따른다.
