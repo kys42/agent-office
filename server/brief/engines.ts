@@ -164,6 +164,9 @@ export const codexEngine: BriefEngineAdapter = {
     // Low reasoning effort: a short patch needs little thought (`model_reasoning_effort`).
     '-c',
     'model_reasoning_effort="low"',
+    // Provider-side web search is a separate tool: off as well.
+    '-c',
+    'web_search="disabled"',
     // The prompt comes on stdin.
     '-',
   ],

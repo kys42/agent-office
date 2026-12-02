@@ -428,7 +428,9 @@ export function applyBriefPatch(
   const answered = new Set(next.questions.filter((q) => q.status === 'answered').slice(-5));
   next.questions = next.questions.filter((q) => open.has(q) || answered.has(q));
   const pending = next.nextSteps.filter((s) => !s.done).slice(-12);
-  const done = next.nextSteps.filter((s) => s.done).slice(-Math.max(0, 12 - pending.length));
+  const room = Math.max(0, 12 - pending.length);
+  // `slice(-0)` would keep every done step: none when there is no room.
+  const done = room ? next.nextSteps.filter((s) => s.done).slice(-room) : [];
   const keep = new Set([...pending, ...(done.length ? done : [])]);
   next.nextSteps = next.nextSteps.filter((s) => keep.has(s));
   next.decisions = next.decisions.slice(-12);
@@ -538,6 +540,7 @@ export function briefEligible(s: Session) {
   return (
     !s.remote &&
     !s.archived &&
+    s.zone !== 'archive' &&
     // A fork is a conversation of its own; other sessions with a parent are helpers.
     (!s.parentId || s.relation?.kind === 'fork') &&
     !s.attachedTo &&

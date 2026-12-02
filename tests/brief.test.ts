@@ -528,6 +528,7 @@ test('codex adapter: exec --json, ephemeral, read-only, tools off, instructions 
   for (const feature of CODEX_TOOLS_OFF)
     assert.equal(argv[argv.indexOf(feature) - 1], '--disable', feature);
   assert.ok(argv.includes('model_reasoning_effort="low"'));
+  assert.ok(argv.includes('web_search="disabled"'));
   assert.equal(argv[argv.indexOf('-C') + 1], run.runnerDir);
   assert.equal(argv[argv.indexOf('--output-schema') + 1], run.schemaFile);
   assert.ok(!argv.includes('--model'));
