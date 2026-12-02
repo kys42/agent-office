@@ -211,10 +211,13 @@ export function userRequest(content: unknown): string {
 }
 
 /** The model the first request picked (`Model Selection` in `<USER_SETTINGS_CHANGE>`). */
-const modelChange = (content: unknown) =>
-  typeof content === 'string'
-    ? /Model Selection`?\s+from\s+.+?\s+to\s+([^\n<`]+)/.exec(content)?.[1]?.trim()
-    : undefined;
+const modelChange = (content: unknown) => {
+  if (typeof content !== 'string') return undefined;
+  // Only inside the settings block: the request itself may talk about model selection.
+  const block = /<USER_SETTINGS_CHANGE>([\s\S]*?)<\/USER_SETTINGS_CHANGE>/.exec(content)?.[1];
+  const model = block && /Model Selection`?\s+from\s+.+?\s+to\s+([^\n<`]{1,80})/.exec(block)?.[1];
+  return model ? redact(model.trim(), 80) : undefined;
+};
 
 const callName = (call: Obj) => String(call?.name ?? call?.tool_name ?? 'tool');
 const callArgs = (call: Obj) => {
@@ -301,7 +304,8 @@ export function antigravitySteps(raw: Obj[]): {
       message: {
         role: 'toolResult',
         toolName: open.shift() ?? type.toLowerCase(),
-        content: result.slice(0, 1800),
+        // Redacted whole, then cut: a cut first could split a secret's block past the redactor.
+        content: redact(result, 1800),
       },
     });
   }
@@ -404,11 +408,19 @@ async function survey(surface: AntigravitySurface, base: string, limit: number) 
     failSurface();
   }
   for (const row of rows ?? []) {
+    // A clock ahead of this one must not keep a row live, or ranked first, until then.
+    if (row.modifiedAt) row.modifiedAt = Math.min(row.modifiedAt, Date.now());
     const item = note(row.id, row.modifiedAt ?? 0);
     item.row = row;
     item.summaries = summaries ?? undefined;
   }
-  for (const entry of await listing(path.join(base, 'brain'), failSurface)) {
+  // The brain folder itself must be where it is said to be (no link out of the surface): its
+  // Markdown files become outputs the reader can open.
+  const brainReal = await realpath(path.join(base, 'brain')).catch(() => null);
+  if (brainReal && brainReal !== path.join(root, 'brain')) failSurface();
+  for (const entry of brainReal === path.join(root, 'brain')
+    ? await listing(path.join(base, 'brain'), failSurface)
+    : []) {
     if (!entry.isDirectory() || !CONVERSATION.test(entry.name)) continue;
     const dir = path.join(base, 'brain', entry.name);
     const folder = await stat(dir).catch(() => null);
@@ -482,7 +494,8 @@ async function artifacts(found: Found) {
         : null;
       if (meta && (await stat(meta)).size <= METADATA_MAX_BYTES) {
         const parsed = JSON.parse(await readFile(meta, 'utf8'));
-        summary = text(parsed?.summary)?.slice(0, 1200);
+        const said = text(parsed?.summary);
+        summary = said === undefined ? undefined : redact(said, 1200);
         const updated = Date.parse(String(parsed?.updatedAt ?? ''));
         if (Number.isFinite(updated)) at = updated;
       }
@@ -629,12 +642,21 @@ export async function readAntigravity(
   now = Date.now(),
 ): Promise<{ sessions: Session[]; errors: number }> {
   const surfaces: [AntigravitySurface, string][] = [];
+  let unseen = 0;
   for (const surface of Object.keys(ANTIGRAVITY_ROOTS) as AntigravitySurface[]) {
     const base = path.join(home, ANTIGRAVITY_ROOTS[surface]);
-    if ((await stat(base).catch(() => null))?.isDirectory()) surfaces.push([surface, base]);
+    try {
+      if ((await stat(base)).isDirectory()) surfaces.push([surface, base]);
+    } catch (e) {
+      // Absent is absent; any other failure is a pass that could not see that surface.
+      if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) unseen++;
+    }
   }
-  if (!surfaces.length) throw Object.assign(new Error('no Antigravity folder'), { code: 'ENOENT' });
-  let errors = 0;
+  if (!surfaces.length) {
+    if (unseen) throw new Error('Antigravity folders could not be read');
+    throw Object.assign(new Error('no Antigravity folder'), { code: 'ENOENT' });
+  }
+  let errors = unseen;
   const all: Found[] = [];
   for (const [surface, base] of surfaces) {
     try {

@@ -412,3 +412,28 @@ test('Antigravity: a list DB that cannot be read keeps the whole surface out of 
     await rm(dir, { recursive: true });
   }
 });
+
+test('agy steps: a secret crossing the cut is redacted; the model comes from settings only', () => {
+  const key = `-----BEGIN PRIVATE KEY-----\n${'A'.repeat(1900)}\n-----END PRIVATE KEY-----`;
+  const r = antigravitySteps([
+    {
+      step_index: 0,
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      content:
+        '<USER_REQUEST>why did Model Selection from A to Fake change?</USER_REQUEST><USER_SETTINGS_CHANGE>changed setting `Model Selection` from None to Gemini 3.8 Pro</USER_SETTINGS_CHANGE>',
+    },
+    {
+      step_index: 1,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      tool_calls: [{ name: 'view_file' }],
+    },
+    { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', content: `key:\n${key}` },
+  ]);
+  assert.equal(r.model, 'Gemini 3.8 Pro');
+  const result = r.records.at(-1)!.message.content as string;
+  assert.ok(!result.includes('AAAA'), 'no part of the key');
+  assert.ok(result.length <= 1800);
+});

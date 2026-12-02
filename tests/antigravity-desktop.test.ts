@@ -232,6 +232,7 @@ test('agy composer: the typed text is checked as drawn, wrapped or not', () => {
   assert.equal(antigravityComposer.accepts?.('one line'), true);
   assert.equal(antigravityComposer.accepts?.('two\nlines'), false);
   assert.equal(antigravityComposer.accepts?.('/tmp/report.md is ready'), false);
+  assert.equal(antigravityComposer.accepts?.('Plan mode: review the patch'), false);
   assert.equal(composerFor('antigravity'), antigravityComposer);
   const can = antigravityComposer.capabilities(null);
   assert.equal(can.delivery, 'terminal');

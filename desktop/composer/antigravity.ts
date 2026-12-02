@@ -194,5 +194,10 @@ export const antigravityComposer: ComposerAdapter = {
   // tui-agent-config.ts), which the check before Enter cannot follow.
   // Nor a line starting with `/`: agy opens its command palette for it, and the box would then
   // hold an unsendable draft this adapter cannot clear.
-  accepts: (text) => !/[\r\n]/.test(text) && !text.trimStart().startsWith('/'),
+  // Nor one that reads like the edit mode's hint (`Plan mode: …`): drawn, it cannot be told
+  // from an empty box.
+  accepts: (text) =>
+    !/[\r\n]/.test(text) &&
+    !text.trimStart().startsWith('/') &&
+    !EMPTY_CARET.test(`> ${text.trim()}`),
 };
