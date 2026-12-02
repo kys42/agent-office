@@ -27,10 +27,13 @@ const MODEL_OK = /^(?:[A-Za-z0-9][\w.:@/[\]-]*)?$/;
  */
 export function BriefSettings({
   value,
+  stamp,
   demo,
   onPrefs,
 }: {
   value: SessionBriefSettings | undefined;
+  /** Changes when a run finishes: the usage table reads again. */
+  stamp?: string;
   demo: boolean;
   onPrefs: (p: Partial<Preferences>) => Promise<boolean>;
 }) {
@@ -41,6 +44,8 @@ export function BriefSettings({
   const save = (patch: Partial<SessionBriefSettings>) =>
     onPrefs({ sessionBrief: { ...current, ...patch } });
   const [asking, setAsking] = useState(false);
+  // The engine the note asks about: chosen before anything is sent.
+  const [consentEngine, setConsentEngine] = useState<BriefEngine>('claude');
   const engine = resolved.engine;
   const modelKey = engine === 'claude' ? 'claudeModel' : 'codexModel';
   const [model, setModel] = useState(current[modelKey] ?? BRIEF_DEFAULT_MODEL[engine]);
@@ -52,7 +57,10 @@ export function BriefSettings({
   const modelOk = MODEL_OK.test(model.trim());
   const toggle = () => {
     if (resolved.enabled) return void save({ enabled: false });
-    if (!resolved.noticeSeen) return setAsking(true);
+    if (!resolved.noticeSeen) {
+      setConsentEngine(resolved.engine);
+      return setAsking(true);
+    }
     void save({ enabled: true });
   };
   return (
@@ -175,13 +183,27 @@ export function BriefSettings({
               {s.startCollapsed}
             </label>
           </fieldset>
-          {!demo && <BriefUsage />}
+          {!demo && <BriefUsage stamp={stamp} />}
         </>
       )}
       {asking && (
         <Modal title={s.noticeTitle} onClose={() => setAsking(false)}>
           <div className="brief-notice">
-            <p>{s.noticeBody(t.brief.engines[engine])}</p>
+            <label className="brief-notice-engine">
+              <span>{s.engine}</span>
+              <select
+                aria-label={s.engine}
+                value={consentEngine}
+                onChange={(e) => setConsentEngine(e.target.value as BriefEngine)}
+              >
+                {BRIEF_ENGINES.map((e) => (
+                  <option key={e} value={e}>
+                    {t.brief.engines[e]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>{s.noticeBody(t.brief.engines[consentEngine])}</p>
             <div className="empty-actions">
               <button className="button subtle" onClick={() => setAsking(false)}>
                 {s.noticeCancel}
@@ -190,7 +212,7 @@ export function BriefSettings({
                 className="button primary"
                 onClick={() => {
                   setAsking(false);
-                  void save({ enabled: true, noticeSeen: true });
+                  void save({ enabled: true, noticeSeen: true, engine: consentEngine });
                 }}
               >
                 {s.noticeAccept}
@@ -204,7 +226,7 @@ export function BriefSettings({
 }
 
 /** Today, the last 7 days and all time, from the runs' own reports (read while shown). */
-function BriefUsage() {
+function BriefUsage({ stamp }: { stamp?: string }) {
   const { t } = useI18n();
   const s = t.brief.settings;
   const [usage, setUsage] = useState<BriefUsageSummary | null>(null);
@@ -219,7 +241,7 @@ function BriefUsage() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [stamp]);
   const row = (label: string, u: BriefUsageTotals) => (
     <tr key={label}>
       <th scope="row">{label}</th>

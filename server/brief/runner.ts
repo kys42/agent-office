@@ -32,6 +32,7 @@ export async function findCli(
   name: string,
   env: NodeJS.ProcessEnv = process.env,
   home = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
 ): Promise<string | null> {
   const dirs = [
     path.join(home, '.local/bin'),
@@ -41,7 +42,10 @@ export async function findCli(
     ...(env.PATH ?? '').split(path.delimiter),
     '/usr/bin',
   ].filter((d) => path.isAbsolute(d));
-  for (const file of [...(NATIVE[name] ?? []), ...dirs.map((d) => path.join(d, name))]) {
+  // Windows: `access` does no PATHEXT lookup, and an npm shim is not a native executable.
+  const fileIn = (d: string) => path.join(d, platform === 'win32' ? `${name}.exe` : name);
+  const native = platform === 'win32' ? [] : (NATIVE[name] ?? []);
+  for (const file of [...native, ...dirs.map(fileIn)]) {
     try {
       await access(file, constants.X_OK);
       if ((await stat(file)).isFile()) return file;
@@ -120,7 +124,14 @@ export class BriefRunner {
             : parsed.error && code
               ? `${parsed.error}${stderr.trim() ? `: ${stderr.trim().split('\n').at(-1)!.slice(0, 200)}` : ''}`
               : parsed.error;
-        resolve({ ...parsed, brief: timedOut ? null : parsed.brief, error, timedOut });
+        // Only a run that ended well counts: a brief printed before a failure is not kept.
+        const ok = !timedOut && !failure && code === 0;
+        resolve({
+          ...parsed,
+          brief: ok ? parsed.brief : null,
+          error: ok ? error : (error ?? (timedOut ? 'timeout' : `exit-${code ?? 'signal'}`)),
+          timedOut,
+        });
       };
       child.stdout?.setEncoding('utf8');
       child.stderr?.setEncoding('utf8');

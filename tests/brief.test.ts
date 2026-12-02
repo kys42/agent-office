@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   BRIEF_JSON_SCHEMA,
   aggregateBriefUsage,
+  briefFileChips,
   briefFromText,
   briefSettings,
   normalizeBrief,
@@ -15,11 +16,11 @@ import {
   type BriefUsageRecord,
   type SessionBrief,
 } from '../src/shared/brief.js';
-import type { OfficeEvent, Session } from '../src/shared/types.js';
+import type { OfficeEvent, Session, SessionOutput } from '../src/shared/types.js';
 import { BriefScheduler, type BriefCandidate } from '../server/brief/scheduler.js';
 import { buildBriefInput, newMessages } from '../server/brief/input.js';
 import { claudeEngine, codexEngine, type BriefEngineAdapter } from '../server/brief/engines.js';
-import { BriefRunner, runnerEnv, type Spawn } from '../server/brief/runner.js';
+import { BriefRunner, findCli, runnerEnv, type Spawn } from '../server/brief/runner.js';
 import { BriefManager, briefCandidates } from '../server/brief/manager.js';
 import { internalRunDirs, isInternalRun } from '../server/internal-runs.js';
 import { OfficeService } from '../server/service.js';
@@ -714,4 +715,83 @@ test('candidates are local, shown, top-level sessions; working ones are not sett
       ['g', true],
     ],
   );
+});
+
+// ── Review follow-ups ────────────────────────────────────────────────────────
+
+test('scheduler never retries the same messages on its own after a run', async () => {
+  const { s, c, runs, release, cand } = scheduler({ minIntervalMs: 60_000 });
+  s.observe([cand('a')]);
+  await c.advance(20_000);
+  release.shift()!(); // ended without a brief (covered unchanged)
+  await flush();
+  s.observe([cand('a')]);
+  await c.advance(30 * 60_000);
+  assert.deepEqual(runs, ['a'], 'the same input is not billed again');
+  s.observe([cand('a', { latestId: 'a-m2' })]);
+  await c.advance(60_000);
+  assert.deepEqual(runs, ['a', 'a'], 'new messages try again');
+});
+
+test('scheduler: a changed interval drops timers set for the old one', async () => {
+  const { s, c, runs, cand } = scheduler();
+  s.observe([cand('a')]);
+  assert.equal(c.pending, 1);
+  s.configure({ minIntervalMs: 30 * 60_000 });
+  assert.equal(c.pending, 0);
+  s.observe([cand('a')]);
+  await c.advance(20_000);
+  assert.deepEqual(runs, ['a']);
+});
+
+test('candidates leave out helpers, background runs and hidden colleagues, not returned ones', () => {
+  const list = briefCandidates([
+    session({ id: 'sub', relation: { kind: 'subagent' } as Session['relation'] }),
+    session({ id: 'bg', origin: { kind: 'scheduled' } as Session['origin'] }),
+    session({ id: 'hid', hiddenAt: Date.now() }),
+    session({ id: 'back', hiddenAt: 1, returnedAt: 2 }),
+  ]);
+  assert.deepEqual(
+    list.map((c) => c.id),
+    ['back'],
+  );
+});
+
+test('a run that failed after printing an answer keeps nothing', async () => {
+  const lines = fixture('codex-exec.jsonl').trim().split('\n');
+  lines.push(JSON.stringify({ type: 'turn.failed', error: { message: 'boom' } }));
+  assert.equal(codexEngine.parse(lines.join('\n')).brief, null);
+  const { spawn, calls } = fakeSpawn();
+  const runner = new BriefRunner(spawn, () => ({}));
+  const p = runner.run(claudeEngine, '/bin/claude', run, 'P', 60_000);
+  calls[0].child.close(1, fixture('claude-result.json'));
+  const out = await p;
+  assert.equal(out.brief, null);
+  assert.equal(out.error, 'exit-1');
+});
+
+test('brief files bind to a recorded output only when it is that file', () => {
+  const out = (id: string, path: string) =>
+    ({ id, kind: 'file', path, name: path.split('/').at(-1) }) as SessionOutput;
+  const outputs = [
+    out('a', '~/repo/src/index.ts'),
+    out('b', '~/repo/test/index.ts'),
+    out('c', '~/repo/docs/plan.md'),
+  ];
+  const ids = briefFileChips(
+    ['index.ts', 'docs/plan.md', '/Users/me/repo/test/index.ts', '/elsewhere/x.md'],
+    outputs,
+    's1',
+  ).map((o) => o.id);
+  assert.deepEqual(ids, ['brief:index.ts', 'c', 'b', 'brief:/elsewhere/x.md']);
+});
+
+test('findCli looks for .exe on Windows and skips the macOS native paths there', async () => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'office-brief-cli-'));
+  await writeFile(path.join(temp, 'claude.exe'), '', { mode: 0o755 });
+  assert.equal(
+    await findCli('claude', { PATH: temp }, temp, 'win32'),
+    path.join(temp, 'claude.exe'),
+  );
+  assert.equal(await findCli('claude', { PATH: temp }, temp, 'linux'), null);
 });

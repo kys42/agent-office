@@ -30,6 +30,8 @@ export const brief = {
     'unreadable-output': 'the CLI output could not be read',
     'no-answer': 'the CLI gave no answer',
     'runner-dir': 'its working folder could not be created',
+    'save-failed': 'the brief could not be saved',
+    exited: 'the CLI ended with an error',
     cliMissing: (cli: string) => `the ${cli} CLI was not found`,
   },
   engines: { claude: 'Claude Code', codex: 'Codex' },

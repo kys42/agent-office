@@ -40,6 +40,12 @@ export class BriefScheduler {
   private queue: { id: string; manual: boolean }[] = [];
   private active = new Set<string>();
   private lastRun = new Map<string, number>();
+  /**
+   * The newest message each session was automatically briefed for, success or not: a failed run
+   * (timeout, budget, invalid answer) is not retried on its own for the same messages — only new
+   * messages or "지금 갱신" try again, so one bad transcript never bills every interval.
+   */
+  private attempted = new Map<string, string>();
   private stopped = false;
   constructor(
     private deps: SchedulerDeps,
@@ -47,6 +53,8 @@ export class BriefScheduler {
   ) {}
   configure(options: Partial<SchedulerOptions>) {
     this.options = { ...this.options, ...options };
+    // Waiting timers were set for the old interval: drop them, the next office sets them again.
+    for (const id of [...this.timers.keys()]) this.cancel(id);
     this.pump();
   }
   isRunning(id: string) {
@@ -69,6 +77,7 @@ export class BriefScheduler {
         c.settled &&
         !!c.latestId &&
         c.latestId !== this.deps.covered(c.id) &&
+        c.latestId !== this.attempted.get(c.id) &&
         now - c.updatedAt <= this.options.recentMs;
       if (!due) {
         this.cancel(c.id);
@@ -84,6 +93,7 @@ export class BriefScheduler {
         c.id,
         this.deps.setTimer(() => {
           this.timers.delete(c.id);
+          this.attempted.set(c.id, c.latestId!);
           this.enqueue(c.id, false);
         }, wait),
       );

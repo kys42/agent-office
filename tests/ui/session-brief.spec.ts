@@ -194,6 +194,13 @@ test('settings: turning the beta on asks once about sending text, then shows its
   expect(await saved(page)).toEqual([]);
   expect(await calls(page)).toEqual([]);
   await toggle.click();
+  // The provider is chosen in the note, before anything is sent.
+  await page.getByRole('dialog').getByRole('combobox', { name: '요약 엔진' }).selectOption('codex');
+  await expect(page.getByRole('dialog')).toContainText('Codex 제공자에게');
+  await page
+    .getByRole('dialog')
+    .getByRole('combobox', { name: '요약 엔진' })
+    .selectOption('claude');
   await page.getByRole('dialog').getByRole('button', { name: '켜기' }).click();
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect((await saved(page)).at(-1)).toEqual({

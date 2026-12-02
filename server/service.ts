@@ -636,7 +636,7 @@ export class OfficeService extends EventEmitter {
       this.patchBytes = 0;
     }
     this.emit('snapshot', s, patch);
-    this.briefs.observe(s.sessions);
+    this.briefs.observe(s.sessions, s.notices);
     return s;
   }
   /**

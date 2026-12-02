@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { OfficeEvent } from './types';
+import type { OfficeEvent, SessionOutput } from './types';
 
 /**
  * Session briefs (beta, #462): a light model keeps a short brief of each recently active session
@@ -281,4 +281,40 @@ export const briefMessages = (events: readonly OfficeEvent[]) =>
 export function latestBriefMessage(events: readonly OfficeEvent[]) {
   const all = briefMessages(events);
   return all.length ? all[all.length - 1] : null;
+}
+
+const base = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
+const ext = (p: string) => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
+/**
+ * The brief's files as output chips: one the conversation recorded as an output (#350) is that
+ * chip, with its actions; any other is a chip with its name only (its path on hover).
+ */
+export function briefFileChips(files: string[], outputs: SessionOutput[], sessionId: string) {
+  const recorded = outputs.filter((o) => o.kind === 'file');
+  return files.map((f): SessionOutput => {
+    // The same file only: the exact path, or the one recorded path a home-relative (`~/…`) or
+    // relative mention can mean. Ambiguous mentions stay name-only chips (never the wrong file).
+    const exact = recorded.find((o) => o.path === f);
+    const relative = !f.startsWith('/') && !f.startsWith('~');
+    const tails = recorded.filter((o) =>
+      relative
+        ? o.path.endsWith(`/${f.replace(/^\.\//, '')}`)
+        : o.path.startsWith('~/') && f.endsWith(o.path.slice(1)),
+    );
+    const match = exact ?? (tails.length === 1 ? tails[0] : undefined);
+    if (match) return match;
+    const name = base(f);
+    return {
+      id: `brief:${f}`,
+      sessionId,
+      kind: 'file',
+      via: 'mention',
+      name,
+      dir: f.slice(0, Math.max(0, f.length - name.length)),
+      path: f,
+      ext: ext(f),
+      createdAt: 0,
+      source: { provider: 'claude', project: '', title: '', alias: '' },
+    } as SessionOutput;
+  });
 }

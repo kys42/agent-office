@@ -31,6 +31,8 @@ export const brief: Messages['brief'] = {
     'unreadable-output': 'CLI 출력을 읽지 못했어요',
     'no-answer': 'CLI가 답하지 않았어요',
     'runner-dir': '작업 폴더를 만들지 못했어요',
+    'save-failed': '브리핑을 저장하지 못했어요',
+    exited: 'CLI가 오류로 끝났어요',
     cliMissing: (cli) => `${cli} CLI를 찾지 못했어요`,
   },
   engines: { claude: 'Claude Code', codex: 'Codex' },

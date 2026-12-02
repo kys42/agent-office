@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import type { Preferences, Session } from '../../src/shared/types.js';
+import type { OfficeNotice, Preferences, Session } from '../../src/shared/types.js';
+import { isBackground, isHelper } from '../../src/shared/residents.js';
+import { isVeiled } from '../../src/shared/veil.js';
 import {
   BRIEF_DEBOUNCE_MS,
   BRIEF_JSON_SCHEMA,
@@ -37,9 +39,22 @@ export interface BriefManagerDeps {
   clearTimer?: (timer: unknown) => void;
 }
 /** The office's colleagues a brief is kept for: local, shown, top-level conversations. */
-export function briefCandidates(sessions: readonly Session[]): BriefCandidate[] {
+export function briefCandidates(
+  sessions: readonly Session[],
+  notices: readonly OfficeNotice[] = [],
+): BriefCandidate[] {
   return sessions
-    .filter((s) => !s.remote && !s.archived && !s.hiddenAt && !s.parentId && !s.attachedTo)
+    .filter(
+      (s) =>
+        !s.remote &&
+        !s.archived &&
+        !s.parentId &&
+        !s.attachedTo &&
+        !isHelper(s) &&
+        !isBackground(s) &&
+        // Hidden by the person, by the office's own rule (a new conversation brings it back).
+        !isVeiled([s], notices as OfficeNotice[]),
+    )
     .map((s) => ({
       id: s.id,
       settled: !WORKING.has(s.status),
@@ -122,8 +137,8 @@ export class BriefManager extends EventEmitter {
     return this.coveredIds.get(id)!;
   }
   /** Each office the collector publishes. A no-op while off. */
-  observe(sessions: readonly Session[]) {
-    this.scheduler?.observe(briefCandidates(sessions));
+  observe(sessions: readonly Session[], notices: readonly OfficeNotice[] = []) {
+    if (this.scheduler) this.scheduler.observe(briefCandidates(sessions, notices));
   }
   /** What changes when anything the panel shows changes; absent while off. */
   stamp(): string | undefined {
@@ -202,15 +217,19 @@ export class BriefManager extends EventEmitter {
       /* the ledger is best effort; the brief still counts */
     }
     if (!outcome.brief) return this.fail(id, outcome.error ?? 'invalid-brief');
-    this.store.write({
-      sessionId: id,
-      content: outcome.brief,
-      updatedAt: this.now(),
-      sourceEventId: input.source.id,
-      sourceAt: input.source.at,
-      engine: adapter.id,
-      model,
-    });
+    try {
+      this.store.write({
+        sessionId: id,
+        content: outcome.brief,
+        updatedAt: this.now(),
+        sourceEventId: input.source.id,
+        sourceAt: input.source.at,
+        engine: adapter.id,
+        model,
+      });
+    } catch {
+      return this.fail(id, 'save-failed');
+    }
     this.coveredIds.set(id, input.source.id);
     this.errors.delete(id);
   }

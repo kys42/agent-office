@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
 import type { Session, SessionOutput } from '../shared/types';
 import {
+  briefFileChips,
   briefSettings,
   type BriefSection,
   type BriefView,
@@ -17,39 +18,10 @@ import { WebLink } from './WebLink';
 function errorText(message: string, t: ReturnType<typeof useI18n>['t']['brief']) {
   const known = t.errors as Record<string, unknown>;
   if (message.startsWith('cli-missing:')) return t.errors.cliMissing(message.slice(12));
+  if (message.startsWith('exit-')) return t.errors.exited;
   const text = known[message];
   return typeof text === 'string' ? text : message.slice(0, 160);
 }
-const base = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
-const ext = (p: string) => /\.([a-z0-9]+)$/i.exec(p)?.[1]?.toLowerCase() ?? '';
-/**
- * The brief's files as output chips: one the conversation recorded as an output (#350) is that
- * chip, with its actions; any other is a chip with its name only (its path on hover).
- */
-export function briefFileChips(files: string[], outputs: SessionOutput[], sessionId: string) {
-  const recorded = outputs.filter((o) => o.kind === 'file');
-  return files.map((f): SessionOutput => {
-    const tail = (p: string) => p.replace(/^~/, '').replace(/^\.\//, '');
-    const match = recorded.find(
-      (o) => o.path === f || f.endsWith(tail(o.path)) || o.path.endsWith(`/${tail(f)}`),
-    );
-    if (match) return match;
-    const name = base(f);
-    return {
-      id: `brief:${f}`,
-      sessionId,
-      kind: 'file',
-      via: 'mention',
-      name,
-      dir: f.slice(0, Math.max(0, f.length - name.length)),
-      path: f,
-      ext: ext(f),
-      createdAt: 0,
-      source: { provider: 'claude', project: '', title: '', alias: '' },
-    } as SessionOutput;
-  });
-}
-
 /**
  * The session brief beta (#462) beside the conversation: a fold with the brief's goal, status,
  * decisions, next steps, what waits for the person, and the files and links it mentions; when it

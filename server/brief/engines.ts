@@ -160,7 +160,8 @@ export const codexEngine: BriefEngineAdapter = {
         error = String(record(event.error).message || 'turn-failed').slice(0, 300);
       else if (event.type === 'error') error = String(event.message || 'error').slice(0, 300);
     }
-    const brief = text ? briefFromText(text) : null;
+    // A turn that failed (or reported an error) has no brief, whatever it printed before.
+    const brief = text && !error ? briefFromText(text) : null;
     return {
       brief,
       usage,

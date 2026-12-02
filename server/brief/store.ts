@@ -8,9 +8,6 @@ import {
   type SessionBrief,
 } from '../../src/shared/brief.js';
 
-/** Usage lines kept when the ledger is read; older ones stay in the file but are not summed. */
-const USAGE_READ_MAX = 50_000;
-
 /**
  * Briefs on disk, one JSON file per session under `<data>/briefs/`, plus `usage.jsonl` (one line
  * per run). Nothing is created until the first brief or run is written, so a person who never
@@ -66,7 +63,7 @@ export class BriefStore {
       return [];
     }
     const out: BriefUsageRecord[] = [];
-    for (const line of text.split('\n').slice(-USAGE_READ_MAX)) {
+    for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       try {
         const r = JSON.parse(line) as BriefUsageRecord;
