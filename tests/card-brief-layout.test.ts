@@ -29,3 +29,13 @@ test('a constrained display keeps the window on screen and restores the full car
   assert.equal(layout.bounds.width, 800);
   assert.deepEqual(cardWithoutBrief(layout.bounds, layout), card);
 });
+
+test('crossing the available width during a drag keeps the same side', () => {
+  const area = { x: 0, y: 0, width: 1400, height: 850 };
+  const base = { x: 450, y: 40, width: 650, height: 700 };
+  const first = expandCardForBrief(base, area, 300);
+  assert.equal(first.side, 'right');
+  const next = expandCardForBrief(base, area, 301, first.side);
+  assert.equal(next.side, 'right');
+  assert.deepEqual(cardWithoutBrief(next.bounds, next), base);
+});

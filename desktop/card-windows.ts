@@ -278,10 +278,12 @@ export class CardWindows {
   private cardBounds(e: Entry) {
     return cardWithoutBrief(e.window.getBounds(), e.brief);
   }
-  private layoutBrief(e: Entry, width: number, base = this.cardBounds(e)) {
+  private layoutBrief(e: Entry, width: number, base = this.cardBounds(e), side = e.brief?.side) {
     const area = screen.getDisplayMatching(base).workArea;
     const zoom = e.window.webContents.getZoomFactor();
-    const layout = width ? expandCardForBrief(base, area, Math.round(width * zoom)) : undefined;
+    const layout = width
+      ? expandCardForBrief(base, area, Math.round(width * zoom), side)
+      : undefined;
     e.brief = layout && { ...layout, cssWidth: width };
     const extra = layout ? layout.bounds.width - base.width : 0;
     e.window.setMinimumSize(Math.min(CARD_MIN.width + extra, area.width), CARD_MIN.height);

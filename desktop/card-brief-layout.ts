@@ -1,10 +1,15 @@
 import { clampInto, type Rect } from '../src/shared/dock-geometry.js';
 
 /** Window decorations are unchanged. The extra width belongs only to the attached panel. */
-export function expandCardForBrief(base: Rect, area: Rect, width: number) {
+export function expandCardForBrief(
+  base: Rect,
+  area: Rect,
+  width: number,
+  attachedSide?: 'left' | 'right',
+) {
   const left = base.x - area.x;
   const right = area.x + area.width - base.x - base.width;
-  const side = right >= width || right >= left ? 'right' : 'left';
+  const side = attachedSide ?? (right >= width || right >= left ? 'right' : 'left');
   const bounds = clampInto(
     { ...base, x: side === 'left' ? base.x - width : base.x, width: base.width + width },
     area,
