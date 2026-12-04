@@ -15,7 +15,8 @@ import type { ScreenRead } from './term-host/protocol.js';
 import type { TerminalHost, TerminalLookup } from './terminal-host.js';
 export { findHost, inspectProcess, hostName, parseProcessEnv, ptyOwner } from './terminal-host.js';
 export type { TerminalHost, ProcessEnv, ProcessView, TerminalLookup } from './terminal-host.js';
-import { existsSync, readdirSync } from 'node:fs';
+import { cliPaths, executable, resolveCodex } from '../server/cli-paths.js';
+import { existsSync } from 'node:fs';
 import { readFile, readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
@@ -87,6 +88,7 @@ export {
 export interface TerminalDeps extends ClaudeLiveDeps {
   /** `${CODEX_HOME:-~/.codex}`: shared daemon state for Codex CLI sessions. */
   codexHome: string;
+  queueBinary?: () => Promise<string | null>;
   bin: (name: 'orca' | 'tmux' | 'codex') => string;
   wait: (ms: number) => Promise<void>;
   /** The built-in terminal (#401): looked up and typed into, never started from here. */
@@ -121,29 +123,7 @@ const screenPid = (live: Pick<LiveTerminal, 'process' | 'window'>) =>
 const BINARIES = {
   orca: ['/usr/local/bin/orca', '/opt/homebrew/bin/orca'],
   tmux: ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux'],
-  // Native binaries only: the npm launcher is a node script, and Finder-launched apps lack node.
-  codex: [
-    '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-    '/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
-    '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
-    '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex',
-  ],
 };
-
-/** The binary the shared daemon itself runs speaks its protocol best; then installed CLIs. */
-function codexBinary(codexHome: string) {
-  const releases = path.join(codexHome, 'packages', 'app-server-daemon', 'releases');
-  try {
-    const newest = readdirSync(releases)
-      .filter((name) => existsSync(path.join(releases, name, 'bin', 'codex')))
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .at(-1);
-    if (newest) return path.join(releases, newest, 'bin', 'codex');
-  } catch {
-    /* no managed daemon installed */
-  }
-  return BINARIES.codex.find(existsSync) ?? 'codex';
-}
 
 let shared: TerminalDeps | undefined;
 /** One shared instance, so the per-deps caches below persist between calls. */
@@ -154,11 +134,12 @@ export const defaultTerminalDeps = (): TerminalDeps =>
       'sessions',
     ),
     codexHome: process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'),
+    queueBinary: () => resolveCodex('queue'),
     run: runCommand,
     alive: processAlive,
     bin(name) {
       return name === 'codex'
-        ? codexBinary(this.codexHome)
+        ? (cliPaths('codex').find(executable) ?? 'codex')
         : (BINARIES[name].find(existsSync) ?? name);
     },
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

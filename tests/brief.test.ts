@@ -1397,3 +1397,17 @@ test('a superseded collector cannot publish or unlock the next collector’s cla
   next();
   a.claim('codex:s', 100)!();
 });
+
+test(
+  'Codex discovery skips an installed binary lacking the requested subcommand',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const { compatibleCodex } = await import('../server/cli-paths.js');
+    const temp = await mkdtemp(path.join(os.tmpdir(), 'office-codex-commands-'));
+    const bins = ['old', 'new'].map((s) => path.join(temp, s));
+    await writeFile(bins[0], '#!/bin/sh\necho --thread\n', { mode: 0o700 });
+    await writeFile(bins[1], '#!/bin/sh\necho --thread --message\n', { mode: 0o700 });
+    assert.equal(await compatibleCodex('queue', bins), bins[1]);
+    assert.equal(await compatibleCodex('exec', bins), null);
+  },
+);

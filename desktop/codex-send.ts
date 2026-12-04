@@ -36,10 +36,13 @@ export async function findCodexDestination(
     ? readCodexOrigin(sourcePath)
     : origin(sourcePath));
   if (!known || known.subagent) return null;
-  if (known.originator === 'codex-tui')
-    return (await findCodexThread(nativeId, sourcePath, options))
+  const deps = options.deps ?? defaultTerminalDeps();
+  const queue = async (): Promise<CodexDestination | null> =>
+    !deps.queueBinary || (await deps.queueBinary())
       ? { threadId: nativeId, transport: 'queue' }
       : null;
+  if (known.originator === 'codex-tui')
+    return (await findCodexThread(nativeId, sourcePath, options)) ? queue() : null;
   if (known.originator !== 'Codex Desktop') return null;
   const home = (options.deps ?? defaultTerminalDeps()).codexHome;
   const key = `${home}\0${nativeId}`;
@@ -51,8 +54,7 @@ export async function findCodexDestination(
   }
   const state = await entry.value;
   if (state === 'ready') return { threadId: nativeId, transport: 'desktop' };
-  if (state === 'offline' && (await isCodexThreadLoaded(nativeId, options)))
-    return { threadId: nativeId, transport: 'queue' };
+  if (state === 'offline' && (await isCodexThreadLoaded(nativeId, options))) return queue();
   return null;
 }
 export function codexDestinationTarget(

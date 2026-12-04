@@ -1,8 +1,4 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
-import { access, stat } from 'node:fs/promises';
-import { constants } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import type { BriefEngineAdapter, EngineResult, EngineRun } from './engines.js';
 
 /** The outcome of one CLI run, already parsed by its adapter. */
@@ -16,76 +12,7 @@ export type Spawn = (
 ) => Pick<ChildProcess, 'stdout' | 'stderr' | 'stdin' | 'on' | 'kill' | 'exitCode'>;
 
 const OUTPUT_CAP = 4 * 1048576;
-/**
- * Native binaries first: the npm `codex` launcher is a node script, and an app opened from
- * Finder has no node on its PATH (the same list as desktop/terminals.ts).
- */
-const NATIVE: Record<string, string[]> = {
-  codex: [
-    '/opt/homebrew/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
-    '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex',
-    '/usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-darwin-x64/vendor/x86_64-apple-darwin/bin/codex',
-    // The Codex app's own CLI (also what server/quotas.ts reads limits with).
-    '/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex',
-  ],
-};
-/** Where the engine's CLI is installed (never runs it to find out). */
-export async function findCli(
-  name: string,
-  env: NodeJS.ProcessEnv = process.env,
-  home = os.homedir(),
-  platform: NodeJS.Platform = process.platform,
-  /** The usual install folders besides PATH (tests pass none, to stay off this machine's). */
-  system: readonly string[] = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'],
-  native: readonly string[] = platform === 'win32' ? [] : (NATIVE[name] ?? []),
-  arch: string = process.arch,
-): Promise<string | null> {
-  // Joined with this process's own path rules (the platform it runs on).
-  const p = path;
-  // A worker thread's env is case-sensitive even on Windows, which spells it `Path`.
-  const pathKey =
-    platform === 'win32'
-      ? (Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH')
-      : 'PATH';
-  const fromPath = (env[pathKey] ?? '').split(platform === 'win32' ? ';' : ':');
-  const dirs = [
-    p.join(home, '.local/bin'),
-    p.join(home, '.claude/local'),
-    ...fromPath,
-    ...system,
-  ].filter((d) => d && p.isAbsolute(d));
-  // Windows: `access` does no PATHEXT lookup, and an npm `.cmd` shim is not a native executable:
-  // the package beside the shim holds it (`node_modules/@openai/codex/…/codex.exe`), as the
-  // macOS packages do.
-  const triple = arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc';
-  const npmNative = (d: string) =>
-    p.join(
-      d,
-      'node_modules',
-      '@openai',
-      'codex',
-      'node_modules',
-      '@openai',
-      `codex-win32-${arch === 'arm64' ? 'arm64' : 'x64'}`,
-      'vendor',
-      triple,
-      'bin',
-      'codex.exe',
-    );
-  const candidates =
-    platform === 'win32'
-      ? dirs.flatMap((d) => [p.join(d, `${name}.exe`), ...(name === 'codex' ? [npmNative(d)] : [])])
-      : dirs.map((d) => p.join(d, name));
-  for (const file of [...native, ...candidates]) {
-    try {
-      await access(file, constants.X_OK);
-      if ((await stat(file)).isFile()) return file;
-    } catch {
-      /* not here */
-    }
-  }
-  return null;
-}
+export { findCli } from '../cli-paths.js';
 
 /**
  * The environment a summarizer runs with: the app's own, minus what would make a CLI think it

@@ -1,3 +1,5 @@
+import { bundledCodex as BUNDLED_CODEX } from '../cli-paths.js';
+export { BUNDLED_CODEX };
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
@@ -90,10 +92,6 @@ export async function waitForDestination(s: Session, authorize: () => void) {
   return false;
 }
 /** The Codex desktop app's own CLI, for a Mac where the app is the only Codex installed. */
-export const BUNDLED_CODEX = [
-  '/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-];
 const executable = (file: string) =>
   access(file, constants.X_OK).then(
     () => true,

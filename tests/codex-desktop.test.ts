@@ -134,6 +134,7 @@ async function fixture(
   await meta();
   const deps = {
     ...defaultTerminalDeps(),
+    queueBinary: async () => 'codex',
     codexHome: home,
     run: async () => {
       throw Error('CLI must not run');

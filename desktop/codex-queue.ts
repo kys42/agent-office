@@ -227,8 +227,10 @@ export async function queueToCodex(
 ): Promise<string> {
   const text = withImagePaths(cleanInput(input, { allowEmpty: images.length > 0 }), images);
   // `--flag=value` keeps a message that starts with `-` from being read as an option.
+  const binary = deps.queueBinary ? await deps.queueBinary() : deps.bin('codex');
+  if (!binary) throw new TerminalInputError(m().desktop.terminal.codexMissing);
   const out = await deps.run(
-    deps.bin('codex'),
+    binary,
     ['queue', `--thread=${thread.threadId}`, `--message=${text}`],
     { timeout: 20_000 },
   );
