@@ -1,3 +1,4 @@
+import { briefUsageSummary } from './usage-index.js';
 import os from 'node:os';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,6 @@ import {
   BRIEF_PATCH_JSON_SCHEMA,
   BRIEF_RECENT_MS,
   BRIEF_TIMEOUT_MS,
-  aggregateBriefUsage,
   applyBriefPatch,
   briefEligible,
   briefIsEmpty,
@@ -204,8 +204,8 @@ export class BriefManager extends EventEmitter {
     if (!this.scheduler) throw new Error('Session brief is off');
     this.scheduler.request(id);
   }
-  usage(): BriefUsageSummary {
-    return aggregateBriefUsage(this.store.usage(), this.now());
+  usage(): Promise<BriefUsageSummary> {
+    return briefUsageSummary(this.store.dir, this.now());
   }
   private fail(id: string, message: string) {
     this.errors.set(id, { at: this.now(), message });

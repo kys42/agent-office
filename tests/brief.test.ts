@@ -1411,3 +1411,33 @@ test(
     assert.equal(await compatibleCodex('exec', bins), null);
   },
 );
+
+test('indexed brief usage agrees with the ledger after restarts, concurrent imports and a partial line', async () => {
+  const { briefUsageSummary } = await import('../server/brief/usage-index.js');
+  const { appendFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'office-usage-index-'));
+  const store = new BriefStore(dir),
+    now = Date.now();
+  const records = [-20, -7, -6, 0].map((days, i) => ({
+    at: now + days * 86400000,
+    engine: i % 2 ? ('claude' as const) : ('codex' as const),
+    model: 'test',
+    ok: !!i,
+    inputTokens: 20,
+    outputTokens: 3,
+    cachedTokens: 0,
+    costUsd: i % 2 ? null : 0.1,
+  }));
+  for (const r of records) store.appendUsage(r);
+  const expected = aggregateBriefUsage(records, now);
+  for (const got of await Promise.all([briefUsageSummary(dir, now), briefUsageSummary(dir, now)]))
+    assert.deepEqual(got, expected);
+  const file = path.join(dir, 'usage.jsonl');
+  await appendFile(file, JSON.stringify(records[0]));
+  assert.deepEqual(await briefUsageSummary(dir, now), expected);
+  await appendFile(file, '\n');
+  assert.deepEqual(
+    await briefUsageSummary(dir, now),
+    aggregateBriefUsage([...records, records[0]], now),
+  );
+});
