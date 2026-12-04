@@ -59,7 +59,7 @@ class DesktopIPC {
         this.destroy();
       }
     });
-    socket.on('error', () => this.destroy());
+    socket.on('error', (error) => this.destroy(error));
     socket.on('close', () => this.destroy());
   }
   static async connect(home: string, timeout: number) {
@@ -206,7 +206,7 @@ class DesktopIPC {
     }
     this.destroy();
   }
-  private destroy() {
+  private destroy(reason = Error('disconnected')) {
     if (this.dead) return;
     this.dead = true;
     clearTimeout(this.idle);
@@ -215,7 +215,7 @@ class DesktopIPC {
     this.socket.destroy();
     for (const p of this.pending.values()) {
       clearTimeout(p.timer);
-      p.reject(Error('disconnected'));
+      p.reject(reason);
     }
     this.pending.clear();
   }
@@ -270,7 +270,7 @@ function validateSettings(reply: Frame, id: string) {
     throw Error('unsupported-thread');
 }
 
-export type DesktopThreadState = 'ready' | 'missing' | 'unavailable';
+export type DesktopThreadState = 'ready' | 'missing' | 'unavailable' | 'offline';
 /** Only an explicit no-owner response is loadable; unsupported owners and IPC failures are not. */
 export async function desktopThreadState(
   home: string,
@@ -285,6 +285,14 @@ export async function desktopThreadState(
     await owner(ipc, threadId, timeout, hostId, discoveryTimeout);
     return 'ready';
   } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (
+      !ipc &&
+      !hostId &&
+      process.platform === 'darwin' &&
+      (code === 'ENOENT' || code === 'ECONNREFUSED')
+    )
+      return 'offline';
     return error instanceof MissingOwnerError ? 'missing' : 'unavailable';
   } finally {
     ipc?.close();
