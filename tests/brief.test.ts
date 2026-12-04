@@ -1414,7 +1414,7 @@ test(
 
 test('indexed brief usage agrees with the ledger after restarts, concurrent imports and a partial line', async () => {
   const { briefUsageSummary } = await import('../server/brief/usage-index.js');
-  const { appendFile } = await import('node:fs/promises');
+  const { appendFile, truncate } = await import('node:fs/promises');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'office-usage-index-'));
   const store = new BriefStore(dir),
     now = Date.now();
@@ -1440,4 +1440,7 @@ test('indexed brief usage agrees with the ledger after restarts, concurrent impo
     await briefUsageSummary(dir, now),
     aggregateBriefUsage([...records, records[0]], now),
   );
+  await truncate(file);
+  store.appendUsage(records[1]);
+  assert.deepEqual(await briefUsageSummary(dir, now), aggregateBriefUsage([records[1]], now));
 });

@@ -1,5 +1,6 @@
 // JSONL remains the append-only source shared with existing collectors. Index only complete
 // lines and commit their byte cursor with the aggregates, so interrupted imports can resume.
+import { fstatSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -52,15 +53,22 @@ function transaction<T>(db: DatabaseSync, fn: () => T): T {
     throw error;
   }
 }
-async function indexLedger(db: DatabaseSync, file: FileHandle, identity: string, size: number) {
+async function indexLedger(db: DatabaseSync, file: FileHandle) {
   const checkpoint = db.prepare('SELECT file,offset FROM checkpoint WHERE id=1');
-  let cursor = transaction(db, () => {
+  const { identity, size, offset } = transaction(db, () => {
+    // Read the file size under the same lock as the cursor. A newer import may
+    // have consumed an append while we waited, which must not look like a truncation.
+    const stat = fstatSync(file.fd, { bigint: true });
+    const identity = `${stat.dev}:${stat.ino}`;
+    const size = Number(stat.size);
     const last = checkpoint.get();
-    if (last?.file === identity && Number(last.offset) <= size) return Number(last.offset);
+    if (last?.file === identity && Number(last.offset) <= size)
+      return { identity, size, offset: Number(last.offset) };
     db.exec('DELETE FROM events; DELETE FROM buckets');
     db.prepare('INSERT OR REPLACE INTO checkpoint VALUES(1,?,0)').run(identity);
-    return 0;
+    return { identity, size, offset: 0 };
   });
+  let cursor = offset;
   if (cursor >= size) return;
   const insert = db.prepare(`INSERT INTO events VALUES(?,${placeholders})`);
   const add = db.prepare(
@@ -128,8 +136,7 @@ export async function briefUsageSummary(dir: string, now: number): Promise<Brief
     const db = new DatabaseSync(path.join(dir, 'usage-index.sqlite'));
     try {
       prepare(db);
-      const stat = await file.stat({ bigint: true });
-      await indexLedger(db, file, `${stat.dev}:${stat.ino}`, Number(stat.size));
+      await indexLedger(db, file);
       const totals = (query: string, ...args: (number | string)[]) =>
         ({
           ...db.prepare(`SELECT ${sums} FROM (${query})`).get(...args),
