@@ -189,6 +189,7 @@ import {
   submitTerminalDraft,
   terminalTarget,
   TerminalInputError,
+  readScreen,
   type LiveTerminal,
   type TerminalHost,
   type TerminalLookup,
@@ -200,7 +201,12 @@ import {
   sendToCodex,
 } from './codex-send.js';
 import { findCodexTerminal, lookupCodexTerminal } from './codex-focus.js';
-import { agyRunning, findAgyTerminal, lookupAgyTerminal } from './agy-terminal.js';
+import {
+  confirmAgyScreen,
+  agyRunning,
+  findAgyTerminal,
+  lookupAgyTerminal,
+} from './agy-terminal.js';
 import { composerFor } from './composer/index.js';
 import { renameSession } from './session-rename.js';
 import { sessionRenameFor } from '../src/shared/session-rename.js';
@@ -2910,8 +2916,15 @@ function setupIPC() {
               (await typedTerminals[known.provider]?.(known.nativeId, false).catch(
                 () => unknown,
               )) ?? ({ kind: 'none' } as const);
-            if (lookup.kind === 'found')
-              return [id, terminalTarget(lookup.terminal, composerFor(known.provider))] as const;
+            if (lookup.kind === 'found') {
+              const target = terminalTarget(lookup.terminal, composerFor(known.provider));
+              if (
+                known.provider === 'antigravity' &&
+                (!focus || !delivery.latest?.preferences.antigravityReplyBeta)
+              )
+                target.canSend = false;
+              return [id, target] as const;
+            }
             const tab = lookup.kind === 'none' ? await orcaTab(sessions.get(id)) : null;
             return [id, tab ? orcaTabTarget(tab) : null] as const;
           }
@@ -3174,6 +3187,7 @@ function setupIPC() {
       images?: unknown;
     },
     authorized?: () => Promise<void>,
+    sender?: Electron.WebContents,
   ): Promise<SendResult> => {
     if (typeof text !== 'string' || text.length > 20000) throw new Error(m().desktop.badRequest);
     // Ids only, resolved to this app's own files; anything else refuses the send.
@@ -3204,6 +3218,21 @@ function setupIPC() {
     const known = await identity(id);
     // Each agent's adapter says how a follow-up reaches it: its queue (Codex, no composer
     // involved) or its terminal (the composer is read, and cleared only when confirmed).
+    const authorizeSend =
+      known.provider === 'antigravity'
+        ? async () => {
+            const prefs = ((await bridge.call('snapshot')) as Snapshot).preferences;
+            if (
+              !sender ||
+              authorized ||
+              prefs.privacy ||
+              !(await terminalSendEnabled()) ||
+              !prefs.antigravityReplyBeta
+            )
+              throw new TerminalInputError(m().settings.agyTerminalOnly);
+          }
+        : authorized;
+    if (known.provider === 'antigravity') await authorizeSend?.();
     const composer = composerFor(known.provider);
     const delivery = composer.capabilities(null).delivery;
     if (delivery === 'none') throw new Error(m().desktop.terminal.unsupportedAgent(composer.agent));
@@ -3238,12 +3267,39 @@ function setupIPC() {
     const terminal = await live(known, true);
     if (!terminal) throw new Error(await noTerminal(known));
     try {
+      if (known.provider === 'antigravity' && sender) {
+        const owner = BrowserWindow.fromWebContents(sender);
+        const end = cards.dialog(sender);
+        try {
+          const confirmed =
+            owner &&
+            (await confirmAgyScreen(
+              async () => (await readScreen(terminal.host, defaultTerminalDeps()))?.text ?? '',
+              async (screen) =>
+                (
+                  await dialog.showMessageBox(owner, {
+                    type: 'question',
+                    message: m().settings.agyVerify,
+                    detail: [latestSession(known.id)?.title, hostName(terminal.host), screen]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                    buttons: [m().desktop.terminal.confirm.cancel, m().settings.agySendHere],
+                    cancelId: 0,
+                    defaultId: 0,
+                  })
+                ).response === 1,
+            ));
+          if (!confirmed) throw new TerminalInputError(m().settings.agyUnconfirmed);
+        } finally {
+          end();
+        }
+      }
       return await sendToTerminal(terminal, text, undefined, {
         composer,
         replaceDraft,
         allowPartialDraft: allowPartialDraft === true,
         exactDraft: exactDraft === true,
-        beforeSend: authorized,
+        beforeSend: authorizeSend,
         // The main process writes the clipboard: no permission prompt, nothing in the renderer.
         backup: async (draft) => clipboard.writeText(draft),
         clipboardText: () => clipboard.readText(),
@@ -3259,7 +3315,7 @@ function setupIPC() {
   };
   ipcMain.handle('office:send', (e, id, text, options) => {
     trusted(e);
-    return sendMessage(id, text, options);
+    return sendMessage(id, text, options, undefined, e.sender);
   });
   // Renames the agent's own session (#384): its rename command, typed as one line into its live
   // terminal by the same send as a follow-up. Local sessions only; the agent's adapter decides

@@ -255,6 +255,14 @@ export const settings = {
     resetHint: "Puts the big office's left menu and right column back to their default widths.",
     resetDone: 'Panel widths are back to their defaults.',
   },
+  agyVerify: 'Does this terminal show the conversation you want to reply to?',
+  agySendHere: 'Send to this terminal',
+  agyUnconfirmed: 'The terminal screen was not confirmed. Your reply is still in the composer.',
+  agyReplyBeta: 'Direct replies to the Antigravity CLI (beta)',
+  agyReplyHint:
+    'Check the current conversation in the terminal before sending. After switching chats inside agy, its startup ID can still refer to the first chat.',
+  agyTerminalOnly:
+    'Reply in the Antigravity terminal, or enable the direct reply beta in Settings under Terminal and answers.',
   terminalTitle: 'Terminal and answers',
   builtinTitle: 'Built-in terminal',
   builtinUnsupported: 'The built-in terminal works on macOS and Linux for now.',

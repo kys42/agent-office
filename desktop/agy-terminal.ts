@@ -230,3 +230,13 @@ export async function agyRunning(
   if (uncertain || processes.some((p) => p.args.kind === 'unnamed')) return { kind: 'unknown' };
   return { kind: 'none' };
 }
+
+/** Startup arguments cannot see a chat switch inside agy. A desktop user confirms the
+ * actual rendered destination and the same frame must still be there before typing. */
+export async function confirmAgyScreen(
+  read: () => Promise<string>,
+  confirm: (screen: string) => Promise<boolean>,
+) {
+  const first = (await read()).trimEnd();
+  return !!first && (await confirm(first.slice(-1800))) && (await read()).trimEnd() === first;
+}

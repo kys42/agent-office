@@ -415,3 +415,25 @@ test('Sending to agy: an idle box takes the line, checked as drawn before Enter'
   assert.equal(result.status, 'sent');
   assert.deepEqual(keys, [['paste'], ['Enter']]);
 });
+
+test('beta replies require an explicit confirmation of a readable, unchanged terminal', async () => {
+  const { confirmAgyScreen } = await import('../desktop/agy-terminal.js');
+  for (const [first, next, approved, expected] of [
+    ['chat A', 'chat A', true, true],
+    ['chat A', 'chat B', true, false],
+    ['chat A', 'chat A', false, false],
+    ['', '', true, false],
+  ] as const) {
+    const frames = [first, next];
+    assert.equal(
+      await confirmAgyScreen(
+        async () => frames.shift()!,
+        async (shown) => {
+          assert.equal(shown, first);
+          return approved;
+        },
+      ),
+      expected,
+    );
+  }
+});

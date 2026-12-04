@@ -571,6 +571,20 @@ export function Settings({
       {((terminalSend !== undefined && onTerminalSend) || (answers && onAnswers)) && (
         <section className="settings-section" data-guide-section="answers" tabIndex={-1}>
           <h2>{s.terminalTitle}</h2>
+          {terminalSend && (
+            <div className="setting-row">
+              <Terminal size={18} />
+              <div>
+                <b>{s.agyReplyBeta}</b>
+                <p>{s.agyReplyHint}</p>
+              </div>
+              <Toggle
+                checked={p.antigravityReplyBeta === true}
+                label={s.agyReplyBeta}
+                onChange={() => onPrefs({ antigravityReplyBeta: p.antigravityReplyBeta !== true })}
+              />
+            </div>
+          )}
           {terminalSend !== undefined && onTerminalSend && (
             <div className="setting-row">
               <Terminal size={18} />

@@ -141,6 +141,7 @@ export function Inspector({
   showOutputs = true,
   showChatOutputs = true,
   onOutputs,
+  antigravityReplyBeta,
   sessionBrief,
 }: {
   session: Session;
@@ -202,6 +203,7 @@ export function Inspector({
    */
   movable?: boolean;
   /** Session brief beta (#462): its settings (the header's panel button). */
+  antigravityReplyBeta?: boolean;
   sessionBrief?: SessionBriefSettings;
   /**
    * Independent native window, separate from keeping a colleague in the office: the preview,
@@ -1493,7 +1495,9 @@ export function Inspector({
             )}
           </div>
           {/* Always open to writing where a terminal can exist; the send checks again. */}
-          {locatable && api.send ? (
+          {locatable && api.send && s.provider === 'antigravity' && !antigravityReplyBeta ? (
+            <p className="muted">{t.settings.agyTerminalOnly}</p>
+          ) : locatable && api.send ? (
             <TerminalSend
               key={s.id}
               draftKey={replyDraftKey(s.id, demo)}

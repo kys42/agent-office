@@ -266,6 +266,7 @@ export function DockCard() {
           showChatOutputs={prefs?.chatOutputs !== false}
           outputStamp={snapshot?.outputStamp ?? ''}
           outputVisibility={JSON.stringify([prefs?.excludedProjects, prefs?.enabledProviders])}
+          antigravityReplyBeta={prefs?.antigravityReplyBeta}
           sessionBrief={prefs?.sessionBrief}
           onUnbookmark={unbookmark}
           onOpenBookmark={(b) =>

@@ -193,6 +193,7 @@ const sessionBriefSchema = z
   .strict();
 const prefsSchema = z
   .object({
+    antigravityReplyBeta: z.boolean().optional(),
     sessionBrief: sessionBriefSchema.optional(),
     paused: z.boolean().optional(),
     privacy: z.boolean().optional(),

@@ -1235,6 +1235,7 @@ export default function App() {
             showOutputs={prefs?.cardOutputs !== false}
             showChatOutputs={prefs?.chatOutputs !== false}
             onOutputs={() => setView('outputs')}
+            antigravityReplyBeta={prefs?.antigravityReplyBeta}
             sessionBrief={prefs?.sessionBrief}
           />
         )}

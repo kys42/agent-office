@@ -630,6 +630,7 @@ export interface Preferences {
    * recently active session beside its conversation. Missing (or `enabled` false): off — no
    * process, timer, call or file.
    */
+  antigravityReplyBeta?: boolean;
   sessionBrief?: import('./brief').SessionBriefSettings;
 }
 /** The groups a numbers pill (the pet's, the row's, tiny's) can count, in triage order. */

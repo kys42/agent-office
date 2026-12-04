@@ -1048,7 +1048,7 @@ export function builtinScreen(read: ScreenRead): Screen {
 }
 
 /** The rendered screen, or `null` when it cannot be read (see `HOST_IO`). */
-const readScreen = (host: TerminalHost, deps: TerminalDeps) => hostIO(host, deps).read();
+export const readScreen = (host: TerminalHost, deps: TerminalDeps) => hostIO(host, deps).read();
 
 /** The bytes a key sends: what tmux `send-keys` writes for the same names. */
 const KEY_BYTES: Record<ComposerKey, string> = {
