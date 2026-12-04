@@ -111,3 +111,36 @@ test('Mac previews find a newer same-version DMG for this architecture and skip 
   ])
     assert.equal(await startupRelease('0.1.0', on, fetchRelease, { ...mac, ...change })(), null);
 });
+
+test('signed Mac checks match the exact package and signed manifest, rejecting ambiguity', async () => {
+  const old = 'Agent-Branch-Office-1.0.0-macOS-arm64-aaaaaaa.dmg';
+  const name = old.replace('1.0.0', '1.1.0');
+  const asset = (name: string) => ({ name, state: 'uploaded', id: 42 });
+  const assets = [asset(old), asset(name), asset(name.replace('.dmg', '.json'))];
+  const info = {
+    channel: 'signed',
+    signing: 'developer-id',
+    notarized: true,
+    platform: 'darwin',
+    arch: 'arm64',
+    version: '1.1.0',
+    sourceCommit: 'a'.repeat(40),
+    dmg: { file: name, sha256: 'b'.repeat(64) },
+  };
+  const request: typeof fetch = async (url) =>
+    Response.json(
+      String(url).includes('/assets/') ? info : [{ ...published, tag_name: 'v1.1.0', assets }],
+    );
+  const check = startupRelease('1.0.0', on, request, {
+    arch: 'arm64',
+    preview: false,
+    builtAt: null,
+    commit: null,
+  });
+  assert.ok((await check(true))?.url.endsWith(name));
+  info.notarized = false;
+  assert.equal(await check(true), null);
+  info.notarized = true;
+  assets.push(asset(name.replace('aaaaaaa', 'bbbbbbb')));
+  assert.equal(await check(true), null);
+});
