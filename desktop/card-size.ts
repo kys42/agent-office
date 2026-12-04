@@ -36,8 +36,8 @@ export class CardSizeMemory {
     private settleMs = CARD_RESIZE_SETTLE_MS,
   ) {}
 
-  watch(window: SizedWindow, card: SizedCard) {
-    const settled = () => this.settled(window, card);
+  watch(window: SizedWindow, card: SizedCard, readSize = () => window.getSize()) {
+    const settled = () => this.settled(window, card, readSize);
     if (this.platform === 'darwin' || this.platform === 'win32') {
       window.on('resized', settled);
       return;
@@ -50,10 +50,10 @@ export class CardSizeMemory {
     window.on('closed', () => clearTimeout(timer));
   }
 
-  private settled(window: SizedWindow, card: SizedCard) {
+  private settled(window: SizedWindow, card: SizedCard, readSize: () => number[]) {
     // A pinned card's bounds are remembered with the pinned cards, not as the opening size.
     if (window.isDestroyed() || card.pinned) return;
-    const [width, height] = window.getSize();
+    const [width, height] = readSize();
     const next = {
       width: width !== card.placed.width ? width : this.size.width,
       height: height !== card.placed.height ? height : this.size.height,
