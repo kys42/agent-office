@@ -53,7 +53,7 @@ export function briefShown(
 
 /**
  * The session brief beta (#462) as its own side panel: in the big office a column beside the
- * card (left of it, over the office), in the card popup a drawer over the card's left side.
+ * card; the native popup expands its own window to add a column.
  * Opened and closed by the card header's button or ⌘⇧B; its width is remembered.
  */
 export function BriefSide({
@@ -63,6 +63,7 @@ export function BriefSide({
   demo,
   privacy,
   placement,
+  attachedSide,
   outputStamp = '',
   outputVisibility = '',
   notify,
@@ -73,6 +74,7 @@ export function BriefSide({
   demo: boolean;
   privacy: boolean;
   placement: BriefPlacement;
+  attachedSide?: 'left' | 'right';
   outputStamp?: string;
   outputVisibility?: string;
   notify: (s: string) => void;
@@ -93,13 +95,14 @@ export function BriefSide({
   const { t } = useI18n();
   const b = t.brief;
   const drag = useRef<{ x: number; width: number } | null>(null);
-  if (!open) return null;
+  if (!open || (placement === 'drawer' && !attachedSide)) return null;
+  const resizeLeft = placement === 'beside' || attachedSide === 'left';
   const running = !!view?.running;
   const brief = view?.brief ?? null;
   return (
     <aside
       className={`brief-side brief-${placement}`}
-      style={{ width: panel.width }}
+      style={placement === 'beside' ? { width: panel.width } : undefined}
       aria-label={b.panel.title}
       data-session-brief={session.id}
     >
@@ -110,12 +113,12 @@ export function BriefSide({
         aria-label={b.panel.resize}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.clientX, width: panel.width };
+          drag.current = { x: e.screenX, width: panel.width };
         }}
         onPointerMove={(e) => {
           if (!drag.current) return;
-          const dx = e.clientX - drag.current.x;
-          panel.setWidth(drag.current.width + (placement === 'beside' ? -dx : dx));
+          const dx = e.screenX - drag.current.x;
+          panel.setWidth(drag.current.width + (resizeLeft ? -dx : dx));
         }}
         onPointerUp={() => (drag.current = null)}
         onPointerCancel={() => (drag.current = null)}
@@ -123,7 +126,7 @@ export function BriefSide({
           const step = e.key === 'ArrowLeft' ? 16 : e.key === 'ArrowRight' ? -16 : 0;
           if (!step) return;
           e.preventDefault();
-          panel.setWidth(panel.width + (placement === 'beside' ? step : -step));
+          panel.setWidth(panel.width + (resizeLeft ? step : -step));
         }}
         tabIndex={0}
         aria-valuemin={BRIEF_WIDTH.min}

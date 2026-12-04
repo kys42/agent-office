@@ -2269,6 +2269,10 @@ function setupIPC() {
       return void quickSwitch.select(id);
     throw new Error(m().desktop.badRequest);
   });
+  ipcMain.handle('office:card-brief-width', (e, id, width) => {
+    trusted(e);
+    cards.briefWidth(e.sender, id, width);
+  });
   ipcMain.handle('office:card-state', (e) => {
     trusted(e);
     return cards.state(e.sender);

@@ -7,7 +7,8 @@ import { useTerminalSend } from '../lib/useTerminalSend';
 import type { CardTarget, CardWindowState, ZoneRule } from '../shared/types';
 import type { BookmarkFocus } from '../shared/bookmarks';
 import { Inspector } from './Inspector';
-import { BriefSide } from './SessionBrief';
+import { useBriefPanel } from '../lib/useBriefPanel';
+import { BriefSide, briefShown } from './SessionBrief';
 import { useI18n } from '../lib/i18n';
 import { cardReadSettings } from '../shared/card-reads';
 import {
@@ -172,6 +173,17 @@ export function DockCard() {
     };
   }, [compose, target?.id]);
   const prefs = snapshot?.preferences;
+  const briefPanel = useBriefPanel('drawer', false, false);
+  const requestedWidth =
+    session && briefPanel.open && briefShown(prefs?.sessionBrief, session, !!prefs?.privacy)
+      ? briefPanel.width
+      : 0;
+  const targetId = target?.id;
+  useEffect(() => {
+    if (targetId)
+      void api.cardBriefWidth?.(targetId, requestedWidth).catch((e) => notify(e.message));
+  }, [targetId, requestedWidth, notify]);
+  const layout = windowState.briefLayout;
   const cardPin = readCardPin(windowState);
   const ownWindow = cardOwnWindow(cardPin);
   // In its own app window the card fills the system's frame and its header moves the window.
@@ -191,7 +203,20 @@ export function DockCard() {
   }, [title]);
   const close = () => void api.card?.('close');
   const content = (
-    <div className="dock-card">
+    <div
+      className="dock-card"
+      data-brief-side={layout?.side}
+      style={
+        layout
+          ? {
+              gridTemplateColumns:
+                layout.side === 'left'
+                  ? `${layout.width}px minmax(${layout.minCardWidth}px, 1fr)`
+                  : `minmax(${layout.minCardWidth}px, 1fr) ${layout.width}px`,
+            }
+          : undefined
+      }
+    >
       {session && target ? (
         <Inspector
           onPrefs={setPrefs}
@@ -257,7 +282,7 @@ export function DockCard() {
         />
       ) : null}
       {session && target && (
-        // Session brief beta (#462): a drawer over the card's left side, folded by default.
+        // The native window provides a column for this popup's brief.
         <BriefSide
           key={`brief:${session.id}`}
           session={session}
@@ -266,6 +291,7 @@ export function DockCard() {
           demo={false}
           privacy={prefs?.privacy ?? false}
           placement="drawer"
+          attachedSide={layout?.side}
           outputStamp={snapshot?.outputStamp ?? ''}
           outputVisibility={JSON.stringify([prefs?.excludedProjects, prefs?.enabledProviders])}
           notify={notify}

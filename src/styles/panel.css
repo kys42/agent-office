@@ -1282,7 +1282,7 @@
 }
 
 /* Session brief beta (#462): its own side panel. In the big office a column left of the card,
-   over the office; in the card popup a drawer over the card's left side. */
+   over the office; the card popup adds a column to its window. */
 .brief-side {
   position: absolute;
   z-index: 40;
@@ -1329,24 +1329,33 @@
     box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.45);
   }
 }
-.dock-card {
+.dock-card[data-brief-side] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow-x: auto;
+}
+.dock-card[data-brief-side] > .inspector {
+  grid-row: 1;
+}
+.dock-card[data-brief-side='left'] > .inspector,
+.dock-card[data-brief-side='right'] > .brief-drawer {
+  grid-column: 2;
+}
+.dock-card[data-brief-side='right'] > .inspector,
+.dock-card[data-brief-side='left'] > .brief-drawer {
+  grid-column: 1;
+}
+.dock-card > .brief-drawer {
   position: relative;
+  grid-row: 1;
+  overflow: hidden;
+  animation: none;
 }
-.brief-drawer {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  max-width: 88%;
+.dock-card[data-brief-side='left'] > .brief-drawer {
   border-right: 1px solid var(--line-2);
-  border-radius: 12px 0 0 12px;
-  box-shadow: 18px 0 40px -18px rgba(0, 0, 0, 0.45);
-  animation-name: brief-drawer-in;
 }
-@keyframes brief-drawer-in {
-  from {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
+.dock-card[data-brief-side='right'] > .brief-drawer {
+  border-left: 1px solid var(--line-2);
 }
 .brief-resize {
   position: absolute;
@@ -1360,8 +1369,11 @@
 .brief-beside .brief-resize {
   left: -3px;
 }
-.brief-drawer .brief-resize {
-  right: -3px;
+.dock-card[data-brief-side='left'] .brief-resize {
+  left: 0;
+}
+.dock-card[data-brief-side='right'] .brief-resize {
+  right: 0;
 }
 .brief-resize:hover,
 .brief-resize:focus-visible {
