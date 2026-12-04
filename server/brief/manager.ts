@@ -250,7 +250,7 @@ export class BriefManager extends EventEmitter {
       }
       // Another collector already tried these messages (perhaps it failed): not again on its own.
       if (!manual && this.store.attempt(id) === input.source.id) return;
-      await this.spawnBrief(id, adapter, binary, settings, input, generation);
+      await this.spawnBrief(id, adapter, binary, settings, input, generation, release.whileOwned);
     } finally {
       release();
     }
@@ -262,6 +262,7 @@ export class BriefManager extends EventEmitter {
     settings: ResolvedBriefSettings,
     input: NonNullable<ReturnType<typeof buildBriefInput>>,
     generation: number,
+    whileOwned: (action: () => void) => void,
   ) {
     const schemaFile = path.join(this.runnerDir, 'brief-patch.schema.json');
     try {
@@ -305,31 +306,33 @@ export class BriefManager extends EventEmitter {
     // Its usage is recorded above (it was billed), but an engine or model changed while it ran
     // leaves the brief to the next run.
     if (generation !== this.generation) return;
-    if (!outcome.patch) return this.fail(id, outcome.error ?? 'invalid-brief');
-    try {
-      // Applied to the brief as it is now (validated again on write): a patch that does not
-      // fit leaves the stored brief as it was.
-      const current = this.store.read(id) ?? emptyBrief(id);
-      const { doc } = applyBriefPatch(current, outcome.patch, {
-        at: this.now(),
-        sourceEventId: input.source.id,
-      });
-      // A first answer that says nothing leaves no brief and no cursor: "지금 갱신" can try again.
-      if (!current.lastEventId && briefIsEmpty(doc)) return this.fail(id, 'invalid-brief');
-      this.store.write({
-        ...doc,
-        updatedAt: this.now(),
-        lastEventId: input.source.id,
-        lastEventAt: input.source.at,
-        engine: adapter.id,
-        model,
-        usage: outcome.usage,
-      });
-    } catch {
-      return this.fail(id, 'save-failed');
-    }
-    this.coveredIds.set(id, input.source.id);
-    this.errors.delete(id);
+    whileOwned(() => {
+      if (!outcome.patch) return this.fail(id, outcome.error ?? 'invalid-brief');
+      try {
+        // Applied to the brief as it is now (validated again on write): a patch that does not
+        // fit leaves the stored brief as it was.
+        const current = this.store.read(id) ?? emptyBrief(id);
+        const { doc } = applyBriefPatch(current, outcome.patch, {
+          at: this.now(),
+          sourceEventId: input.source.id,
+        });
+        // A first answer that says nothing leaves no brief and no cursor: "지금 갱신" can try again.
+        if (!current.lastEventId && briefIsEmpty(doc)) return this.fail(id, 'invalid-brief');
+        this.store.write({
+          ...doc,
+          updatedAt: this.now(),
+          lastEventId: input.source.id,
+          lastEventAt: input.source.at,
+          engine: adapter.id,
+          model,
+          usage: outcome.usage,
+        });
+      } catch {
+        return this.fail(id, 'save-failed');
+      }
+      this.coveredIds.set(id, input.source.id);
+      this.errors.delete(id);
+    });
   }
   /** Quitting: nothing new starts; resolves once every summarizer process has exited. */
   shutdown(): Promise<void> {

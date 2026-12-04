@@ -1,15 +1,14 @@
 import {
   appendFileSync,
-  closeSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
   BRIEF_ENGINES,
@@ -99,29 +98,50 @@ export class BriefStore {
    * same data folder never both bill the same messages. A claim older than `staleMs` (a crash)
    * is taken over.
    */
-  claim(sessionId: string, staleMs: number, now = Date.now()): (() => void) | null {
+  claim(sessionId: string, staleMs: number, now = Date.now()) {
     const lock = this.file(sessionId).replace(/\.json$/, '.lock');
     this.ensure(path.dirname(lock));
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const owner = randomUUID();
+    // Serialize takeover, release and the final result write across collectors. Keep the
+    // marker in the original location so an older collector sees an active job too.
+    const exclusive = <T>(action: () => T) => {
+      const db = new DatabaseSync(path.join(this.dir, 'claims.sqlite'));
       try {
-        closeSync(openSync(lock, 'wx', 0o600));
-        return () => {
-          try {
-            unlinkSync(lock);
-          } catch {
-            /* already gone */
-          }
-        };
-      } catch {
-        try {
-          if (now - statSync(lock).mtimeMs < staleMs) return null;
-          unlinkSync(lock);
-        } catch {
-          /* raced with its owner: try once more */
-        }
+        db.exec('PRAGMA busy_timeout=2000; BEGIN IMMEDIATE');
+        const result = action();
+        db.exec('COMMIT');
+        return result;
+      } finally {
+        db.close();
       }
-    }
-    return null;
+    };
+    const acquired = exclusive(() => {
+      try {
+        if (now - statSync(lock).mtimeMs < staleMs) return false;
+        unlinkSync(lock);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      try {
+        writeFileSync(lock, owner, { flag: 'wx', mode: 0o600 });
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+        throw error;
+      }
+    });
+    if (!acquired) return null;
+    const whileOwned = (action: () => void) =>
+      exclusive(() => {
+        try {
+          if (readFileSync(lock, 'utf8') !== owner) return;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+          throw error;
+        }
+        action();
+      });
+    return Object.assign(() => whileOwned(() => unlinkSync(lock)), { whileOwned });
   }
   /**
    * Changes whenever any collector on this data finished a run (its usage line is appended,

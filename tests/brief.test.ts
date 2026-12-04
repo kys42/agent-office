@@ -1377,3 +1377,23 @@ test('a settings edit merges into the saved settings: an older copy never turns 
     service.stop();
   }
 });
+
+test('a superseded collector cannot publish or unlock the next collector’s claim', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'office-brief-owner-'));
+  const a = new BriefStore(dir),
+    b = new BriefStore(dir);
+  const start = Date.now();
+  const first = a.claim('codex:s', 100, start)!;
+  const next = b.claim('codex:s', 100, start + 1000)!;
+  assert.ok(next);
+  first.whileOwned(() => assert.fail('stale result'));
+  first();
+  assert.equal(a.claim('codex:s', 100), null);
+  let wrote = false;
+  next.whileOwned(() => {
+    wrote = true;
+  });
+  assert.ok(wrote);
+  next();
+  a.claim('codex:s', 100)!();
+});
