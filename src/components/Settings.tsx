@@ -89,7 +89,7 @@ import { ZONE_MATCH_LABELS, isCustomZone, ruleZoneKey } from '../shared/zones';
 import { projectKey } from '../shared/office';
 import { LOCALES, type LocalePreference } from '../shared/i18n';
 import { useI18n } from '../lib/i18n';
-import { isWindows } from '../lib/platform';
+import { isMac, isWindows } from '../lib/platform';
 import { setTermFontSize, useTermFontSize } from '../lib/termFont';
 import { setTermTheme, useActiveTermTheme, useTermTheme } from '../lib/termTheme';
 import {
@@ -571,7 +571,17 @@ export function Settings({
       {((terminalSend !== undefined && onTerminalSend) || (answers && onAnswers)) && (
         <section className="settings-section" data-guide-section="answers" tabIndex={-1}>
           <h2>{s.terminalTitle}</h2>
-          {terminalSend && (
+          {terminalSend !== undefined && onTerminalSend && (
+            <div className="setting-row">
+              <Terminal size={18} />
+              <div>
+                <b>{s.rhythm.terminal}</b>
+                <p>{s.rhythm.terminalHint}</p>
+              </div>
+              <Toggle checked={terminalSend} label={s.rhythm.terminal} onChange={onTerminalSend} />
+            </div>
+          )}
+          {isMac && terminalSend && (
             <div className="setting-row">
               <Terminal size={18} />
               <div>
@@ -583,16 +593,6 @@ export function Settings({
                 label={s.agyReplyBeta}
                 onChange={() => onPrefs({ antigravityReplyBeta: p.antigravityReplyBeta !== true })}
               />
-            </div>
-          )}
-          {terminalSend !== undefined && onTerminalSend && (
-            <div className="setting-row">
-              <Terminal size={18} />
-              <div>
-                <b>{s.rhythm.terminal}</b>
-                <p>{s.rhythm.terminalHint}</p>
-              </div>
-              <Toggle checked={terminalSend} label={s.rhythm.terminal} onChange={onTerminalSend} />
             </div>
           )}
           {terminalSend !== undefined && (

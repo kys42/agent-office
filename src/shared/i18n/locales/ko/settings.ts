@@ -252,6 +252,7 @@ export const settings: Messages['settings'] = {
   agyReplyBeta: 'Antigravity CLI 직접 답장 (베타)',
   agyReplyHint:
     '터미널에 현재 열린 대화를 확인한 뒤 보내세요. agy 실행 후 대화를 전환하면 처음 열었던 대화 ID가 남을 수 있어요.',
+  agyReplyInTerminal: '이 대화가 열린 Antigravity 터미널에서 답장해 주세요.',
   agyTerminalOnly:
     'Antigravity 답장은 터미널에서 보낼 수 있어요. 팝업 직접 답장은 설정의 ‘터미널과 답하기’에서 베타로 켤 수 있어요.',
   terminalTitle: '터미널과 답하기',

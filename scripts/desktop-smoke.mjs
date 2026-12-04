@@ -196,11 +196,10 @@ try {
   // reaches the big office through the desktop-settings broadcast.
   await page.locator('.source-icon.icon-settings').click();
   await page.locator('.settings-nav [role=tab][data-category="general"]').click();
-  const sendSwitch = (p) => p.locator('[data-guide-section="answers"] [role=switch]').first();
-  await sendSwitch(page).waitFor();
-  assert.equal(await sendSwitch(page).getAttribute('aria-checked'), 'true');
+  const sendSwitch = (p) => p.getByRole('switch', { name: /^(Send to terminal|터미널로 보내기)$/ });
+  await expect(sendSwitch(page)).toBeChecked();
   await sendSwitch(settings).click();
-  await page.waitForSelector('[data-guide-section="answers"] [role=switch][aria-checked=false]');
+  await expect(sendSwitch(page)).not.toBeChecked();
   // Turning it back on confirms natively once; already on, it never asks again.
   await app.evaluate(({ dialog }) => {
     globalThis.__confirms = 0;
@@ -208,7 +207,7 @@ try {
     dialog.showMessageBox = async () => (globalThis.__confirms++, { response: 0 });
   });
   await sendSwitch(settings).click();
-  await page.waitForSelector('[data-guide-section="answers"] [role=switch][aria-checked=true]');
+  await expect(sendSwitch(page)).toBeChecked();
   assert.equal(await page.evaluate(() => window.office.terminalSend(true)), true);
   assert.equal(await app.evaluate(() => globalThis.__confirms), 1, 'no second confirmation');
   await app.evaluate(({ dialog }) => {

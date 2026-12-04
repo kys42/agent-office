@@ -2920,7 +2920,9 @@ function setupIPC() {
               const target = terminalTarget(lookup.terminal, composerFor(known.provider));
               if (
                 known.provider === 'antigravity' &&
-                (!focus || !delivery.latest?.preferences.antigravityReplyBeta)
+                (process.platform !== 'darwin' ||
+                  !focus ||
+                  !delivery.latest?.preferences.antigravityReplyBeta)
               )
                 target.canSend = false;
               return [id, target] as const;
@@ -3221,14 +3223,10 @@ function setupIPC() {
     const authorizeSend =
       known.provider === 'antigravity'
         ? async () => {
+            if (process.platform !== 'darwin' || !sender || authorized)
+              throw new TerminalInputError(m().settings.agyReplyInTerminal);
             const prefs = ((await bridge.call('snapshot')) as Snapshot).preferences;
-            if (
-              !sender ||
-              authorized ||
-              prefs.privacy ||
-              !(await terminalSendEnabled()) ||
-              !prefs.antigravityReplyBeta
-            )
+            if (prefs.privacy || !(await terminalSendEnabled()) || !prefs.antigravityReplyBeta)
               throw new TerminalInputError(m().settings.agyTerminalOnly);
           }
         : authorized;

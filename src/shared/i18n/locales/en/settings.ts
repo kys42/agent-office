@@ -261,6 +261,7 @@ export const settings = {
   agyReplyBeta: 'Direct replies to the Antigravity CLI (beta)',
   agyReplyHint:
     'Check the current conversation in the terminal before sending. After switching chats inside agy, its startup ID can still refer to the first chat.',
+  agyReplyInTerminal: 'Reply in the Antigravity terminal where this conversation is open.',
   agyTerminalOnly:
     'Reply in the Antigravity terminal, or enable the direct reply beta in Settings under Terminal and answers.',
   terminalTitle: 'Terminal and answers',

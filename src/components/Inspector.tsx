@@ -1,4 +1,5 @@
 import type { SessionDetail } from '../shared/types';
+import { isMac } from '../lib/platform';
 import { LatestTask } from '../lib/latest-task';
 import { RemoteWake } from './RemoteWake';
 import { CardShellButton } from './MiniShell';
@@ -1495,8 +1496,13 @@ export function Inspector({
             )}
           </div>
           {/* Always open to writing where a terminal can exist; the send checks again. */}
-          {locatable && api.send && s.provider === 'antigravity' && !antigravityReplyBeta ? (
-            <p className="muted">{t.settings.agyTerminalOnly}</p>
+          {locatable &&
+          api.send &&
+          s.provider === 'antigravity' &&
+          (s.remote || !isMac || !antigravityReplyBeta) ? (
+            <p className="muted">
+              {s.remote || !isMac ? t.settings.agyReplyInTerminal : t.settings.agyTerminalOnly}
+            </p>
           ) : locatable && api.send ? (
             <TerminalSend
               key={s.id}
