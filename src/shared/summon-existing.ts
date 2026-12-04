@@ -1,5 +1,6 @@
 import type { OfficeZone, Session } from './types';
 import { projectKey } from './office';
+import { runsInTerminal } from './antigravity';
 import { isBackground, isHelper } from './residents';
 
 /**
@@ -21,10 +22,10 @@ export const AWAY_LIMIT = 30;
 // The same id shape the desktop resume paths accept (desktop/tmux-resume.ts, orca-launch.ts).
 const NATIVE_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/;
 
-/** Only local Claude/Codex conversations with an id and an absolute folder can be resumed. */
+/** Only local terminal-agent conversations (`runsInTerminal`) with an id and an absolute folder can be resumed. */
 export function resumeBlock(s: Session): ResumeBlock | undefined {
   if (s.remote) return 'remote';
-  if (s.provider !== 'claude' && s.provider !== 'codex') return 'provider';
+  if (!runsInTerminal(s)) return 'provider';
   if (!NATIVE_ID.test(s.nativeId ?? '')) return 'conversation';
   if (!s.cwd || !s.cwd.startsWith('/')) return 'folder';
   return undefined;

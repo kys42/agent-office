@@ -9,6 +9,7 @@ import { OfficeStore } from '../store.js';
 import {
   exportConfigSchema,
   exportSession,
+  federated,
   wireId,
   idSchema,
   MAX_BYTES,
@@ -93,6 +94,7 @@ export async function startExportServer(
           const prefs = store.preferences();
           const sessions = store
             .list()
+            .filter(federated)
             .filter((s) => config.projects.includes('*') || config.projects.includes(s.project));
           if (sessions.length > 900) {
             send(413, { error: 'too-many-sessions' });

@@ -24,6 +24,11 @@ export const launch: Messages['launch'] = {
   omitted: (n) => `(${n.toLocaleString('ko-KR')}자 생략)`,
   agentUnsupported: '이 에이전트는 오피스에서 터미널로 띄울 수 없어요.',
   forkUnsupported: 'OpenClaw는 대화 복제를 지원하지 않아요.',
+  antigravityRunning:
+    'agy가 이미 이 대화를 다른 터미널에서 열고 있어요. 그 창에서 이어가 주세요(새로 열면 두 개가 돼요).',
+  antigravityFork: 'Antigravity agy는 대화 복제를 지원하지 않아요.',
+  antigravityApp:
+    'Antigravity 앱·IDE 대화는 읽기만 해요. 이어서 하려면 Antigravity 앱에서 열어 주세요.',
   noConversation: '이어갈 저장된 대화가 없어요.',
   orcaMissing: 'Orca가 설치돼 있지 않아요.',
   orcaStopped: 'Orca가 실행 중이 아니에요. Orca를 연 뒤 다시 확인해주세요.',

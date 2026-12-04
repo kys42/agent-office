@@ -29,7 +29,8 @@ export const claudeCodePrompts: PromptAdapter = {
 /**
  * Agents whose dialogs cannot be answered from here: Codex CLI (its approvals and questions
  * live in the TUI, and no public path answers them from outside — `codex queue` only adds
- * messages), OpenClaw and anything new. Their requests are shown; answering goes to the terminal.
+ * messages), OpenClaw, Antigravity `agy` (its approvals are drawn in its TUI, unmeasured) and
+ * anything new. Their requests are shown; answering goes to the terminal.
  */
 export const unsupportedPrompts = (agent: string): PromptAdapter => ({
   agent,
@@ -43,7 +44,12 @@ export const unsupportedPrompts = (agent: string): PromptAdapter => ({
   answer: async () => ({ status: 'refused', reason: 'unsupported', pressed: false }),
 });
 
-const NAMES: Record<Provider, string> = { claude: 'Claude', codex: 'Codex', openclaw: 'OpenClaw' };
+const NAMES: Record<Provider, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  openclaw: 'OpenClaw',
+  antigravity: 'Antigravity',
+};
 
 export function promptsFor(provider: Provider): PromptAdapter {
   if (provider === 'claude') return claudeCodePrompts;

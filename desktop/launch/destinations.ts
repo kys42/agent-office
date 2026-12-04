@@ -15,7 +15,7 @@ import { TermHostError } from '../term-host/client.js';
 import { TERM_HOST_PROTOCOL, type SessionSpec } from '../term-host/protocol.js';
 import { openInTerminalApp, shellQuote as posixQuote, TERM_SESSION_ENV } from '../terminal-host.js';
 import { TmuxResume, type SavedSession, type TmuxInspection } from '../tmux-resume.js';
-import { agentLauncher, agentWords } from './agents.js';
+import { agentBin, agentLauncher, agentWords, messageArgv } from './agents.js';
 import type { LaunchDestination, LaunchTarget } from './core.js';
 import type { StartContext } from './pipeline.js';
 
@@ -132,7 +132,7 @@ export function folderCommand(t: LaunchTarget, env: NodeJS.ProcessEnv, executabl
 async function plan(t: LaunchTarget, deps: ShellDestinationDeps, resolve: boolean) {
   let executable = t.executable;
   if (!executable && resolve && deps.binary)
-    executable = await deps.binary(t.provider).catch(() => undefined);
+    executable = await deps.binary(agentBin(t.provider)).catch(() => undefined);
   const command = folderCommand(
     t,
     deps.env ?? process.env,
@@ -319,11 +319,7 @@ export function builtinPlan(
   id: string,
 ): BuiltinPlan {
   const words = agentWords({ ...t, destination: 'builtin', version });
-  const argv = [
-    binary,
-    ...words.args,
-    ...(words.message !== undefined ? ['--', words.message] : []),
-  ];
+  const argv = [binary, ...words.args, ...messageArgv(words)];
   return {
     spec: {
       id,
@@ -355,7 +351,7 @@ export function builtinDestination(deps: BuiltinDestinationDeps): LaunchDestinat
         const binary =
           t.executable && path.isAbsolute(t.executable)
             ? t.executable
-            : await deps.binary(t.provider);
+            : await deps.binary(agentBin(t.provider));
         if (!(await deps.directory(t.cwd))) throw new Error(m().tmux.folderMissing);
         const version = await deps.version?.(binary).catch(() => undefined);
         const plan = builtinPlan(

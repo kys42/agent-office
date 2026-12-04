@@ -53,7 +53,7 @@ test('Stopping the collector ends polling without touching the closed store', as
   const temp = await mkdtemp(path.join(os.tmpdir(), 'office-stop-'));
   const service = new OfficeService(path.join(temp, 'data'), temp);
   const missing = path.join(temp, 'missing');
-  service.roots = { claude: missing, codex: missing, openclaw: missing };
+  service.roots = { claude: missing, codex: missing, openclaw: missing, antigravity: missing };
   const refresh = t.mock.method(service, 'refresh');
   try {
     service.start();

@@ -65,7 +65,7 @@ export interface SessionRenameCommand {
  * The agents' rename commands. The differences between agents stay here; callers only look one
  * up. Claude Code 2.1.327: `/rename [name]` (alias `/name`), immediate. Codex 0.166: `/rename`
  * with the name inline; whether it runs during a turn is unverified, so only at rest. OpenClaw
- * has no terminal command.
+ * has no terminal command; Antigravity `agy` has none the office knows.
  *
  * Typing it also needs a composer the app types into (desktop/composer): a Codex CLI follow-up
  * goes through `codex queue`, which starts a model turn on the server, and the TUI's slash
@@ -75,6 +75,8 @@ export const SESSION_RENAME: Record<Provider, SessionRenameCommand | null> = {
   claude: { line: (title) => `/rename ${title}`, whileBusy: true },
   codex: { line: (title) => `/rename ${title}`, whileBusy: false },
   openclaw: null,
+  // agy's rename command (if any) is unverified: never typed until measured.
+  antigravity: null,
 };
 
 export const sessionRenameFor = (provider: Provider): SessionRenameCommand | null =>

@@ -4,7 +4,7 @@
 
 [![프로젝트별로 세션을 모아 보여주는 앱 화면 · 샘플 데이터](website/assets/office-ko.webp)](https://kys42.github.io/agent-branch-office/ko/)
 
-**내 바탕화면에 AI 동료들이 지사를 열었습니다.** Claude Code, Codex, OpenClaw 세션이 프로젝트와 Git 브랜치별로 모여 앉아요. 나는 웹을 보고, 동료들은 화면 아래에서 일합니다. 말풍선이 뜨면 그 친구를 눌러 대화하거나 터미널을 열 수 있어요.
+**내 바탕화면에 AI 동료들이 지사를 열었습니다.** Claude Code, Codex, OpenClaw, Antigravity 세션이 프로젝트와 Git 브랜치별로 모여 앉아요. 나는 웹을 보고, 동료들은 화면 아래에서 일합니다. 말풍선이 뜨면 그 친구를 눌러 대화하거나 터미널을 열 수 있어요.
 
 ## 데스크톱 프리뷰 받기
 

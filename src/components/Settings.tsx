@@ -79,7 +79,7 @@ import type {
   ViewMode,
   ViewSettings,
 } from '../shared/types';
-import { PROVIDERS } from '../shared/types';
+import { PROVIDER_IDS, PROVIDERS } from '../shared/types';
 import { GLASS_MAX, GLASS_STEP, glassLevel } from '../shared/glass';
 import { Sprite } from './Sprite';
 import { shortPath, ago } from '../lib/format';
@@ -1115,7 +1115,7 @@ export function Settings({
         </div>
         <p>{t.pets.settingsHint}</p>
         <div className="pet-provider-grid">
-          {(['claude', 'codex', 'openclaw'] as const).map((provider) => {
+          {PROVIDER_IDS.map((provider) => {
             const look = petLook(provider, p.petAppearance);
             return (
               <button

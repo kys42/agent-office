@@ -10,7 +10,7 @@ import {
   LoaderCircle,
 } from 'lucide-react';
 import type { Bookmark, Provider, SearchHit, Session } from '../shared/types';
-import { PROVIDERS, MOODS } from '../shared/types';
+import { PROVIDER_IDS, PROVIDERS, MOODS } from '../shared/types';
 import { api } from '../lib/api';
 import { Sprite } from './Sprite';
 import { ago } from '../lib/format';
@@ -146,7 +146,7 @@ export function Memory({
         <>
           <div className="memory-controls">
             <div className="provider-filters">
-              {(['all', 'claude', 'codex', 'openclaw'] as const).map((p) => (
+              {(['all', ...PROVIDER_IDS] as const).map((p) => (
                 <button
                   className={`${filter === p ? 'active' : ''} chip-${p}`}
                   key={p}
