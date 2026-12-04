@@ -903,7 +903,7 @@ test('The office RPC validates queries, never hands out unrecorded paths and rea
   const temp = await mkdtemp(path.join(os.tmpdir(), 'office-outputs-rpc-'));
   const service = new OfficeService(path.join(temp, 'data'), temp);
   const missing = path.join(temp, 'missing');
-  service.roots = { claude: missing, codex: missing, openclaw: missing };
+  service.roots = { claude: missing, codex: missing, openclaw: missing, antigravity: missing };
   try {
     const out = path.join(temp, 'out');
     await mkdir(out);

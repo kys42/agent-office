@@ -3,6 +3,7 @@ import { gte, valid } from 'semver';
 import { m } from '../../src/shared/i18n/index.js';
 import type { LaunchDestinationId, LaunchKind } from '../../src/shared/launch.js';
 import type { Provider } from '../../src/shared/types.js';
+import { antigravityReadOnly } from '../../src/shared/antigravity.js';
 
 /**
  * How each agent is started, shared by every destination (tmux, Orca, Terminal.app, a copied
@@ -19,6 +20,10 @@ import type { Provider } from '../../src/shared/types.js';
  * - An option an agent takes at one destination only (`at`) is still its own word: the
  *   destination names itself (and the CLI's version, when known) and never branches on agents.
  * - OpenClaw has no terminal CLI to launch: every launch is refused with a reason.
+ * - Antigravity's `agy` takes `--conversation <id>` to resume and picks a new conversation's id
+ *   itself (recognised later from its process, like Codex). Its first prompt goes in its own
+ *   option (`--prompt-interactive`), not after `--`. Its app and IDE conversations are read
+ *   only: every launch of one is refused (src/shared/antigravity.ts).
  */
 
 /** What to start, in the agent's terms. */
@@ -52,13 +57,34 @@ export interface PlacedOption {
 /** The agent's words after its executable: options, then the first prompt after `--`. */
 export interface AgentWords {
   args: string[];
-  /** Passed after `--`, so a prompt starting with `-` is never read as an option. */
+  /**
+   * Passed after `--`, so a prompt starting with `-` is never read as an option; or, for an agent
+   * with a `messageFlag`, as that option's value in the same word (`--flag=<prompt>`).
+   */
   message?: string;
+  /** The option the agent takes its first prompt in (`AgentLauncher.messageFlag`). */
+  messageFlag?: string;
 }
 
+/**
+ * The words that carry the first prompt, as every destination appends them: `-- <prompt>`, or
+ * `<flag>=<prompt>` as one word for an agent that takes it in an option (a Go flag: the `=` form
+ * keeps a prompt starting with `-` from being read as another option).
+ */
+export const messageArgv = (words: AgentWords): string[] =>
+  words.message === undefined
+    ? []
+    : words.messageFlag
+      ? [`${words.messageFlag}=${words.message}`]
+      : ['--', words.message];
+
 export interface AgentLauncher {
-  /** Why this agent cannot start `kind`; '' when it can. */
-  refusal(kind: LaunchKind): string;
+  /** Why this agent cannot start `kind` (of the conversation `nativeId`); '' when it can. */
+  refusal(kind: LaunchKind, nativeId?: string): string;
+  /** The executable's name, when it is not the agent's own name (`agy` for Antigravity). */
+  bin?: string;
+  /** The option the first prompt goes in, when not after `--` (`AgentWords.messageFlag`). */
+  messageFlag?: string;
   /** The variable that points the agent at its conversations, when not its default home. */
   home?: 'CLAUDE_CONFIG_DIR' | 'CODEX_HOME';
   skipFlag?: string;
@@ -169,7 +195,34 @@ export const AGENT_LAUNCH: Record<Provider, AgentLauncher> = {
       throw new Error(unsupported());
     },
   },
+  // Sources (MIT): Orca tui-agent-config.ts (`agy`, `--prompt-interactive`),
+  // antigravity-permission-args.test.ts (`--dangerously-skip-permissions` is an agy option),
+  // Agent Sessions AntigravityResumeCommandBuilder.swift (`--conversation <id>`); agentHUD
+  // process.rs (the Homebrew cask runs `Caskroom/antigravity-cli/<version>/antigravity`).
+  // Not measured here: agy was not installed when this was written.
+  antigravity: {
+    refusal: (kind, nativeId) =>
+      nativeId !== undefined && kind !== 'new' && antigravityReadOnly(nativeId)
+        ? m().launch.antigravityApp
+        : kind === 'fork'
+          ? m().launch.antigravityFork
+          : '',
+    bin: 'agy',
+    skipFlag: '--dangerously-skip-permissions',
+    messageFlag: '--prompt-interactive',
+    isCli: (file) =>
+      /^agy(\.exe)?$/i.test(baseName(file)) ||
+      /[\\/]Caskroom[\\/]antigravity-cli[\\/][^\\/]+[\\/]antigravity$/.test(file),
+    words: (l, flags) => (l.kind === 'resume' ? [...flags, '--conversation', l.nativeId!] : flags),
+  },
 };
+
+/** Whether the office starts this agent in a terminal at all (a new conversation of it). */
+export const launchable = (provider: string): provider is Provider =>
+  Object.hasOwn(AGENT_LAUNCH, provider) && AGENT_LAUNCH[provider as Provider].refusal('new') === '';
+
+/** The agent's executable name (`AgentLauncher.bin`, else the agent's own name). */
+export const agentBin = (provider: Provider): string => agentLauncher(provider).bin ?? provider;
 
 export const agentLauncher = (provider: Provider): AgentLauncher =>
   AGENT_LAUNCH[provider] ?? {
@@ -181,7 +234,7 @@ export const agentLauncher = (provider: Provider): AgentLauncher =>
 
 /** Why the agent cannot start this launch ('' when it can): the agent, then its ids. */
 export function agentRefusal(l: Pick<AgentLaunch, 'kind' | 'provider' | 'nativeId'>): string {
-  const refusal = agentLauncher(l.provider).refusal(l.kind);
+  const refusal = agentLauncher(l.provider).refusal(l.kind, l.nativeId);
   if (refusal) return refusal;
   if (l.kind !== 'new' && !NATIVE_ID.test(l.nativeId ?? '')) return m().launch.noConversation;
   return '';
@@ -217,7 +270,11 @@ export function agentWords(l: AgentLaunch): AgentWords {
   ];
   const message = l.kind === 'resume' || !l.initialMessage?.trim() ? undefined : l.initialMessage;
   if (!validMessage(message)) throw new Error(m().tmux.invalidMessage);
-  return { args: agent.words(l, flags), ...(message !== undefined && { message }) };
+  return {
+    args: agent.words(l, flags),
+    ...(message !== undefined && { message }),
+    ...(message !== undefined && agent.messageFlag && { messageFlag: agent.messageFlag }),
+  };
 }
 
 /** A new conversation's id chosen up front for this launch, when the agent takes one. */

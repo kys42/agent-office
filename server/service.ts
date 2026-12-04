@@ -19,12 +19,16 @@ import type {
   Snapshot,
   WorkspaceIdentity,
 } from '../src/shared/types.js';
-import { OfficeStore } from './store.js';
+import { OfficeStore, defaultDataDir } from './store.js';
+import { BriefManager } from './brief/manager.js';
+import { internalRunDirs, isInternalRun } from './internal-runs.js';
+import { BRIEF_ENGINES, BRIEF_SECTIONS } from '../src/shared/brief.js';
 import { discover, type SourceFile } from './adapters/files.js';
 import { RecordWindowCache } from './adapters/record-window.js';
 import { parseRecords, hash } from './adapters/normalize.js';
 import { codexMetadata, type CodexMeta } from './adapters/codex.js';
 import { readOpenClawDatabases } from './adapters/openclaw.js';
+import { readAntigravity } from './adapters/antigravity.js';
 import { artifactDetails } from './artifacts.js';
 import { claudeMetadata, claudeSubagentMetadata, claudeTeammateLink } from './adapters/claude.js';
 import {
@@ -48,6 +52,7 @@ import {
 import { DAEMON_UPDATE_MODES } from '../src/shared/term-daemon.js';
 import { PET_NAME_CHOICES, PET_TALLY_GROUPS } from '../src/shared/view-prefs.js';
 import type { PetNameMode, PetTallyGroup } from '../src/shared/types.js';
+import { PROVIDER_IDS } from '../src/shared/types.js';
 import { ACCENT_CHOICES } from '../src/shared/accent.js';
 import { BOOKMARK_NOTE, BOOKMARK_PAGE_MAX } from '../src/shared/bookmarks.js';
 import { OUTPUT_PAGE_MAX } from '../src/shared/outputs.js';
@@ -89,6 +94,7 @@ import {
   type DeskTop,
 } from '../src/shared/desks.js';
 import { OFFICE_PALETTES } from '../src/shared/office-assets.js';
+import { parseAccelerator } from '../src/shared/quick-switch.js';
 const deskItem = z.enum(Object.keys(DESK_ITEMS) as [DeskItem, ...DeskItem[]]);
 const deskLayerSchema = z
   .object({
@@ -106,7 +112,7 @@ const petLookSchema = z
     accessory: z.enum(Object.keys(PET_ACCESSORIES) as [PetAccessory, ...PetAccessory[]]),
   })
   .strict();
-const providerSchema = z.enum(['claude', 'codex', 'openclaw']);
+const providerSchema = z.enum(PROVIDER_IDS);
 const patchSchema = z
   .object({
     alias: z.string().max(60).optional(),
@@ -167,13 +173,33 @@ const viewsSchema = z
       .optional(),
   })
   .strict();
+/** A model name goes into a CLI's argv: letters first, so it can never read as a flag. */
+const briefModelSchema = z
+  .string()
+  .max(80)
+  .regex(/^(?:[A-Za-z0-9][\w.:@/\[\]-]*)?$/);
+const sessionBriefSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    engine: z.enum(BRIEF_ENGINES).optional(),
+    claudeModel: briefModelSchema.optional(),
+    codexModel: briefModelSchema.optional(),
+    minIntervalMinutes: z.number().int().min(1).max(60).optional(),
+    concurrency: z.number().int().min(1).max(2).optional(),
+    noticeSeen: z.boolean().optional(),
+    startCollapsed: z.boolean().optional(),
+    hidden: z.array(z.enum(BRIEF_SECTIONS)).max(BRIEF_SECTIONS.length).optional(),
+  })
+  .strict();
 const prefsSchema = z
   .object({
+    antigravityReplyBeta: z.boolean().optional(),
+    sessionBrief: sessionBriefSchema.optional(),
     paused: z.boolean().optional(),
     privacy: z.boolean().optional(),
     reducedMotion: z.boolean().optional(),
     excludedProjects: z.array(z.string().max(150)).max(100).optional(),
-    enabledProviders: z.array(providerSchema).max(3).optional(),
+    enabledProviders: z.array(providerSchema).max(PROVIDER_IDS.length).optional(),
     maxSessions: z.number().int().min(10).max(300).optional(),
     standbyHours: z.number().int().min(1).max(2160).optional(),
     autoArchive: z.boolean().optional(),
@@ -202,6 +228,12 @@ const prefsSchema = z
     helperRetainMinutes: z.number().int().min(5).max(240).optional(),
     tmuxSkipPermissions: z.boolean().optional(),
     restorePinnedCards: z.boolean().optional(),
+    quickSwitch: z.boolean().optional(),
+    quickSwitchKeys: z
+      .string()
+      .max(64)
+      .refine((v) => !!parseAccelerator(v))
+      .optional(),
     startupUpdateCheck: z.boolean().optional(),
     launchDestination: z.enum(LAUNCH_DESTINATIONS).optional(),
     builtinTerminal: z.boolean().optional(),
@@ -224,6 +256,7 @@ const prefsSchema = z
             claude: petLookSchema.nullable().optional(),
             codex: petLookSchema.nullable().optional(),
             openclaw: petLookSchema.nullable().optional(),
+            antigravity: petLookSchema.nullable().optional(),
           })
           .strict(),
         colleagues: z
@@ -447,6 +480,8 @@ export class OfficeService extends EventEmitter {
   /** JSONL read windows: changed files read only their appended lines. */
   windows = new RecordWindowCache();
   clawCache = new BoundedCache<string, Session>(16 * 1048576, 1000);
+  /** Antigravity sessions as last read, by surface and conversation (adapters/antigravity.ts). */
+  antigravityCache = new BoundedCache<string, Session>(16 * 1048576, 1000);
   timer: ReturnType<typeof setTimeout> | null = null;
   pending: Promise<Snapshot> | null = null;
   stopped = false;
@@ -479,9 +514,38 @@ export class OfficeService extends EventEmitter {
   private unwatchable = new Set<string>();
   /** Parsed live-process records by file name, re-read only when a file moves. */
   private liveFiles = new Map<string, { stamp: string; record: ClaudeProcess | null }>();
+  /** The session brief beta (#462): holds nothing and runs nothing while it is off. */
+  readonly briefs: BriefManager;
+  /** Where the app runs agent CLIs itself: sessions there are never colleagues. */
+  private internalDirs: string[];
   constructor(dir?: string, home = os.homedir()) {
     super();
     this.store = new OfficeStore(dir);
+    const dataDir = dir ?? defaultDataDir();
+    this.internalDirs = internalRunDirs(dataDir);
+    this.briefs = new BriefManager({
+      dataDir,
+      prefs: () => this.store.preferences(),
+      session: (id) => {
+        try {
+          return this.store.get(id);
+        } catch {
+          return null;
+        }
+      },
+    });
+    this.briefs.sync(this.store.preferences());
+    // A brief written, or a run starting or ending, goes out with the office (`briefStamp`).
+    // Several changes at once (many briefs queued together) go out as one office.
+    let briefEmit = false;
+    this.briefs.on('change', () => {
+      if (briefEmit) return;
+      briefEmit = true;
+      setImmediate(() => {
+        briefEmit = false;
+        if (!this.stopped && !this.stopping && !this.closed) this.emitSnapshot();
+      });
+    });
     syncLocale(this.store.preferences().locale);
     const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? path.join(home, '.claude');
     this.live = defaultLiveDeps(path.join(claudeHome, 'sessions'));
@@ -489,8 +553,11 @@ export class OfficeService extends EventEmitter {
       claude: path.join(claudeHome, 'projects'),
       codex: path.join(process.env.CODEX_HOME ?? path.join(home, '.codex'), 'sessions'),
       openclaw: path.join(process.env.OPENCLAW_STATE_DIR ?? path.join(home, '.openclaw'), 'agents'),
+      // The surfaces' folders under it (src/shared/antigravity.ts); nothing else there is read.
+      // AGENT_OFFICE_GEMINI_DIR points tests at a folder of their own (agy has no home variable).
+      antigravity: process.env.AGENT_OFFICE_GEMINI_DIR ?? path.join(home, '.gemini'),
     };
-    this.connectors = (['claude', 'codex', 'openclaw'] as Provider[]).map((provider) => ({
+    this.connectors = PROVIDER_IDS.map((provider) => ({
       provider,
       state: 'paused',
       path: this.roots[provider],
@@ -531,6 +598,8 @@ export class OfficeService extends EventEmitter {
         bookmarked: this.store.bookmarkMarks(sessions.map((x) => x.id)),
         bookmarkStamp: this.store.bookmarkStamp(),
         outputStamp: this.store.outputStamp(),
+        // Only while the brief beta is on: off, the office is exactly what it was before it.
+        ...(this.briefs.stamp() !== undefined && { briefStamp: this.briefs.stamp() }),
         lastSync: this.lastSync,
         error: this.error,
         version: this.version,
@@ -593,6 +662,7 @@ export class OfficeService extends EventEmitter {
       this.patchBytes = 0;
     }
     this.emit('snapshot', s, patch);
+    this.briefs.observe(s.sessions, s.notices);
     return s;
   }
   /**
@@ -743,8 +813,9 @@ export class OfficeService extends EventEmitter {
   async shutdown() {
     // No new passes from here; the ones in flight run to their end (and stage what they read).
     this.stopping = true;
+    const briefs = this.briefs.shutdown();
     this.clearTimers();
-    await Promise.allSettled([this.pending, this.hotRun]);
+    await Promise.allSettled([this.pending, this.hotRun, briefs]);
     this.halt();
     this.close();
   }
@@ -757,6 +828,7 @@ export class OfficeService extends EventEmitter {
   }
   private halt() {
     this.stopped = true;
+    void this.briefs.shutdown();
     this.clearTimers();
     this.hotSet.clear();
     this.syncWatches();
@@ -781,6 +853,8 @@ export class OfficeService extends EventEmitter {
   }
   private async collect(): Promise<Snapshot> {
     const prefs = this.store.preferences();
+    // Another collector on the same data may have turned the brief beta on or off.
+    this.briefs.sync(prefs);
     if (prefs.paused) {
       this.connectors = this.connectors.map((c) => ({ ...c, state: 'paused' }));
       for (const c of this.connectors) this.say(c, () => m().server.connector.paused);
@@ -788,7 +862,7 @@ export class OfficeService extends EventEmitter {
       return this.emitSnapshot();
     }
     this.error = null;
-    for (const provider of ['claude', 'codex', 'openclaw'] as Provider[]) {
+    for (const provider of PROVIDER_IDS) {
       if (this.stopped) break;
       const connector = this.connectors.find((c) => c.provider === provider)!;
       if (!prefs.enabledProviders.includes(provider)) {
@@ -797,6 +871,7 @@ export class OfficeService extends EventEmitter {
         this.forget(provider, new Set());
         this.forgetHot(provider);
         if (provider === 'openclaw') this.clawCache.clear();
+        if (provider === 'antigravity') this.antigravityCache.clear();
         continue;
       }
       try {
@@ -817,14 +892,29 @@ export class OfficeService extends EventEmitter {
             prefs.maxSessions,
             this.clawCache,
           );
+          sessions = r.sessions.filter((s) => !isInternalRun(s.cwd, this.internalDirs));
+          errors = r.errors;
+          for (const s of r.sessions) fromDatabase.add(s.id);
+        }
+        // Antigravity is read whole by its adapter each pass (its list DB and transcripts), never
+        // file by file on the hot path: its steps are not the shared parser's records.
+        if (provider === 'antigravity') {
+          const r = await readAntigravity(
+            this.roots.antigravity,
+            prefs.maxSessions,
+            this.antigravityCache,
+          );
           sessions = r.sessions;
           errors = r.errors;
           for (const s of r.sessions) fromDatabase.add(s.id);
         }
-        const files = (await discover(this.roots[provider], provider === 'openclaw' ? 2 : 5)).slice(
-          0,
-          prefs.maxSessions,
-        );
+        const files =
+          provider === 'antigravity'
+            ? []
+            : (await discover(this.roots[provider], provider === 'openclaw' ? 2 : 5)).slice(
+                0,
+                prefs.maxSessions,
+              );
         /** Each session's source files, in merge order. */
         const sources = new Map<string, string[]>();
         for (const file of files) {
@@ -883,7 +973,7 @@ export class OfficeService extends EventEmitter {
         this.say(connector, () =>
           errors
             ? m().server.connector.partial(errors)
-            : `${m().server.connector.connected(count)}${provider === 'openclaw' ? ' · SQLite / JSONL' : ''}`,
+            : `${m().server.connector.connected(count)}${provider === 'openclaw' || provider === 'antigravity' ? ' · SQLite / JSONL' : ''}`,
         );
       } catch (e) {
         this.forgetHot(provider);
@@ -1002,6 +1092,8 @@ export class OfficeService extends EventEmitter {
       // and the lead's transcript can appear after the member's.
       if (s.relation?.team) s = await claudeTeammateLink(s, this.roots.claude);
     }
+    // The app's own summarizer runs (#462) are never colleagues, whatever the provider wrote.
+    if (isInternalRun(s.cwd, this.internalDirs)) return null;
     return s;
   }
   /** Parse cache with a size cap as a safety net; pruning to discovered files keeps it far below. */
@@ -1346,10 +1438,27 @@ export class OfficeService extends EventEmitter {
       case 'identities':
         // Read-only and no more than `detail` already returns, for the desktop's terminal lookup.
         return this.store.identities(z.array(z.string().max(400)).max(500).parse(args[0]));
-      case 'preferences':
-        if (syncLocale(this.store.preferences(prefsSchema.parse(args[0])).locale))
-          this.relocalize();
+      case 'preferences': {
+        const prefs = this.store.preferences(prefsSchema.parse(args[0]));
+        if (syncLocale(prefs.locale)) this.relocalize();
+        this.briefs.sync(prefs);
         return this.emitSnapshot();
+      }
+      // The session brief beta (#462). Off, nothing is read, run or written.
+      case 'brief': {
+        const id = z.string().max(400).parse(args[0]);
+        if (!this.briefs.enabled) return this.briefs.view(id);
+        this.store.get(id); // Visible sessions only (excluded projects, disabled providers).
+        return this.briefs.view(id);
+      }
+      case 'briefRefresh': {
+        const id = z.string().max(400).parse(args[0]);
+        this.store.get(id);
+        this.briefs.refresh(id);
+        return this.briefs.view(id);
+      }
+      case 'briefUsage':
+        return this.briefs.usage();
       case 'search':
         return this.store.search(
           z.string().max(200).parse(args[0]),

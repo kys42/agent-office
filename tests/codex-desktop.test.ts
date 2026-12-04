@@ -134,6 +134,7 @@ async function fixture(
   await meta();
   const deps = {
     ...defaultTerminalDeps(),
+    queueBinary: async () => 'codex',
     codexHome: home,
     run: async () => {
       throw Error('CLI must not run');
@@ -322,6 +323,44 @@ test('CLI routing still uses the native queue and never connects to Desktop', as
     await f.close();
   }
 });
+
+test(
+  'A Mac Desktop user thread can queue with its IPC socket offline only while Codex holds it',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const f = await fixture({ mode: 'plan' });
+    try {
+      let locked = true;
+      const queues: string[][] = [];
+      const deps = {
+        ...f.deps,
+        run: async (_bin: string, args: string[]) => {
+          if (args[0] === 'queue') {
+            queues.push(args);
+            return `Queued message for thread ${THREAD}.`;
+          }
+          return locked ? `p42\nccodex\nn${f.home}/thread-writer-locks/${THREAD}.lock` : '';
+        },
+      };
+      const lookup = () => findCodexDestination(THREAD, f.rollout, { deps, fresh: true });
+      assert.equal(await lookup(), null, 'a reachable owner refused the thread');
+      await rm(f.endpoint);
+      assert.equal(await desktopThreadState(f.home, THREAD), 'offline');
+      const target = await lookup();
+      assert.deepEqual(target, { threadId: THREAD, transport: 'queue' });
+      assert.equal(codexDestinationTarget(target).queues, true);
+      await sendToCodex(target!, 'local reply', deps);
+      assert.deepEqual(queues, [['queue', `--thread=${THREAD}`, '--message=local reply']]);
+      locked = false;
+      assert.equal(await lookup(), null);
+      locked = true;
+      await f.meta('Codex Desktop', { subagent: {} });
+      assert.equal(await lookup(), null);
+    } finally {
+      await f.close();
+    }
+  },
+);
 
 test('Remote settings discover a serving client even when owner discovery is local-only', async () => {
   const f = await fixture({ discoveryAbsent: true });

@@ -26,7 +26,8 @@ const api: OfficeAPI = {
   openLink: (url) => action('office:open-link', url),
   openFile: (path) => action('office:open-file', path),
   copyText: (text) => action('office:copy', text),
-  startupRelease: () => ipcRenderer.invoke('office:startup-release'),
+  startupRelease: (manual?: boolean, skipped?: string) =>
+    ipcRenderer.invoke('office:startup-release', manual, skipped),
   refresh: () => call('refresh'),
   patch: (id, p) => call('patch', id, p),
   veil: (ids, on) => call('veil', ids, on),
@@ -40,6 +41,9 @@ const api: OfficeAPI = {
   bookmarkNote: (id, note) => call('bookmarkNote', id, note),
   bookmarkById: (id) => call('bookmarkById', id),
   outputs: (query) => call('outputs', query),
+  brief: (sessionId) => call('brief', sessionId),
+  briefRefresh: (sessionId) => call('briefRefresh', sessionId),
+  briefUsage: () => call('briefUsage'),
   outputAction: (what, id) => action('office:output', what, id),
   outputPreview: (id) => call('outputPreview', id),
   bookmarkWindow: ((what: string, target?: unknown) =>
@@ -202,6 +206,7 @@ const api: OfficeAPI = {
     ipcRenderer.on('office:card', f);
     return () => ipcRenderer.removeListener('office:card', f);
   },
+  cardBriefWidth: (id, width) => action('office:card-brief-width', id, width),
   cardState: () => action('office:card-state'),
   onCardState: (cb) => {
     const f = (_: unknown, state: import('../src/shared/types.js').CardWindowState) => cb(state);
@@ -223,6 +228,23 @@ const api: OfficeAPI = {
         cb(section);
       ipcRenderer.on('office:settings', f);
       return () => ipcRenderer.removeListener('office:settings', f);
+    },
+  },
+  quickSwitch: {
+    open: () => action('office:quick-switch', 'open'),
+    close: () => action('office:quick-switch', 'close'),
+    select: (id) => action('office:quick-switch', 'select', id),
+    status: () => action('office:quick-switch', 'status'),
+    onOpen: (cb) => {
+      const f = () => cb();
+      ipcRenderer.on('office:quick-switch', f);
+      return () => ipcRenderer.removeListener('office:quick-switch', f);
+    },
+    onStatus: (cb) => {
+      const f = (_: unknown, status: import('../src/shared/types.js').QuickSwitchStatus) =>
+        cb(status);
+      ipcRenderer.on('office:quick-switch-status', f);
+      return () => ipcRenderer.removeListener('office:quick-switch-status', f);
     },
   },
   dock: (action) => ipcRenderer.invoke('office:dock', action),

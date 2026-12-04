@@ -246,6 +246,15 @@ export const settings: Messages['settings'] = {
     resetHint: '큰 사무실의 왼쪽 메뉴와 오른쪽 칸을 기본 폭으로 되돌려요.',
     resetDone: '패널 폭을 기본으로 되돌렸어요.',
   },
+  agyVerify: '이 터미널 화면이 답장할 대화와 일치하나요?',
+  agySendHere: '이 터미널로 보내기',
+  agyUnconfirmed: '터미널 화면을 확인하지 못해 전송을 멈췄어요. 작성한 답장은 입력창에 있어요.',
+  agyReplyBeta: 'Antigravity CLI 직접 답장 (베타)',
+  agyReplyHint:
+    '터미널에 현재 열린 대화를 확인한 뒤 보내세요. agy 실행 후 대화를 전환하면 처음 열었던 대화 ID가 남을 수 있어요.',
+  agyReplyInTerminal: '이 대화가 열린 Antigravity 터미널에서 답장해 주세요.',
+  agyTerminalOnly:
+    'Antigravity 답장은 터미널에서 보낼 수 있어요. 팝업 직접 답장은 설정의 ‘터미널과 답하기’에서 베타로 켤 수 있어요.',
   terminalTitle: '터미널과 답하기',
   builtinTitle: '내장 터미널',
   builtinUnsupported: '내장 터미널은 아직 macOS·Linux에서만 써요.',
@@ -318,8 +327,10 @@ export const settings: Messages['settings'] = {
   updates: {
     title: '업데이트',
     startupCheck: '시작할 때 새 버전 확인',
-    startupCheckHint:
-      '설치한 앱을 열 때 GitHub에 새 정식 버전이 나왔는지 한 번 물어봐요. 사무실 정보는 보내지 않고, 끄면 아무 요청도 하지 않아요.',
+    check: '지금 확인',
+    current: '사용 가능한 새 버전이 없어요.',
+    failed: 'GitHub에서 업데이트를 확인하지 못했어요.',
+    startupCheckHint: '앱을 열 때와 사용 중 한 시간마다 GitHub에서 새 버전을 확인해요.',
   },
   notifications: {
     title: '알림',

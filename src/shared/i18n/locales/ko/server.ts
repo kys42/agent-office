@@ -66,6 +66,7 @@ export const server: Messages['server'] = {
     claudeUnavailable:
       'Claude 한도를 확인할 수 없어요. Claude Code에서 로그인 상태를 확인해 주세요.',
     openclaw: 'OpenClaw는 연결 모델별 한도를 사용해요. 통합 구독 한도는 제공하지 않아요.',
+    antigravity: 'Antigravity 한도는 아직 보여 주지 않아요.',
     ok: '현재 로그인 계정 전체의 한도 · 개별 세션의 잔여량이 아니에요.',
     empty: '현재 계정에서 한도 정보를 제공하지 않았어요.',
     failed: '조회하지 못했어요. 원래 앱의 로그인·네트워크를 확인하고 1분 후 다시 눌러 주세요.',
@@ -86,6 +87,11 @@ export const server: Messages['server'] = {
     planApproval: '플랜 승인 요청 기록 · 원래 앱에서 확인',
     permissionPrompt: '권한 확인 대기 · 원래 앱에서 승인해 주세요',
     liveWaiting: '사용자 응답 대기 · 원래 앱에서 확인해 주세요',
+    antigravityRunning: 'Antigravity 대화 목록: 실행 중 · 승인 대기도 여기에 포함될 수 있음',
+    antigravityIdle: 'Antigravity 대화 목록: 쉬는 중',
+    antigravityKilled: 'Antigravity 대화 목록: 종료됨',
+    antigravityReadOnly: 'Antigravity 앱 대화 · 읽기 전용, 앱에서 이어가세요',
+    antigravityEncrypted: 'Antigravity 앱 대화 · 기록이 암호화되어 목록 정보만 보여요',
   },
   event: {
     turnStarted: '새 턴을 시작했어요',

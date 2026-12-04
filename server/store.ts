@@ -1,3 +1,4 @@
+import { mergeBriefSettings } from '../src/shared/brief.js';
 import { NoticeIndex, prepareNoticeIndex, type NoticeLatestCache } from './notice-index.js';
 import { summarizeCost } from './pricing.js';
 import {
@@ -37,6 +38,7 @@ import {
   type StoredOutput,
 } from './outputs.js';
 import type { OutputCandidate, OutputPage, OutputQuery } from '../src/shared/types.js';
+import { PROVIDER_IDS } from '../src/shared/types.js';
 import { mergeOutputs } from './adapters/outputs.js';
 import { OUTPUT_PAGE, OUTPUT_PAGE_MAX, outputMatches, outputOrder } from '../src/shared/outputs.js';
 import { deriveState } from '../src/shared/runtime.js';
@@ -84,7 +86,7 @@ export const DEFAULT_PREFS: Preferences = {
   reducedMotion: false,
   privacy: false,
   excludedProjects: [],
-  enabledProviders: ['claude', 'codex', 'openclaw'],
+  enabledProviders: [...PROVIDER_IDS],
   maxSessions: 120,
   standbyHours: 4,
   archiveDays: 7,
@@ -222,6 +224,20 @@ export class OfficeStore {
     this.db.close();
   }
   preferences(patch?: Partial<Preferences>): Preferences {
+    if (!patch || this.db.isTransaction) return this.readPreferences(patch);
+    // A change is read, merged and written in one write transaction: another collector on the
+    // same data saving at the same moment (turning the brief beta off, say) is never undone.
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const prefs = this.readPreferences(patch);
+      this.db.exec('COMMIT');
+      return prefs;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  private readPreferences(patch?: Partial<Preferences>): Preferences {
     const value = this.db.prepare("SELECT value FROM settings WHERE key='preferences'").get() as
       { value: string } | undefined;
     const prefs = { ...DEFAULT_PREFS, ...(value ? JSON.parse(value.value) : {}) };
@@ -233,7 +249,11 @@ export class OfficeStore {
         ? mergeDeskCustomization(prefs.deskAppearance, patch.deskAppearance)
         : prefs.deskAppearance;
       const views = patch.views ? mergeViews(prefs.views, patch.views) : prefs.views;
+      const sessionBrief = patch.sessionBrief
+        ? mergeBriefSettings(prefs.sessionBrief, patch.sessionBrief)
+        : prefs.sessionBrief;
       Object.assign(prefs, patch, { petAppearance, deskAppearance, views });
+      if (sessionBrief) prefs.sessionBrief = sessionBrief;
       if (!views) delete prefs.views;
       if (patch.excludedProjects)
         prefs.excludedProjects = [...new Set(patch.excludedProjects.map(canonicalProject))];

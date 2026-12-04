@@ -165,6 +165,12 @@ test('Subagents use their parent seat; forks, missing parents, cycles do not con
   assert.equal(linked[1].officeSeat, 4);
   assert.deepEqual(allocateSeats([a, b], { [a.id]: 4 }), { [a.id]: 4 });
   assert.equal(attachSessions([b])[0].attachedTo, undefined);
+  // A remote ultra task may itself be classified as a helper with no visible ancestor.
+  const partial = { ...a, relation: { ...b.relation, parentNativeId: null } };
+  const group = attachSessions([partial, b]);
+  assert.equal(group[0].attachedTo, undefined);
+  assert.equal(group[1].attachedTo, partial.id);
+  assert.equal(group[1].officeSeat, 4);
   assert.equal(attachSessions([{ ...a, zone: 'archive' }, b])[1].attachedTo, undefined);
   assert.equal(
     attachSessions([a, { ...b, relation: { ...b.relation, kind: 'fork' } }])[1].attachedTo,

@@ -2,7 +2,8 @@ import type { SnapshotMessage } from './snapshot-patch';
 import { m, type Locale, type LocalePreference } from './i18n';
 import type { PetCustomization } from './pets';
 import type { DeskCustomization } from './desks';
-export type Provider = 'claude' | 'codex' | 'openclaw';
+import type { Provider } from './providers';
+export { PROVIDER_IDS, type Provider } from './providers';
 /**
  * Office status. Observed (work/think/call/error/done) or derived from time since the last
  * activity: ready (just finished, standing by) → idle → sleep (gone home, lounge) → leave.
@@ -552,6 +553,13 @@ export interface Preferences {
   /** Desktop: cards pinned when the app last ran open again where they were. Missing: on. */
   restorePinnedCards?: boolean;
   /**
+   * Desktop: a global shortcut opens the quick switch while the dock (pet, desk row, floor) is
+   * shown (#466). Missing: on.
+   */
+  quickSwitch?: boolean;
+  /** Desktop: the quick switch's shortcut, an Electron accelerator. Missing: ⌥⌘K (Ctrl+Alt+K). */
+  quickSwitchKeys?: string;
+  /**
    * Desktop: the installed app asks GitHub once per launch for a newer stable release (#369).
    * Off sends no request at all. Missing: on.
    */
@@ -617,6 +625,13 @@ export interface Preferences {
    * look from before it existed (see `viewPrefs`).
    */
   views?: ViewSettings;
+  /**
+   * Session briefs, beta (#462): a light model (Claude or Codex CLI) keeps a short brief of each
+   * recently active session beside its conversation. Missing (or `enabled` false): off — no
+   * process, timer, call or file.
+   */
+  antigravityReplyBeta?: boolean;
+  sessionBrief?: import('./brief').SessionBriefSettings;
 }
 /** The groups a numbers pill (the pet's, the row's, tiny's) can count, in triage order. */
 export type PetTallyGroup = 'attention' | 'results' | 'working' | 'standby';
@@ -703,6 +718,8 @@ export interface Snapshot {
   bookmarkStamp?: string;
   /** Changes whenever an output is recorded (#350): output lists read again. */
   outputStamp?: string;
+  /** Session brief beta (#462): changes whenever a brief or a run changes. Absent while off. */
+  briefStamp?: string;
   /**
    * The collector's resolved language: its sessions, notices and messages are written in it.
    * With the `auto` preference the UI follows it, so both sides always agree. Demo snapshots
@@ -1017,6 +1034,15 @@ export interface ScreenRect {
   height: number;
 }
 /** What the dock card shows: a colleague, opened from its bubble (news first) or its desk. */
+/** The quick switch's global shortcut as the desktop app holds it (#466). */
+export interface QuickSwitchStatus {
+  enabled: boolean;
+  keys: string;
+  /** Registered with the system now (only while the dock is shown). */
+  registered: boolean;
+  /** The system refused these keys (another app holds them). */
+  failed: boolean;
+}
 export interface CardTarget {
   id: string;
   /**
@@ -1026,9 +1052,12 @@ export interface CardTarget {
   conversation?: boolean;
   /** Explicit navigation intent, also delivered when reusing another pinned window. */
   bookmark?: { eventId: string; at: number };
+  /** The quick switch chose it (#466): the card puts the caret in its message box. */
+  compose?: boolean;
 }
 /** Native popup presentation state; independent of the colleague's office pin. */
 export interface CardWindowState {
+  briefLayout?: { side: 'left' | 'right'; width: number; minCardWidth: number };
   /** Kept open (pinned, pinned on top, or in its own window). */
   pinned: boolean;
   /**
@@ -1055,7 +1084,10 @@ export type DockAction =
   | 'room-on'
   | 'room-off';
 export interface OfficeAPI {
-  startupRelease?: () => Promise<{ version: string; url: string } | null>;
+  startupRelease?: (
+    manual?: boolean,
+    skipped?: string,
+  ) => Promise<{ version: string; url: string } | null>;
   appHealth?: () => Promise<import('./app-health').AppHealth>;
   openPrivacy?: (pane: import('./app-health').PrivacyPane) => Promise<void>;
   mobile?: (
@@ -1110,6 +1142,10 @@ export interface OfficeAPI {
   bookmarkById: (id: string) => Promise<Bookmark | null>;
   /** A page of the outputs sessions made (#350): paths only, nothing is read or opened. */
   outputs?: (query?: OutputQuery) => Promise<OutputPage>;
+  /** Session brief beta (#462): one session's brief, and asking for a new one now. */
+  brief?: (sessionId: string) => Promise<import('./brief').BriefView>;
+  briefRefresh?: (sessionId: string) => Promise<import('./brief').BriefView>;
+  briefUsage?: () => Promise<import('./brief').BriefUsageSummary>;
   /**
    * Desktop only: act on one recorded output, by id (main looks the path up itself and never
    * takes one from the page): open it in its app, show it in its folder, copy its path, or read
@@ -1407,6 +1443,7 @@ export interface OfficeAPI {
   ) => Promise<void>;
   /** The dock card window: which colleague to show. */
   onCard?: (callback: (target: CardTarget | null) => void) => () => void;
+  cardBriefWidth?: (sessionId: string, width: number) => Promise<void>;
   cardState?: () => Promise<CardWindowState>;
   onCardState?: (callback: (state: CardWindowState) => void) => () => void;
   /** Desktop: whether this window is on screen, and each time that changes. */
@@ -1419,6 +1456,20 @@ export interface OfficeAPI {
   ) => () => void;
   /** Desktop big office only: the colleague card open now, so a notification about it is skipped. */
   selected?: (id: string | null) => void;
+  /**
+   * Desktop only: the quick switch window (#466). `open` from the dock or a card (⌘K), `close`
+   * and `select` from the switch window; `status` says whether the global shortcut is registered;
+   * the switch window hears each open (`onOpen`) to start over with an empty search.
+   */
+  quickSwitch?: {
+    open: () => Promise<void>;
+    close: () => Promise<void>;
+    select: (id: string) => Promise<void>;
+    status: () => Promise<QuickSwitchStatus>;
+    onOpen: (callback: () => void) => () => void;
+    /** The big office and the settings window: each change of the shortcut's registration. */
+    onStatus: (callback: (status: QuickSwitchStatus) => void) => () => void;
+  };
   /** Desktop only. Browser previews switch the dock layout locally. */
   dock?: (action: DockAction) => Promise<void>;
   /** `tiny` comes along from the desktop main process (undefined: unchanged). */
@@ -1458,6 +1509,7 @@ export const PROVIDERS: Record<
   claude: provider('claude', 'Claude Code', 'Claude', '#ec9a6c'),
   codex: provider('codex', 'Codex', 'Codex', '#7fd6c0'),
   openclaw: provider('openclaw', 'OpenClaw', 'OpenClaw', '#f2878f'),
+  antigravity: provider('antigravity', 'Antigravity', 'Antigravity', '#8fb4ff'),
 };
 const mood = (key: Mood, color: string, rank: number) => ({
   get label() {

@@ -12,6 +12,16 @@ Electron main → 제한된 preload IPC → 워커 스레드 OfficeService → �
 - `desktop/`: contextIsolation + sandbox + nodeIntegration=false, 메인 프레임·창 검증 IPC. 외부 페이지 내비게이션·새 창·권한 요청은 차단한다. 새 창 요청 중 http·https 웹 링크만 기본 브라우저로 넘기고(`webLink`, IPC `office:open-link`도 같은 검사), 그 밖의 주소는 열지 않는다.
 - `server/mcp.ts`: 같은 SQLite를 readOnly로 열어 4개 조회 도구만 노출한다. 추가 수집기·모델 실행·외부 전송을 시작하지 않는다.
 
+## 세션 브리핑 베타 (#462)
+
+`OfficeService`가 `BriefManager`(`server/brief/`)를 가진다. 꺼짐(기본)이면 스케줄러·타이머·프로세스·파일이 없고 snapshot에 `briefStamp`도 없다. 켜면 게시하는 snapshot마다 `observe`로 세션을 보고, 로컬 최상위 동료(보조·예약 실행·보관·가림 제외)의 최신 요청·최종 응답이 브리핑이 읽은 것(`lastEventId`)과 다르면 30초 디바운스 뒤 엔진을 한 번 실행한다(시간 간격 없음, 동시 1개). 입력은 이전 브리핑(항목 id, 예산의 최대 40%) + 새 요청·최종 응답만(진행 소식·분류 안 된 응답·도구 출력 제외), 지시문까지 합쳐 6,000자 상한. 밖으로 나가는 모든 텍스트는 `redactStrict`를 거친다. 보내기 직전(CLI 탐색 뒤, 세션 잠금 안)에 저장된 설정·엔진, 사무실 표시 여부, 가림·보관·제외를 다시 확인한다. 엔진 답은 패치이고 `applyBriefPatch`가 검증·적용한다. 문서는 `schemaVersion: 2`(`src/shared/brief.ts`).
+
+- 엔진 어댑터(`server/brief/engines.ts`): argv와 출력 해석(브리핑·사용량·비용)만 다르다. Claude `-p --output-format json --no-session-persistence --safe-mode --tools "" --strict-mcp-config --permission-prompts none --json-schema`, Codex `exec --json --ephemeral --sandbox read-only --ignore-user-config --ignore-rules --skip-git-repo-check --disable shell_tool --disable code_mode_host --disable view_image …(앱·플러그인·브라우저·컴퓨터 사용·이미지 생성·스킬·멀티 에이전트·hook) -c web_search="disabled" -c project_doc_max_bytes=0(AGENTS.md 안 읽음) -C <runner> --output-schema <file> -`. 같은 메시지는 성공·실패와 무관하게 한 번만 자동 실행하고, 같은 데이터 폴더의 수집기끼리는 세션별 잠금 파일로 겹치지 않는다. 끄기·엔진 변경은 준비 중인 실행도 시작하지 않게 막는다. 프롬프트는 stdin, 120초 시간 제한, 끄기·종료 시 SIGTERM.
+- 요약 실행은 cwd가 `<data>/brief-runner/`이다. 공통 수집 코어(`readSession`, OpenClaw DB 경로)가 cwd가 이 폴더 안인 세션을 공급자와 무관하게 버린다(`server/internal-runs.ts`).
+- 저장: `<data>/briefs/<provider>/<session>.json`(v2 문서), `<data>/briefs/usage.jsonl`(실행마다 토큰·비용·보낸 글자 수). 첫 버전(`<sha256>.json`)은 읽을 때 변환한다.
+- 화면: `BriefSide`(src/components/SessionBrief.tsx)가 큰 사무실에서는 카드 왼쪽 열(`beside`), 팝업 카드에서는 왼쪽 서랍(`drawer`)으로 같은 문서를 그린다. 열림·너비는 `useBriefPanel`(localStorage). 렌더러는 켜졌고 패널이 열렸을 때만 `brief`/`briefRefresh`를, 설정 화면에서만 `briefUsage`를 부른다.
+- Claude 플래그에 `--system-prompt`(기본 시스템 프롬프트 교체)와 `--effort low`, Codex에 `-c model_reasoning_effort="low"`를 더했다.
+
 ## 여러 Office 베타
 
 데스크톱 워커의 `FederatedService`가 기존 `OfficeService`와 별도 `PeerManager`를 합성한다. 꺼짐일 때 원래 snapshot/API를 유지하고 네트워크를 시작하지 않는다. 원격 내용은 메모리에만 두며 기존 SQLite에 저장하지 않는다. 송신기는 같은 앱의 별도 HTTPS 번들로 원본 DB를 readOnly로 연다. 전송은 독립 command token과 별도 시도 journal을 통해 기존 native adapter에 위임한다. 화면은 컴퓨터별 사무실 안에서 프로젝트 구역을 나눈다. 프로토콜·권한·운영 계약은 [여러 Office 베타](MULTI-OFFICE.md)를 따른다.
@@ -23,6 +33,7 @@ Electron main → 제한된 preload IPC → 워커 스레드 OfficeService → �
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects/**/*.jsonl`, 기본 `~/.claude/projects`; 실행 중 상태 `$CLAUDE_CONFIG_DIR/sessions/<pid>.json` | sessionId, message.content, model, cwd, gitBranch, message.usage, 도구 호출·결과, custom-title와 sessions-index 이름; 실행 기록은 권한 확인 대기(`waiting`)만 |
 | Codex       | `$CODEX_HOME/sessions/**/*.jsonl`, session_index.jsonl, state_N.sqlite의 threads(readOnly)                                 | session_meta, turn_context, response_item, task_started/complete, token_count, token_usage_record, 실제 제목                                                  |
 | OpenClaw    | `$OPENCLAW_STATE_DIR/agents/*/sessions/*.jsonl`, `agents/*/agent/openclaw-agent.sqlite`                                    | JSONL v3; SQLite session_nodes + transcript_events, rewrite watermark                                                                                         |
+| Antigravity | `~/.gemini/antigravity-cli` (agy), `~/.gemini/antigravity`·`antigravity-ide` (앱·IDE, 읽기 전용)                           | `conversation_summaries.db`(목록·제목·작업 위치·상태), `brain/<id>/.system_generated/logs/transcript.jsonl`, brain `*.md` 산출물. 토큰은 읽지 않음 (#464)     |
 
 현재 이 Mac의 OpenClaw는 원본 세션이 SQLite로 이관되어 JSONL 탐색만으로는 동작하지 않는다. DB의 인증·토큰·설정 테이블은 읽지 않는다. SQLite 스키마가 지원 범위와 다르면 연결 오류를 표시하고 마지막 정상 기록을 남긴다. 각 손상된 노드는 독립적으로 실패 처리한다. 재작성 generation을 캐시 revision에 포함한다.
 

@@ -62,7 +62,14 @@ import { parseTermCommand, validTermInput } from '../src/shared/term-view.js';
 import { DaemonControl, HEALTH_TICK_MS, daemonPids, type Ask } from './term-daemon-control.js';
 import { parseDaemonAction } from '../src/shared/term-daemon.js';
 import { quickExit } from '../src/shared/term-failure.js';
-import { agentAskedRestart, agentOf, agentRefusal, agentSkips } from './launch/agents.js';
+import {
+  agentAskedRestart,
+  agentBin,
+  agentOf,
+  agentRefusal,
+  agentSkips,
+  agentWords,
+} from './launch/agents.js';
 import { buildDetails } from '../src/shared/app-health.js';
 import { ReaderWindows } from './reader-windows.js';
 import {
@@ -90,6 +97,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  Notification,
   Tray,
   Menu,
   nativeImage,
@@ -100,6 +108,8 @@ import {
   nativeTheme,
 } from 'electron';
 import { dropAppMenu, windowStyle } from './window-style.js';
+import { QuickSwitchWindow } from './quick-switch.js';
+import { quickSwitchSetting } from '../src/shared/quick-switch.js';
 import { glassLevel } from '../src/shared/glass.js';
 import os from 'node:os';
 import path from 'node:path';
@@ -179,6 +189,8 @@ import {
   submitTerminalDraft,
   terminalTarget,
   TerminalInputError,
+  readScreen,
+  type LiveTerminal,
   type TerminalHost,
   type TerminalLookup,
 } from './terminals.js';
@@ -189,6 +201,12 @@ import {
   sendToCodex,
 } from './codex-send.js';
 import { findCodexTerminal, lookupCodexTerminal } from './codex-focus.js';
+import {
+  confirmAgyScreen,
+  agyRunning,
+  findAgyTerminal,
+  lookupAgyTerminal,
+} from './agy-terminal.js';
 import { composerFor } from './composer/index.js';
 import { renameSession } from './session-rename.js';
 import { sessionRenameFor } from '../src/shared/session-rename.js';
@@ -213,6 +231,7 @@ let main: BrowserWindow | null = null,
   bridge: ServiceBridge,
   quitting = false;
 let cards: CardWindows;
+let quickSwitch: QuickSwitchWindow | undefined;
 let shellWindows: ShellWindows;
 let termWindows: TermWindows;
 // The terminal manager (터미널 관리 창): one window over every built-in session.
@@ -269,10 +288,30 @@ else {
         !!shellWindows?.focused() ||
         !!termWindows?.focused() ||
         !!termManager?.focused() ||
-        !!readerWindows?.focused(),
+        !!readerWindows?.focused() ||
+        !!quickSwitch?.focused(),
       material: () => cardMaterial(delivery.latest),
     });
     app.on('before-quit', () => cards.dispose());
+    // The quick switch (#466): opens a session as the dock would, its card already open brought
+    // forward with the caret in its message box.
+    quickSwitch = new QuickSwitchWindow({
+      dismissed: () => cards.recheck(),
+      index,
+      preload: path.join(__dirname, 'preload.cjs'),
+      secure,
+      watch,
+      choose: (id) => {
+        if (dockShown()) cards.reveal({ id, compose: true }, placeOf(dock!));
+        else showMain(id);
+      },
+      // Settings (the page or its window) shows a binding another app holds.
+      changed: (status) => {
+        for (const w of [main, settingsWindow])
+          if (w && !w.isDestroyed()) w.webContents.send('office:quick-switch-status', status);
+      },
+    });
+    app.on('will-quit', () => quickSwitch?.dispose());
     shellWindows = new ShellWindows({
       index,
       preload: path.join(__dirname, 'preload.cjs'),
@@ -328,7 +367,14 @@ else {
       (globalThis as { __agentOfficeNotifications?: unknown }).__agentOfficeNotifications =
         notifier.recorded;
     const windows = () =>
-      [main, dock, settingsWindow, ...cards.windows(), ...readerWindows.windows()]
+      [
+        main,
+        dock,
+        settingsWindow,
+        ...cards.windows(),
+        ...readerWindows.windows(),
+        ...(quickSwitch?.windows() ?? []),
+      ]
         .filter((w): w is BrowserWindow => !!w && !w.isDestroyed())
         .map(viewer);
     // Follow the language the collector actually resolved, so tray and windows always agree.
@@ -342,6 +388,7 @@ else {
     // shells, and a reader closes like the in-page one does.
     const hidePopups = (s: Snapshot) => {
       if (!s.preferences?.privacy) return;
+      quickSwitch?.forget();
       shellWindows.closeAll();
       termWindows.closeAll();
       termManager.closeAll();
@@ -369,6 +416,7 @@ else {
       if (Date.now() > restoreUntil) cards.giveUp();
     };
     const publish = (s: Snapshot) => {
+      syncQuickSwitch(s.preferences);
       followLanguage(s);
       hidePopups(s);
       followGlass(s);
@@ -379,6 +427,7 @@ else {
     bridge.on('snapshot', publish);
     bridge.on('patch', (patch: SnapshotPatch) => {
       if (delivery.update(patch, windows())) {
+        syncQuickSwitch(delivery.latest!.preferences);
         followLanguage(delivery.latest!);
         hidePopups(delivery.latest!);
         followGlass(delivery.latest!);
@@ -837,6 +886,11 @@ function roomyBounds(mode: DockMode): Rect {
  * Where a window is, for what opens beside it (a card, the big office on its display): the pet
  * itself, not the room its window may hold around it.
  */
+const dockShown = () => !!dock && !dock.isDestroyed() && dock.isVisible();
+/** Holds the quick switch's global shortcut while it is on and the dock shown (#466). */
+function syncQuickSwitch(prefs = delivery.latest?.preferences) {
+  quickSwitch?.sync(quickSwitchSetting(prefs), dockShown());
+}
 function placeOf(w: BrowserWindow): Rect {
   const b = w.getBounds();
   return w === dock && dockMode === 'pet' ? petStand(b, petSide) : b;
@@ -909,7 +963,11 @@ function showDock(mode: DockMode = 'pet') {
       stopDrag(false);
       dockRoom = false;
       dock = null;
+      syncQuickSwitch();
     });
+    // The quick switch's shortcut is held only while the dock is on screen (#466).
+    dock.on('show', () => syncQuickSwitch());
+    dock.on('hide', () => syncQuickSwitch());
     // The renderer follows the main process; tell it the mode it may have missed while loading.
     // A reloaded page has no dialog open: drop any room an earlier one asked for.
     dock.webContents.on('did-finish-load', () => {
@@ -966,6 +1024,11 @@ function trusted(e: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>)
 }
 /** What a reader window may ask the service: the office it shows and the bookmark it reads. */
 const READER_CALLS = new Set(['snapshot', 'bookmarkById', 'outputPreview']);
+/** What the quick switch window may ask the service: the office and the records search (#466). */
+const SWITCH_CALLS = new Set(['snapshot', 'search']);
+/** The quick switch window, from its own top frame: only the few channels it uses. */
+const fromSwitch = (e: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>) =>
+  !!quickSwitch?.owns(e.sender) && e.senderFrame === e.sender.mainFrame;
 /**
  * The bookmark reader's IPC (its window, the office's reads, copying and opening links) also
  * trusts the reader windows; nothing else does.
@@ -1144,10 +1207,30 @@ function setupMiniShell() {
  * Each provider's own lookup of where its live conversation runs (its adapter), for finding
  * which conversations run in a built-in session. A provider without one is never matched.
  */
-const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocator>> => ({
-  claude: (nativeId) => locateTerminal(nativeId, { fresh }),
-  codex: (nativeId) => findCodexTerminal(nativeId, { fresh }),
-});
+const hostLocators: Partial<
+  Record<Provider, (nativeId: string, fresh: boolean) => Promise<{ host: TerminalHost } | null>>
+> = {
+  claude: (nativeId, fresh) => locateTerminal(nativeId, { fresh }),
+  codex: (nativeId, fresh) => findCodexTerminal(nativeId, { fresh }),
+  antigravity: (nativeId, fresh) => findAgyTerminal(nativeId, { fresh }),
+};
+const terminalLocators = (fresh: boolean): Partial<Record<string, TerminalLocator>> =>
+  Object.fromEntries(
+    Object.entries(hostLocators).map(([provider, locate]) => [
+      provider,
+      (nativeId: string) => locate!(nativeId, fresh),
+    ]),
+  );
+/**
+ * The live terminal a follow-up is typed into, per agent (its adapter's lookup). Codex takes
+ * follow-ups through its queue instead, so it has none here.
+ */
+const typedTerminals: Partial<
+  Record<Provider, (nativeId: string, fresh: boolean) => Promise<TerminalLookup<LiveTerminal>>>
+> = {
+  claude: (nativeId, fresh) => lookupTerminal(nativeId, { fresh }),
+  antigravity: (nativeId, fresh) => lookupAgyTerminal(nativeId, { fresh }),
+};
 /**
  * The built-in terminal's windows (#401, docs/development/TERM-HOST.md): each shows one session
  * main chose (a jump, a launch), attached through a connection of its own only while it is shown.
@@ -2052,26 +2135,69 @@ function setupIPC() {
   });
   // Settings › General › Updates (default on). Off: no request leaves the app. Before the first
   // pushed snapshot the collector is asked, so a launch never checks while the setting is off.
+  let macBuild;
+  if (process.platform === 'darwin') {
+    try {
+      const metadata = JSON.parse(
+        readFileSync(path.join(process.resourcesPath, 'release.json'), 'utf8'),
+      );
+      macBuild = {
+        ...buildDetails(metadata),
+        arch: process.arch,
+        preview: metadata.channel === 'preview',
+      };
+    } catch {
+      macBuild = { commit: null, builtAt: null, arch: process.arch, preview: false };
+    }
+  }
   const latestRelease = startupRelease(
     app.getVersion(),
     async () => (delivery.latest ?? ((await bridge.call('snapshot')) as Snapshot))?.preferences,
+    fetch,
+    macBuild,
   );
-  ipcMain.handle('office:startup-release', (e) => {
+  let notifiedRelease: string | undefined;
+  ipcMain.handle('office:startup-release', async (e, manual, skipped) => {
     trusted(e);
-    if (e.sender !== main?.webContents || !app.isPackaged || quiet || recordNotifications)
+    if (
+      (e.sender !== main?.webContents && e.sender !== settingsWindow?.webContents) ||
+      !app.isPackaged ||
+      quiet ||
+      recordNotifications
+    )
       return null;
-    return latestRelease();
+    const release = await latestRelease(manual === true);
+    if (
+      release &&
+      !manual &&
+      main &&
+      !onScreen(main) &&
+      release.version !== skipped &&
+      release.version !== notifiedRelease &&
+      Notification.isSupported()
+    ) {
+      notifiedRelease = release.version;
+      const note = new Notification({
+        title: app.getName(),
+        body: m().app.releaseNotice.available(release.version),
+      });
+      note.on('click', () => showMain(undefined, { keepDock: true }));
+      note.show();
+    }
+    return release;
   });
   // Whether this page's window is on screen right now (the page also hears each change).
   ipcMain.handle('office:visible', (e) => {
-    trustedReader(e);
+    if (!fromSwitch(e)) trustedReader(e);
     const w = BrowserWindow.fromWebContents(e.sender);
     return w ? onScreen(w) : true;
   });
   ipcMain.handle('office:call', async (e, method, args) => {
     if (readerWindows.owns(e.sender) && !READER_CALLS.has(method))
       throw new Error(m().desktop.untrustedWindow);
-    trustedReader(e);
+    if (quickSwitch?.owns(e.sender)) {
+      if (!fromSwitch(e) || !SWITCH_CALLS.has(method)) throw new Error(m().desktop.untrustedWindow);
+    } else trustedReader(e);
     if (
       typeof method !== 'string' ||
       [
@@ -2135,6 +2261,25 @@ function setupIPC() {
     else if (action === 'room-on' || action === 'room-off') setDockRoom(action === 'room-on');
     else throw new Error(m().desktop.badRequest);
   });
+  ipcMain.handle('office:quick-switch', (e, action: unknown, id: unknown) => {
+    if (!quickSwitch) throw new Error(m().desktop.badRequest);
+    // Only the switch window closes itself or picks a session; nothing else of the app's.
+    if (!fromSwitch(e)) {
+      trusted(e);
+      if (action === 'status') return quickSwitch.status();
+      // ⌘K inside the dock or a card window.
+      if (action === 'open') return void quickSwitch.open();
+      throw new Error(m().desktop.untrustedWindow);
+    }
+    if (action === 'close') return void quickSwitch.close();
+    if (action === 'select' && typeof id === 'string' && id.length && id.length <= 400)
+      return void quickSwitch.select(id);
+    throw new Error(m().desktop.badRequest);
+  });
+  ipcMain.handle('office:card-brief-width', (e, id, width) => {
+    trusted(e);
+    cards.briefWidth(e.sender, id, width);
+  });
   ipcMain.handle('office:card-state', (e) => {
     trusted(e);
     return cards.state(e.sender);
@@ -2148,7 +2293,8 @@ function setupIPC() {
         typeof target.id !== 'string' ||
         !target.id.length ||
         target.id.length > 400 ||
-        (target.conversation !== undefined && typeof target.conversation !== 'boolean')
+        (target.conversation !== undefined && typeof target.conversation !== 'boolean') ||
+        (target.compose !== undefined && typeof target.compose !== 'boolean')
       )
         throw new Error(m().desktop.badRequest);
       if (
@@ -2166,6 +2312,7 @@ function setupIPC() {
     const chosen: CardTarget | undefined = target && {
       id: target.id,
       ...(target.conversation ? { conversation: true } : {}),
+      ...(target.compose ? { compose: true } : {}),
       ...(target.bookmark
         ? { bookmark: { eventId: target.bookmark.eventId, at: target.bookmark.at } }
         : {}),
@@ -2710,8 +2857,10 @@ function setupIPC() {
     if (!known) throw new Error(m().server.store.notFound);
     return known;
   };
-  const live = (known: SessionIdentity, fresh = false) =>
-    known.provider === 'claude' ? locateTerminal(known.nativeId, { fresh }) : null;
+  const live = async (known: SessionIdentity, fresh = false) => {
+    const lookup = await typedTerminals[known.provider]?.(known.nativeId, fresh);
+    return lookup?.kind === 'found' ? lookup.terminal : null;
+  };
   /** Why `live` found no terminal, when the agent's records can tell (else the generic note). */
   const noTerminal = async (known: SessionIdentity) =>
     (known.provider === 'claude'
@@ -2743,11 +2892,10 @@ function setupIPC() {
     known: SessionIdentity,
     fresh = false,
   ): Promise<TerminalLookup<{ host: TerminalHost }>> =>
-    known.provider === 'claude'
-      ? lookupTerminal(known.nativeId, { fresh })
-      : known.provider === 'codex'
-        ? lookupCodexTerminal(known.nativeId, { fresh })
-        : Promise.resolve({ kind: 'none' });
+    known.provider === 'codex'
+      ? lookupCodexTerminal(known.nativeId, { fresh })
+      : (typedTerminals[known.provider]?.(known.nativeId, fresh) ??
+        Promise.resolve({ kind: 'none' }));
   const sendTargets = async (ids: unknown, focus = true) => {
     if (!Array.isArray(ids) || ids.length > 200 || ids.some((id) => typeof id !== 'string'))
       throw new Error(m().desktop.badRequest);
@@ -2765,10 +2913,20 @@ function setupIPC() {
           const unknown = { kind: 'unknown' } as const;
           if (known.provider !== 'codex') {
             const lookup =
-              known.provider === 'claude'
-                ? await lookupTerminal(known.nativeId).catch(() => unknown)
-                : ({ kind: 'none' } as const);
-            if (lookup.kind === 'found') return [id, terminalTarget(lookup.terminal)] as const;
+              (await typedTerminals[known.provider]?.(known.nativeId, false).catch(
+                () => unknown,
+              )) ?? ({ kind: 'none' } as const);
+            if (lookup.kind === 'found') {
+              const target = terminalTarget(lookup.terminal, composerFor(known.provider));
+              if (
+                known.provider === 'antigravity' &&
+                (process.platform !== 'darwin' ||
+                  !focus ||
+                  !delivery.latest?.preferences.antigravityReplyBeta)
+              )
+                target.canSend = false;
+              return [id, target] as const;
+            }
             const tab = lookup.kind === 'none' ? await orcaTab(sessions.get(id)) : null;
             return [id, tab ? orcaTabTarget(tab) : null] as const;
           }
@@ -2805,16 +2963,13 @@ function setupIPC() {
         s.cwd &&
         cwd &&
         path.resolve(s.cwd) === path.resolve(cwd) &&
-        ['claude', 'codex'].includes(s.provider),
+        !!hostLocators[s.provider],
     );
     const connections: NonNullable<import('../src/shared/types.js').TmuxResumeInfo['connections']> =
       [];
     const seenTmux = new Set<string>();
     for (const s of candidates) {
-      const terminal =
-        s.provider === 'claude'
-          ? await locateTerminal(s.nativeId, { fresh: true })
-          : await findCodexTerminal(s.nativeId, { fresh: true });
+      const terminal = await hostLocators[s.provider]!(s.nativeId, true);
       if (terminal) {
         connections.push({ id: s.id, name: s.alias || s.title, label: hostName(terminal.host) });
         if (terminal.host.kind === 'tmux') seenTmux.add(terminal.host.label.split(':')[0]);
@@ -2859,20 +3014,11 @@ function setupIPC() {
       if (!folders.size) return;
       const snapshot: Snapshot = await bridge.call('snapshot');
       for (const s of snapshot.sessions.filter(
-        (s) =>
-          !s.remote &&
-          s.cwd &&
-          folders.has(path.resolve(s.cwd)) &&
-          ['claude', 'codex'].includes(s.provider),
+        (s) => !s.remote && s.cwd && folders.has(path.resolve(s.cwd)) && !!hostLocators[s.provider],
       )) {
-        const terminal =
-          s.provider === 'claude'
-            ? await locateTerminal(s.nativeId)
-            : await findCodexTerminal(s.nativeId);
+        const terminal = await hostLocators[s.provider]!(s.nativeId, false);
         if (!terminal || terminal.host.kind !== 'tmux') continue;
-        await tmuxResume
-          .adopt(terminal.host, s.provider as 'claude' | 'codex', s.nativeId)
-          .catch(() => false);
+        await tmuxResume.adopt(terminal.host, s.provider, s.nativeId).catch(() => false);
         if (named.has(s.id)) continue;
         const alias = await tmuxResume.aliasFor(terminal.host, s.id).catch(() => null);
         if (!alias) continue;
@@ -3043,6 +3189,7 @@ function setupIPC() {
       images?: unknown;
     },
     authorized?: () => Promise<void>,
+    sender?: Electron.WebContents,
   ): Promise<SendResult> => {
     if (typeof text !== 'string' || text.length > 20000) throw new Error(m().desktop.badRequest);
     // Ids only, resolved to this app's own files; anything else refuses the send.
@@ -3073,6 +3220,17 @@ function setupIPC() {
     const known = await identity(id);
     // Each agent's adapter says how a follow-up reaches it: its queue (Codex, no composer
     // involved) or its terminal (the composer is read, and cleared only when confirmed).
+    const authorizeSend =
+      known.provider === 'antigravity'
+        ? async () => {
+            if (process.platform !== 'darwin' || !sender || authorized)
+              throw new TerminalInputError(m().settings.agyReplyInTerminal);
+            const prefs = ((await bridge.call('snapshot')) as Snapshot).preferences;
+            if (prefs.privacy || !(await terminalSendEnabled()) || !prefs.antigravityReplyBeta)
+              throw new TerminalInputError(m().settings.agyTerminalOnly);
+          }
+        : authorized;
+    if (known.provider === 'antigravity') await authorizeSend?.();
     const composer = composerFor(known.provider);
     const delivery = composer.capabilities(null).delivery;
     if (delivery === 'none') throw new Error(m().desktop.terminal.unsupportedAgent(composer.agent));
@@ -3107,12 +3265,39 @@ function setupIPC() {
     const terminal = await live(known, true);
     if (!terminal) throw new Error(await noTerminal(known));
     try {
+      if (known.provider === 'antigravity' && sender) {
+        const owner = BrowserWindow.fromWebContents(sender);
+        const end = cards.dialog(sender);
+        try {
+          const confirmed =
+            owner &&
+            (await confirmAgyScreen(
+              async () => (await readScreen(terminal.host, defaultTerminalDeps()))?.text ?? '',
+              async (screen) =>
+                (
+                  await dialog.showMessageBox(owner, {
+                    type: 'question',
+                    message: m().settings.agyVerify,
+                    detail: [latestSession(known.id)?.title, hostName(terminal.host), screen]
+                      .filter(Boolean)
+                      .join('\n\n'),
+                    buttons: [m().desktop.terminal.confirm.cancel, m().settings.agySendHere],
+                    cancelId: 0,
+                    defaultId: 0,
+                  })
+                ).response === 1,
+            ));
+          if (!confirmed) throw new TerminalInputError(m().settings.agyUnconfirmed);
+        } finally {
+          end();
+        }
+      }
       return await sendToTerminal(terminal, text, undefined, {
         composer,
         replaceDraft,
         allowPartialDraft: allowPartialDraft === true,
         exactDraft: exactDraft === true,
-        beforeSend: authorized,
+        beforeSend: authorizeSend,
         // The main process writes the clipboard: no permission prompt, nothing in the renderer.
         backup: async (draft) => clipboard.writeText(draft),
         clipboardText: () => clipboard.readText(),
@@ -3128,7 +3313,7 @@ function setupIPC() {
   };
   ipcMain.handle('office:send', (e, id, text, options) => {
     trusted(e);
-    return sendMessage(id, text, options);
+    return sendMessage(id, text, options, undefined, e.sender);
   });
   // Renames the agent's own session (#384): its rename command, typed as one line into its live
   // terminal by the same send as a follow-up. Local sessions only; the agent's adapter decides
@@ -3366,12 +3551,28 @@ async function resume(s: Pick<Session, 'provider' | 'nativeId'>): Promise<JumpRe
   const attach =
     s.provider === 'claude' ? await claudeAttachCommand(s.nativeId).catch(() => null) : null;
   if (attach) return { action: 'copy', text: attach };
+  // A conversation the office only reads (an Antigravity app one): why, never a copy.
+  const refusal = agentRefusal({ kind: 'resume', ...s });
+  // Claude as before, whatever its id (a subagent's too); OpenClaw its session id to look up.
+  if (s.provider === 'claude')
+    return { action: 'copy', text: `claude --resume ${shellQuote(s.nativeId)}` };
+  if (s.provider === 'openclaw')
+    return { action: 'copy', text: m().desktop.openclawSession(s.nativeId) };
+  if (refusal) throw new Error(refusal);
+  // An agy already running it where the office cannot go (Terminal.app, two copies): a resume
+  // command would start one more, so the person is told where it is instead.
+  if (
+    s.provider === 'antigravity' &&
+    (await agyRunning(s.nativeId, { fresh: true })).kind === 'found'
+  )
+    throw new Error(m().launch.antigravityRunning);
+  // Otherwise the command that resumes it, in the agent's own words, its id quoted.
+  const words = agentWords({ kind: 'resume', provider: s.provider, nativeId: s.nativeId }).args;
   return {
     action: 'copy',
-    text:
-      s.provider === 'claude'
-        ? `claude --resume ${shellQuote(s.nativeId)}`
-        : m().desktop.openclawSession(s.nativeId),
+    text: [agentBin(s.provider), ...words.map((w) => (w === s.nativeId ? shellQuote(w) : w))].join(
+      ' ',
+    ),
   };
 }
 app.on('activate', () => showMain());

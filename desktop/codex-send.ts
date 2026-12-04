@@ -2,10 +2,15 @@ import {
   codexOriginCache,
   codexTarget,
   findCodexThread,
+  isCodexThreadLoaded,
   queueToCodex,
   readCodexOrigin,
 } from './codex-queue.js';
-import { desktopOwnsThread, sendToCodexDesktop } from './codex-desktop.js';
+import {
+  desktopThreadState,
+  type DesktopThreadState,
+  sendToCodexDesktop,
+} from './codex-desktop.js';
 import { defaultTerminalDeps, TerminalInputError, type TerminalDeps } from './terminals.js';
 import type { TerminalHost } from './terminal-host.js';
 import type { TerminalTarget } from '../src/shared/types.js';
@@ -16,7 +21,7 @@ export interface CodexDestination {
   transport: 'queue' | 'desktop';
 }
 const origin = codexOriginCache();
-const cache = new Map<string, { at: number; value: Promise<boolean> }>();
+const cache = new Map<string, { at: number; value: Promise<DesktopThreadState> }>();
 export async function findCodexDestination(
   nativeId: string,
   sourcePath?: string,
@@ -31,20 +36,26 @@ export async function findCodexDestination(
     ? readCodexOrigin(sourcePath)
     : origin(sourcePath));
   if (!known || known.subagent) return null;
-  if (known.originator === 'codex-tui')
-    return (await findCodexThread(nativeId, sourcePath, options))
+  const deps = options.deps ?? defaultTerminalDeps();
+  const queue = async (): Promise<CodexDestination | null> =>
+    !deps.queueBinary || (await deps.queueBinary())
       ? { threadId: nativeId, transport: 'queue' }
       : null;
+  if (known.originator === 'codex-tui')
+    return (await findCodexThread(nativeId, sourcePath, options)) ? queue() : null;
   if (known.originator !== 'Codex Desktop') return null;
   const home = (options.deps ?? defaultTerminalDeps()).codexHome;
   const key = `${home}\0${nativeId}`;
   let entry = cache.get(key);
   if (!entry || options.fresh || options.deps || Date.now() - entry.at > 3000) {
-    entry = { at: Date.now(), value: desktopOwnsThread(home, nativeId) };
+    entry = { at: Date.now(), value: desktopThreadState(home, nativeId) };
     cache.set(key, entry);
     if (cache.size > 500) cache.delete(cache.keys().next().value!);
   }
-  return (await entry.value) ? { threadId: nativeId, transport: 'desktop' } : null;
+  const state = await entry.value;
+  if (state === 'ready') return { threadId: nativeId, transport: 'desktop' };
+  if (state === 'offline' && (await isCodexThreadLoaded(nativeId, options))) return queue();
+  return null;
 }
 export function codexDestinationTarget(
   destination: CodexDestination | null,

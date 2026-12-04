@@ -21,9 +21,8 @@ import {
  * Only threads some live Codex process holds open are targets: the serving process keeps
  * `thread-writer-locks/<id>.lock` open. A lock file alone proves nothing — it outlives its
  * session — and a message for a thread nobody serves just waits until the session is reopened,
- * which would look like nothing happened. Desktop-app (`Codex Desktop`) and headless
- * (`codex_exec`) sessions are excluded: the app runs its own server, and exec runs have no one
- * to read the answer.
+ * which would look like nothing happened. Newer Mac Desktop apps also run a queue consumer
+ * while a user thread is loaded.
  */
 export interface CodexThread {
   threadId: string;
@@ -183,9 +182,16 @@ export async function findCodexThread(
   options: { fresh?: boolean; deps?: TerminalDeps } = {},
 ): Promise<CodexThread | null> {
   if (!THREAD.test(nativeId) || !sourcePath) return null;
-  const deps = options.deps ?? defaultTerminalDeps();
   const known = await (options.deps ? readCodexOrigin(sourcePath) : cachedOrigin(sourcePath));
   if (known?.originator !== 'codex-tui' || known.subagent) return null;
+  return (await isCodexThreadLoaded(nativeId, options)) ? { threadId: nativeId } : null;
+}
+
+export async function isCodexThreadLoaded(
+  nativeId: string,
+  options: { fresh?: boolean; deps?: TerminalDeps },
+): Promise<boolean> {
+  const deps = options.deps ?? defaultTerminalDeps();
   if (
     !loaded ||
     options.fresh ||
@@ -194,7 +200,7 @@ export async function findCodexThread(
     Date.now() - loaded.at > 3000
   )
     loaded = { at: Date.now(), home: deps.codexHome, value: codexLoadedThreads(deps) };
-  return (await loaded.value).has(nativeId.toLowerCase()) ? { threadId: nativeId } : null;
+  return (await loaded.value).has(nativeId.toLowerCase());
 }
 
 export function codexTarget(host?: TerminalHost | null, canSend = true): TerminalTarget {
@@ -221,8 +227,10 @@ export async function queueToCodex(
 ): Promise<string> {
   const text = withImagePaths(cleanInput(input, { allowEmpty: images.length > 0 }), images);
   // `--flag=value` keeps a message that starts with `-` from being read as an option.
+  const binary = deps.queueBinary ? await deps.queueBinary() : deps.bin('codex');
+  if (!binary) throw new TerminalInputError(m().desktop.terminal.codexMissing);
   const out = await deps.run(
-    deps.bin('codex'),
+    binary,
     ['queue', `--thread=${thread.threadId}`, `--message=${text}`],
     { timeout: 20_000 },
   );

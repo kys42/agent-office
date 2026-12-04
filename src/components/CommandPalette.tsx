@@ -5,8 +5,9 @@ import type { OfficeNotice, SearchHit, Session } from '../shared/types';
 import { PROVIDERS } from '../shared/types';
 import { api } from '../lib/api';
 import { sessionName } from '../shared/office';
+import { paletteNorm, paletteSessions, paletteStep } from '../shared/palette';
 import { messageExcerpt } from '../shared/activity';
-import { triageGroup, TRIAGE_LABELS, TRIAGE_ORDER, type TriageGroup } from '../shared/triage';
+import { triageGroup, TRIAGE_LABELS, type TriageGroup } from '../shared/triage';
 import { ago } from '../lib/format';
 import { Sprite } from './Sprite';
 import { useI18n } from '../lib/i18n';
@@ -26,9 +27,13 @@ type Item =
   | { kind: 'action'; action: PaletteAction }
   | { kind: 'deep'; query: string };
 
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+const norm = paletteNorm;
 
-/** Jump anywhere without leaving the office: colleagues, recorded text and app actions. */
+/**
+ * Jump anywhere without leaving the office: colleagues, recorded text and app actions.
+ * `switch`: the dock's quick switch window (#466) — colleagues by their last activity (everyone,
+ * before typing too), the records search below them; no app actions or Memory drawer there.
+ */
 export function CommandPalette({
   sessions,
   notices,
@@ -38,6 +43,7 @@ export function CommandPalette({
   onClose,
   onSelect,
   onDeepSearch,
+  variant = 'office',
 }: {
   sessions: Session[];
   notices: OfficeNotice[];
@@ -46,8 +52,10 @@ export function CommandPalette({
   privacy: boolean;
   onClose: () => void;
   onSelect: (id: string) => void;
-  onDeepSearch: (query: string) => void;
+  onDeepSearch?: (query: string) => void;
+  variant?: 'office' | 'switch';
 }) {
+  const switching = variant === 'switch';
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -91,25 +99,16 @@ export function CommandPalette({
     };
   }, [q, demo, privacy]);
   const sections = useMemo(() => {
-    const rank = (s: Session) => TRIAGE_ORDER.indexOf(triageGroup(s, notices));
-    const people = sessions
-      .filter(
-        (s) =>
-          !q ||
-          (!privacy &&
-            norm(
-              `${sessionName(s)} ${s.project} ${s.area?.name ?? ''} ${s.title} ${s.alias} ${s.remote?.label ?? ''} ${s.remote?.tags.join(' ') ?? ''}`,
-            ).includes(q)) ||
-          norm(PROVIDERS[s.provider].name).includes(q),
-      )
-      .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
-      .filter((s) => q || rank(s) < 3)
-      .slice(0, q ? 8 : 6);
+    const people = paletteSessions(sessions, notices, q, privacy, switching ? 'recent' : 'office');
     const shownIds = new Set(people.map((s) => s.id));
     const out: { title: string; items: Item[] }[] = [];
     if (people.length)
       out.push({
-        title: q ? t.palette.sections.teammates : t.palette.sections.suggested,
+        title: q
+          ? t.palette.sections.teammates
+          : switching
+            ? t.palette.sections.recent
+            : t.palette.sections.suggested,
         items: people.map((session) => ({
           kind: 'session',
           session,
@@ -131,11 +130,11 @@ export function CommandPalette({
         title: t.palette.sections.records,
         items: [
           ...extra.map((hit) => ({ kind: 'hit' as const, hit })),
-          { kind: 'deep' as const, query },
+          ...(switching || !onDeepSearch ? [] : [{ kind: 'deep' as const, query }]),
         ],
       });
     return out;
-  }, [sessions, notices, hits, actions, q, privacy, query, t]);
+  }, [sessions, notices, hits, actions, q, privacy, query, t, switching, onDeepSearch]);
   const flat = sections.flatMap((s) => s.items);
   useEffect(() => setActive(0), [q, hits.length]);
   useEffect(() => {
@@ -148,7 +147,7 @@ export function CommandPalette({
     onClose();
     if (item.kind === 'session') onSelect(item.session.id);
     else if (item.kind === 'hit') onSelect(item.hit.session.id);
-    else if (item.kind === 'deep') onDeepSearch(item.query);
+    else if (item.kind === 'deep') onDeepSearch?.(item.query);
     else item.action.run();
   };
   let index = -1;
@@ -160,10 +159,10 @@ export function CommandPalette({
       }}
     >
       <div
-        className="palette"
+        className={`palette ${switching ? 'palette-switch' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-label={t.palette.dialog}
+        aria-label={switching ? t.palette.quickSwitch.dialog : t.palette.dialog}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
@@ -171,10 +170,10 @@ export function CommandPalette({
             onClose();
           } else if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActive((i) => Math.min(flat.length - 1, i + 1));
+            setActive((i) => paletteStep(i, 1, flat.length));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActive((i) => Math.max(0, i - 1));
+            setActive((i) => paletteStep(i, -1, flat.length));
           } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault();
             run(flat[active]);
@@ -189,8 +188,8 @@ export function CommandPalette({
             aria-expanded="true"
             aria-controls="palette-list"
             aria-activedescendant={flat.length ? `palette-${active}` : undefined}
-            aria-label={t.palette.search}
-            placeholder={t.palette.placeholder}
+            aria-label={switching ? t.palette.quickSwitch.search : t.palette.search}
+            placeholder={switching ? t.palette.quickSwitch.placeholder : t.palette.placeholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -305,9 +304,16 @@ export function CommandPalette({
           <span>
             <kbd>↵</kbd> {t.palette.foot.open}
           </span>
-          <span>
-            <kbd>?</kbd> {t.palette.foot.all}
-          </span>
+          {!switching && (
+            <span>
+              <kbd>?</kbd> {t.palette.foot.all}
+            </span>
+          )}
+          {switching && (
+            <span>
+              <kbd>esc</kbd> {t.palette.foot.close}
+            </span>
+          )}
         </div>
       </div>
     </div>

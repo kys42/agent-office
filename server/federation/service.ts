@@ -22,6 +22,8 @@ const sessionMethods = new Set([
   'unbookmarkMessage',
   'handoff',
   'remote-send',
+  'brief',
+  'briefRefresh',
 ]);
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)

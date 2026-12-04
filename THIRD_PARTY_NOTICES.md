@@ -24,6 +24,10 @@ Copyright (c) 2026 Lovecast Inc. MIT License. From stablyai/orca commit ea6a6d60
 
 Copyright (c) 2026 Alexander Malakhov. MIT License. Claude nested subagent path/sidecar detection and title precedence are adapted from `AgentSessions/Services/ClaudeSessionParser.swift`, commit b7893c772b0014918211f1c45a5ab58add229703. The port is in `server/adapters/identity.ts`, `claude.ts`, and `normalize.ts`. Upstream copies and the full license are preserved in `vendor/agent-sessions/`; the license ships in `public/licenses/agent-sessions-LICENSE.txt`. Swift application code is not bundled.
 
+## Antigravity formats
+
+`server/adapters/antigravity.ts`, `desktop/composer/antigravity.ts` and `desktop/agy-terminal.ts` are independent TypeScript implementations. No upstream source is copied. The on-disk formats and the `agy` screen rules they follow are documented by stablyai/orca (commit ef7e03f, MIT, Copyright (c) 2026 Lovecast Inc.: `agent-state-rules/antigravity.json`, `antigravity-text-composer.ts`, its agy PTY captures, `tui-agent-config.ts`), jazzyalex/agent-sessions (MIT), farion1231/cc-switch (MIT), kenn-io/agentsview (MIT), Dicklesworthstone/franken_agent_detection (MIT), jhlee0409/omnilogue (MIT) and Draculabo/AntigravityManager (license not stated; only its documented column meanings are relied on). The test fixtures in `tests/fixtures/antigravity/` are synthetic.
+
 ## Acorn and usage-reference research
 
 Acorn parses literal JavaScript call syntax without executing transcript content. MIT License, Copyright (C) 2012-2022 by various contributors. The complete license ships in `public/licenses/acorn-LICENSE.txt`; `package-lock.json` pins the version.

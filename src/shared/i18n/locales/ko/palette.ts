@@ -8,6 +8,7 @@ export const palette: Messages['palette'] = {
     teammates: '동료',
     suggested: '지금 볼 동료',
     actions: '이동 · 설정',
+    recent: '최근 세션',
     records: '기록에서 찾기',
   },
   hidden: '내용 숨김',
@@ -18,6 +19,23 @@ export const palette: Messages['palette'] = {
     move: '이동',
     open: '열기',
     all: '모든 단축키',
+    close: '닫기',
+  },
+  quickSwitch: {
+    dialog: '빠른 세션 전환',
+    search: '옮겨 갈 세션 찾기',
+    placeholder: '동료 이름, 프로젝트, 기억하는 단어…',
+    settingTitle: '빠른 세션 전환 단축키',
+    settingHint: (keys, inside) =>
+      `데스크 펫·책상 줄·바닥을 띄워 둔 동안 어느 앱에서든 ${keys}로 세션 전환 창을 열어요. 데스크나 카드 안에서는 ${inside}로도 열려요.`,
+    toggle: '빠른 세션 전환 단축키',
+    record: '바꾸기',
+    recording: '새 키를 누르세요…',
+    recordHint: (modifiers) => `${modifiers} 중 하나 이상을 함께 누르세요. Esc는 취소예요.`,
+    reset: '기본값',
+    keysLabel: (keys) => `단축키: ${keys}`,
+    taken: (keys) =>
+      `${keys}를 등록하지 못했어요. 다른 앱이 쓰고 있을 수 있어요. 다른 키를 녹화해 주세요.`,
   },
   actions: {
     office: '사무실 보기',

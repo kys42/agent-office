@@ -255,6 +255,15 @@ export const settings = {
     resetHint: "Puts the big office's left menu and right column back to their default widths.",
     resetDone: 'Panel widths are back to their defaults.',
   },
+  agyVerify: 'Does this terminal show the conversation you want to reply to?',
+  agySendHere: 'Send to this terminal',
+  agyUnconfirmed: 'The terminal screen was not confirmed. Your reply is still in the composer.',
+  agyReplyBeta: 'Direct replies to the Antigravity CLI (beta)',
+  agyReplyHint:
+    'Check the current conversation in the terminal before sending. After switching chats inside agy, its startup ID can still refer to the first chat.',
+  agyReplyInTerminal: 'Reply in the Antigravity terminal where this conversation is open.',
+  agyTerminalOnly:
+    'Reply in the Antigravity terminal, or enable the direct reply beta in Settings under Terminal and answers.',
   terminalTitle: 'Terminal and answers',
   builtinTitle: 'Built-in terminal',
   builtinUnsupported: 'The built-in terminal works on macOS and Linux for now.',
@@ -330,8 +339,10 @@ export const settings = {
   updates: {
     title: 'Updates',
     startupCheck: 'Check for a new version on launch',
-    startupCheckHint:
-      'When the installed app opens, it asks GitHub once whether a newer stable release is out, without sending any office data. Turn this off and no request is made.',
+    check: 'Check now',
+    current: 'No newer release is available.',
+    failed: 'Could not check GitHub for updates.',
+    startupCheckHint: 'Checks GitHub on launch and hourly while the office is open.',
   },
   /** Desktop only (#229). */
   notifications: {

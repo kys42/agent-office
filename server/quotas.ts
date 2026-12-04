@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { resolveCodex } from './cli-paths.js';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import os from 'node:os';
@@ -64,13 +64,11 @@ export function normalizeQuota(provider: 'codex' | 'claude', data: any): QuotaWi
   }
   return windows.filter((w): w is QuotaWindow => w !== null);
 }
-const bundledCodex = '/Applications/Codex.app/Contents/Resources/codex-cli/bin/codex';
-export function codexUsage(
-  command = process.platform === 'darwin' && existsSync(bundledCodex) ? bundledCodex : 'codex',
-  timeout = 12_000,
-): Promise<unknown> {
+export async function codexUsage(command?: string, timeout = 12_000): Promise<unknown> {
+  const binary = command ?? (await resolveCodex('app-server'));
+  if (!binary) throw Error(m().server.quota.codexMissing);
   return new Promise((resolve, reject) => {
-    const child = spawn(command, ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(binary, ['app-server'], { stdio: ['pipe', 'pipe', 'pipe'] });
     let done = false,
       buffer = '',
       bytes = 0;
@@ -171,6 +169,15 @@ interface QuotaOutcome {
   kind: 'data' | 'unsupported' | 'error';
   data?: unknown;
 }
+/** Where each agent's limits come from, as the quota card names it. */
+const QUOTA_SOURCES: Partial<Record<Provider, string>> = {
+  codex: 'Codex CLI · account/rateLimits/read',
+  claude: 'Claude OAuth usage',
+  openclaw: 'OpenClaw',
+  antigravity: 'Antigravity',
+};
+/** Agents whose limits are read at all; the rest are shown as unsupported. */
+const QUOTA_READ = new Set<Provider>(['claude', 'codex']);
 export class QuotaService {
   private cache = new Map<Provider, QuotaOutcome>();
   private pending = new Map<Provider, Promise<ProviderQuota>>();
@@ -187,15 +194,11 @@ export class QuotaService {
       state: 'unavailable',
       windows: [],
       checkedAt: outcome.checkedAt,
-      source:
-        provider === 'codex'
-          ? 'Codex CLI · account/rateLimits/read'
-          : provider === 'claude'
-            ? 'Claude OAuth usage'
-            : 'OpenClaw',
+      source: QUOTA_SOURCES[provider] ?? provider,
       message: '',
     };
-    if (outcome.kind === 'unsupported') result.message = t.openclaw;
+    if (outcome.kind === 'unsupported')
+      result.message = provider === 'antigravity' ? t.antigravity : t.openclaw;
     else if (outcome.kind === 'error') {
       result.state = 'error';
       result.message = t.failed;
@@ -215,10 +218,10 @@ export class QuotaService {
       let outcome: Omit<QuotaOutcome, 'checkedAt'>;
       try {
         const reader = this.readers[provider];
-        if (!reader || provider === 'openclaw') outcome = { kind: 'unsupported' };
+        if (!reader || !QUOTA_READ.has(provider)) outcome = { kind: 'unsupported' };
         else {
           const data = await reader();
-          normalizeQuota(provider, data); // malformed data is a failed read, not an empty one
+          normalizeQuota(provider as 'codex' | 'claude', data); // malformed data is a failed read, not an empty one
           outcome = { kind: 'data', data };
         }
       } catch {

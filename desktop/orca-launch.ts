@@ -11,7 +11,14 @@ import type {
 import { PendingLaunches, type PendingLaunchTarget } from './pending-launch.js';
 import { defaultResumeDeps } from './tmux-resume.js';
 import { localOrcaEnv, ORCA_LIST_LIMIT, ORCA_LIST_BUFFER } from './terminal-host.js';
-import { agentLauncher, agentWords, chooseSessionId } from './launch/agents.js';
+import {
+  agentBin,
+  agentLauncher,
+  agentWords,
+  chooseSessionId,
+  launchable,
+  messageArgv,
+} from './launch/agents.js';
 import { parseWorktreePs, type OrcaPsWorkspace } from './orca-sleeping.js';
 import {
   launchQueue,
@@ -130,8 +137,9 @@ function homeWords(
   chdir?: string,
 ): string[] {
   const name = agentLauncher(provider).home;
-  if (!name) throw new Error(m().tmux.orcaUnsupported);
   const into = chdir ? [chdirWord(chdir)] : [];
+  // An agent without a home variable (agy) starts as the shell finds it, in the folder.
+  if (!name) return into.length ? [shellWord('/usr/bin/env'), ...into] : [];
   const value = env[name];
   if (!value) return [...['/usr/bin/env', '-u', name].map(shellWord), ...into];
   if (!path.isAbsolute(value)) throw new Error(m().tmux.unsupported);
@@ -166,14 +174,14 @@ export function shellCommand(
   // The resolved CLI, as a tmux launch runs it; without one the login shell looks the agent up
   // on its own PATH, as if the person typed it there.
   if (s.executable && !path.isAbsolute(s.executable)) throw Error(m().tmux.unsupported);
-  const agent = s.executable ? shellQuote(s.executable) : shellWord(s.provider);
+  const agent = s.executable ? shellQuote(s.executable) : shellWord(agentBin(s.provider));
   const words = agentWords({ ...s, kind: kindOf(s) });
   return [
     ...homeWords(s.provider, env, chdir),
     agent,
     ...words.args.map(shellWord),
     // The prompt keeps its line breaks: only `'` is closed, quoted and reopened.
-    ...(words.message !== undefined ? [shellWord('--'), quoted(words.message)] : []),
+    ...messageArgv(words).map((word) => (word === '--' ? shellWord(word) : quoted(word))),
   ].join(' ');
 }
 
@@ -196,7 +204,7 @@ function describe(
   if (
     platform !== 'darwin' ||
     s.remote ||
-    (s.provider !== 'claude' && s.provider !== 'codex') ||
+    !launchable(s.provider) ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/.test(s.nativeId)
   )
     throw new Error(m().tmux.orcaUnsupported);
@@ -528,8 +536,8 @@ export class OrcaLaunch {
   async resolved(s: OrcaLaunchSession): Promise<OrcaLaunchSession> {
     if (s.executable || !this.deps.binary) return s;
     try {
-      const executable = await this.deps.binary(s.provider);
-      return path.isAbsolute(executable) && path.basename(executable) === s.provider
+      const executable = await this.deps.binary(agentBin(s.provider));
+      return path.isAbsolute(executable) && path.basename(executable) === agentBin(s.provider)
         ? { ...s, executable }
         : s;
     } catch {

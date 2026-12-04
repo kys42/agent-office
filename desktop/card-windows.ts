@@ -34,6 +34,7 @@ import {
 } from '../src/shared/card-focus.js';
 import { writeCardFocusLog } from './card-focus-log.js';
 import { m } from '../src/shared/i18n/index.js';
+import { expandCardForBrief, cardWithoutBrief } from './card-brief-layout.js';
 import { CardSizeMemory } from './card-size.js';
 import { quiet } from './quiet.js';
 import { onThisSpace, watchSpaces } from './spaces.js';
@@ -56,6 +57,8 @@ interface Entry {
   dialogs: number;
   placed: { width: number; height: number };
   openingBounds?: Rect;
+  brief?: ReturnType<typeof expandCardForBrief> & { cssWidth: number };
+
   /** Brought back at start: shown without taking the focus from what the person is doing. */
   restored?: boolean;
   /** How the window was made, for the focus log. */
@@ -173,7 +176,7 @@ export class CardWindows {
               pin: e.pin,
               // Where it was saved until the person moves it: a card pulled onto the screen with
               // a display missing goes back there once the display returns.
-              bounds: e.savedBounds ?? e.window.getBounds(),
+              bounds: e.savedBounds ?? this.cardBounds(e),
             },
           ],
     );
@@ -219,6 +222,17 @@ export class CardWindows {
   /** The person moved or resized a pinned card: remember where once it settles. */
   private rememberSoon(e: Entry) {
     if (this.quitting) return;
+    if (e.savedBounds) {
+      const original = clampInto(e.savedBounds, screen.getDisplayMatching(e.savedBounds).workArea);
+      const current = this.cardBounds(e);
+      if (
+        current.x === original.x &&
+        current.y === original.y &&
+        current.width === original.width &&
+        current.height === original.height
+      )
+        return;
+    }
     e.savedBounds = undefined;
     clearTimeout(this.resizeWrite);
     this.resizeWrite = setTimeout(() => this.rememberPinned(), 300);
@@ -261,13 +275,51 @@ export class CardWindows {
     if (!e) throw new Error(m().desktop.untrustedWindow);
     return e;
   }
+  private cardBounds(e: Entry) {
+    return cardWithoutBrief(e.window.getBounds(), e.brief);
+  }
+  private layoutBrief(e: Entry, width: number, base = this.cardBounds(e), side = e.brief?.side) {
+    const area = screen.getDisplayMatching(base).workArea;
+    const zoom = e.window.webContents.getZoomFactor();
+    const layout = width
+      ? expandCardForBrief(base, area, Math.round(width * zoom), side)
+      : undefined;
+    e.brief = layout && { ...layout, cssWidth: width };
+    const extra = layout ? layout.bounds.width - base.width : 0;
+    e.window.setMinimumSize(Math.min(CARD_MIN.width + extra, area.width), CARD_MIN.height);
+    e.window.setBounds(layout?.bounds ?? clampInto(base, area));
+  }
+  briefWidth(sender: WebContents, id: unknown, width: unknown) {
+    const e = this.require(sender);
+    if (
+      typeof id !== 'string' ||
+      typeof width !== 'number' ||
+      !Number.isInteger(width) ||
+      (width !== 0 && (width < 260 || width > 480))
+    )
+      throw new Error(m().desktop.badRequest);
+    if (e.target?.id !== id || width === (e.brief?.cssWidth ?? 0)) return;
+    this.layoutBrief(e, width);
+    sender.send('office:card-state', this.state(sender));
+  }
   state(sender: WebContents): CardWindowState {
     const e = this.require(sender);
-    const at = e.window.getBounds();
+    const at = this.cardBounds(e);
     return {
       pinned: e.pinned,
       pin: e.pin,
       target: e.target,
+      ...(e.brief && {
+        briefLayout: {
+          side: e.brief.side,
+          width: e.brief.cssWidth,
+          minCardWidth:
+            e.brief.bounds.width <
+            e.brief.base.width + Math.round(e.brief.cssWidth * sender.getZoomFactor())
+              ? Math.round(e.brief.base.width / sender.getZoomFactor())
+              : 0,
+        },
+      }),
       positionRemembered:
         !!this.position && (!e.pinned || (at.x === this.position.x && at.y === this.position.y)),
     };
@@ -417,6 +469,7 @@ export class CardWindows {
   private hide(e: Entry) {
     this.cancelHide(e);
     this.stopDrag(e);
+    if (e.brief && !e.window.isDestroyed()) this.layoutBrief(e, 0);
     e.target = null;
     if (e.window.isDestroyed()) return;
     e.window.webContents.send('office:card', null);
@@ -440,6 +493,8 @@ export class CardWindows {
     if (e?.window.isVisible() && e.target?.id === target.id) {
       this.cancelHide(e);
       e.askedAt = Date.now();
+      // The quick switch asks for the message box too (#466).
+      if (target.compose) e.target = target;
       this.revealEntry(e);
       return;
     }
@@ -450,7 +505,7 @@ export class CardWindows {
     const pinned = [...this.entries].find((e) => e.pinned && e.target?.id === target.id);
     if (pinned) {
       this.cancelHide(pinned);
-      if (target.bookmark || target.conversation) {
+      if (target.bookmark || target.conversation || target.compose) {
         pinned.target = target;
         this.revealEntry(pinned);
       } else {
@@ -486,6 +541,7 @@ export class CardWindows {
       this.cancelHide(e);
       this.stopDrag(e);
       e.placed = { width: bounds.width, height: bounds.height };
+      if (e.brief) this.layoutBrief(e, 0);
       e.window.setBounds(bounds);
     }
     e.placed = { width: bounds.width, height: bounds.height };
@@ -575,7 +631,10 @@ export class CardWindows {
     });
     // An ordinary card resized by the person: the next ones open at that size (on Linux too,
     // where only `resize` exists).
-    this.sizes.watch(window, e);
+    this.sizes.watch(window, e, () => {
+      const { width, height } = this.cardBounds(e);
+      return [width, height];
+    });
     window.webContents.on('did-finish-load', () => this.revealEntry(e));
     void window.loadFile(this.options.index, { hash: 'card' });
     return e;
@@ -601,7 +660,7 @@ export class CardWindows {
     // preview of its own, never this window the move is about to put away.
     if (this.preview === e) this.preview = null;
     // Where it is now; a restored card's saved spot (a display still missing) stays written down.
-    const next = this.create(e.window.getBounds(), pin, 'transfer');
+    const next = this.create(this.cardBounds(e), pin, 'transfer');
     next.savedBounds = e.savedBounds;
     next.target = { id: e.target.id };
     next.replaces = { entry: e, id: e.target.id };
@@ -655,7 +714,7 @@ export class CardWindows {
     }, 16);
   }
   private async remember(e: Entry, on: boolean) {
-    const { x, y } = e.window.getBounds();
+    const { x, y } = this.cardBounds(e);
     const point = on ? { x, y } : null;
     await this.save('card-position.json', point ? { enabled: true, ...point } : { enabled: false });
     this.position = point;
@@ -766,10 +825,11 @@ export class CardWindows {
   }
   reseat() {
     for (const e of this.entries) {
-      const bounds = e.window.getBounds();
+      const bounds = this.cardBounds(e);
       const fit = clampInto(bounds, screen.getDisplayMatching(bounds).workArea);
       e.placed = { width: fit.width, height: fit.height };
-      e.window.setBounds(fit);
+      if (e.brief) this.layoutBrief(e, e.brief.cssWidth, fit);
+      else e.window.setBounds(fit);
     }
     this.states();
   }
@@ -790,7 +850,7 @@ let appActive: boolean | null = null;
 let appResigns = 0;
 
 /** The app's other windows, for whether activating it could move the screen to another Space. */
-function otherWindows(self: BrowserWindow): OtherAppWindow[] {
+export function otherWindows(self: BrowserWindow): OtherAppWindow[] {
   return BrowserWindow.getAllWindows()
     .filter((w) => w !== self && !w.isDestroyed())
     .map((w) => ({

@@ -4,6 +4,13 @@ import type { Session } from '../../src/shared/types.js';
 import { parentSession } from '../../src/shared/office.js';
 
 export const MAX_BYTES = 16 * 1024 * 1024;
+/**
+ * The agents protocol 1 carries. Its peers parse a snapshot strictly, so an agent they do not
+ * know (Antigravity, added after it) would fail the whole snapshot: such sessions stay local.
+ */
+export const FEDERATED_PROVIDERS = ['claude', 'codex', 'openclaw'] as const;
+export const federated = (s: Pick<Session, 'provider'>) =>
+  (FEDERATED_PROVIDERS as readonly string[]).includes(s.provider);
 export const idSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const text = z.string().max(4000);
 const time = z.number().finite().nonnegative();
@@ -23,7 +30,7 @@ export const eventSchema = z
 export const sessionSchema = z
   .object({
     id: idSchema,
-    provider: z.enum(['claude', 'codex', 'openclaw']),
+    provider: z.enum(FEDERATED_PROVIDERS),
     title: text,
     project: text,
     model: nullableText,

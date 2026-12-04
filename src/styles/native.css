@@ -580,12 +580,15 @@ body.dock-mode {
   --p-claude: #ec9a6c;
   --p-codex: #63d6bd;
   --p-openclaw: #f2878f;
+  --p-antigravity: #8fb4ff;
   --face-claude-hi: #4a3328;
   --face-claude-lo: #2c201b;
   --face-codex-hi: #1f4640;
   --face-codex-lo: #142824;
   --face-openclaw-hi: #4a2a30;
   --face-openclaw-lo: #2a191c;
+  --face-antigravity-hi: #26324a;
+  --face-antigravity-lo: #171e2c;
   --scene-backdrop: #18181b;
   --scene-dots: rgba(255, 255, 255, 0.05);
   --hud: rgba(40, 40, 44, 0.82);
@@ -788,6 +791,9 @@ body.card-mode:not(.is-mac) .dock-card {
 }
 .card-avatar.face-openclaw {
   background: color-mix(in srgb, var(--p-openclaw) 26%, transparent);
+}
+.card-avatar.face-antigravity {
+  background: color-mix(in srgb, var(--p-antigravity) 26%, transparent);
 }
 .card-title {
   flex: 1;

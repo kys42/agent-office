@@ -35,12 +35,14 @@ export const LAUNCH_KINDS: readonly LaunchKind[] = ['new', 'resume', 'fork'];
 export const NEW_AGENTS = [
   { id: 'claude', label: 'Claude' },
   { id: 'codex', label: 'Codex' },
+  { id: 'antigravity', label: 'Antigravity' },
 ] as const;
 export type NewAgent = (typeof NEW_AGENTS)[number]['id'];
 const AGENT_LABELS: Record<string, string> = {
   claude: 'Claude',
   codex: 'Codex',
   openclaw: 'OpenClaw',
+  antigravity: 'Antigravity',
 };
 /** An agent's product name, as a conversation row shows it. */
 export const agentLabel = (provider: string) => AGENT_LABELS[provider] ?? provider;

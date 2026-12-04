@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { zoneLabel } from '../shared/zones';
 import { CheckCheck, ChevronDown, Pin, Search, X } from 'lucide-react';
 import type { OfficeNotice, OfficeZone, Provider, Session } from '../shared/types';
-import { MOODS, PROVIDERS } from '../shared/types';
+import { MOODS, PROVIDER_IDS, PROVIDERS } from '../shared/types';
 import { Sprite } from './Sprite';
 import { ago, date } from '../lib/format';
 import { sessionActivity, activityLabel } from '../shared/activity';
@@ -222,7 +222,7 @@ export function Roster({
           </div>
         )}
         <div className="provider-filters" role="group" aria-label={t.roster.filterLabel}>
-          {(['all', 'claude', 'codex', 'openclaw'] as const).map((p) => (
+          {(['all', ...PROVIDER_IDS] as const).map((p) => (
             <button
               key={p}
               className={`${filter === p ? 'active' : ''} chip-${p}`}

@@ -1,3 +1,4 @@
+import { Modal } from './Modal';
 import { durationLabel, officeSchedule } from '../shared/lifecycle';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ModePreview, usePreviewOffice } from './ModePreview';
@@ -9,6 +10,7 @@ import { zoneLabel } from '../shared/zones';
 import { MobileSettings } from './MobileSettings';
 import { FederationSettings } from './FederationSettings';
 import { AppHealth } from './AppHealth';
+import { BriefSettings } from './BriefSettings';
 import { BuiltinTerminals } from './BuiltinTerminals';
 import { BUILTIN_SLEEP_MINUTES, builtinSleepMinutes } from '../shared/term-list';
 import { daemonUpdateMode } from '../shared/term-daemon';
@@ -79,7 +81,7 @@ import type {
   ViewMode,
   ViewSettings,
 } from '../shared/types';
-import { PROVIDERS } from '../shared/types';
+import { PROVIDER_IDS, PROVIDERS } from '../shared/types';
 import { GLASS_MAX, GLASS_STEP, glassLevel } from '../shared/glass';
 import { Sprite } from './Sprite';
 import { shortPath, ago } from '../lib/format';
@@ -87,7 +89,7 @@ import { ZONE_MATCH_LABELS, isCustomZone, ruleZoneKey } from '../shared/zones';
 import { projectKey } from '../shared/office';
 import { LOCALES, type LocalePreference } from '../shared/i18n';
 import { useI18n } from '../lib/i18n';
-import { isWindows } from '../lib/platform';
+import { isMac, isWindows } from '../lib/platform';
 import { setTermFontSize, useTermFontSize } from '../lib/termFont';
 import { setTermTheme, useActiveTermTheme, useTermTheme } from '../lib/termTheme';
 import {
@@ -99,6 +101,7 @@ import {
 import { TERM_FONT } from '../shared/term-keys';
 import { TERM_PREVIEW_MODES } from '../shared/term-list';
 import { api, isDesktop } from '../lib/api';
+import { QuickSwitchSettings } from './QuickSwitchSettings';
 import { notifyPreferences } from '../shared/notify-plan';
 import { cardReadSettings } from '../shared/card-reads';
 import {
@@ -287,6 +290,8 @@ export function Settings({
   ): Promise<void> => {
     if (await onPrefs({ [key]: Date.now() })) notify(done);
   };
+  const [manualRelease, setManualRelease] = useState<{ version: string; url: string } | null>(null);
+  const [checkingRelease, setCheckingRelease] = useState(false);
   const [customizing, setCustomizing] = useState<Provider | null>(null);
   const [decorating, setDecorating] = useState(false);
   // #324: screen choices saved but not back yet, so quick clicks build on each other (a second
@@ -485,6 +490,8 @@ export function Settings({
             />
           </div>
         )}
+        {/* Desktop: the dock's quick switch shortcut (#466). */}
+        {isDesktop && <QuickSwitchSettings prefs={snapshot.preferences} onPrefs={onPrefs} />}
       </section>
       {isDesktop && !demo && (
         <section className="settings-section" data-guide-section="notifications" tabIndex={-1}>
@@ -519,6 +526,34 @@ export function Settings({
       {isDesktop && !demo && (
         <section className="settings-section" data-guide-section="updates" tabIndex={-1}>
           <h2>{s.updates.title}</h2>
+          {manualRelease && (
+            <Modal
+              title={t.app.releaseNotice.available(manualRelease.version)}
+              onClose={() => setManualRelease(null)}
+            >
+              <button className="button" onClick={() => void api.openLink?.(manualRelease.url)}>
+                {t.app.releaseNotice.view}
+              </button>
+            </Modal>
+          )}
+          <button
+            className="button"
+            disabled={checkingRelease}
+            onClick={async () => {
+              setCheckingRelease(true);
+              try {
+                const next = await api.startupRelease?.(true);
+                if (next) setManualRelease(next);
+                else notify(s.updates.current);
+              } catch {
+                notify(s.updates.failed);
+              } finally {
+                setCheckingRelease(false);
+              }
+            }}
+          >
+            {s.updates.check}
+          </button>
           <div className="setting-row">
             <Download size={18} />
             <div>
@@ -544,6 +579,20 @@ export function Settings({
                 <p>{s.rhythm.terminalHint}</p>
               </div>
               <Toggle checked={terminalSend} label={s.rhythm.terminal} onChange={onTerminalSend} />
+            </div>
+          )}
+          {isMac && terminalSend && (
+            <div className="setting-row">
+              <Terminal size={18} />
+              <div>
+                <b>{s.agyReplyBeta}</b>
+                <p>{s.agyReplyHint}</p>
+              </div>
+              <Toggle
+                checked={p.antigravityReplyBeta === true}
+                label={s.agyReplyBeta}
+                onChange={() => onPrefs({ antigravityReplyBeta: p.antigravityReplyBeta !== true })}
+              />
             </div>
           )}
           {terminalSend !== undefined && (
@@ -1115,7 +1164,7 @@ export function Settings({
         </div>
         <p>{t.pets.settingsHint}</p>
         <div className="pet-provider-grid">
-          {(['claude', 'codex', 'openclaw'] as const).map((provider) => {
+          {PROVIDER_IDS.map((provider) => {
             const look = petLook(provider, p.petAppearance);
             return (
               <button
@@ -1636,6 +1685,13 @@ export function Settings({
           ))}
         </div>
       </section>
+      <BriefSettings
+        value={p.sessionBrief}
+        stamp={snapshot.briefStamp}
+        active={category === 'records'}
+        demo={demo}
+        onPrefs={onPrefs}
+      />
       <section className="settings-section mcp-card" data-guide-section="mcp" tabIndex={-1}>
         <span className="eyebrow">MEMORY, WITH YOUR AGENTS</span>
         <h2>{s.mcp.title}</h2>

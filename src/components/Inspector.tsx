@@ -1,4 +1,5 @@
 import type { SessionDetail } from '../shared/types';
+import { isMac } from '../lib/platform';
 import { LatestTask } from '../lib/latest-task';
 import { RemoteWake } from './RemoteWake';
 import { CardShellButton } from './MiniShell';
@@ -54,6 +55,8 @@ import { DeskCustomizer } from './DeskCustomizer';
 import { MOODS } from '../shared/types';
 import { sessionScopeLabel } from '../shared/residents';
 import { Sprite } from './Sprite';
+import { BriefToggle, briefShown } from './SessionBrief';
+import type { SessionBriefSettings } from '../shared/brief';
 import { Modal } from './Modal';
 import { ago, compact, shortPath, time, date } from '../lib/format';
 import { api, isDesktop } from '../lib/api';
@@ -139,6 +142,8 @@ export function Inspector({
   showOutputs = true,
   showChatOutputs = true,
   onOutputs,
+  antigravityReplyBeta,
+  sessionBrief,
 }: {
   session: Session;
   sessions: Session[];
@@ -198,6 +203,9 @@ export function Inspector({
    * the big office's right column. `movable`: it is the card window, moved by its header.
    */
   movable?: boolean;
+  /** Session brief beta (#462): its settings (the header's panel button). */
+  antigravityReplyBeta?: boolean;
+  sessionBrief?: SessionBriefSettings;
   /**
    * Independent native window, separate from keeping a colleague in the office: the preview,
    * pinned, or pinned on top. One button cycles them (`nextCardPin`) and asks for the next. A
@@ -1243,6 +1251,9 @@ export function Inspector({
                 <AppWindow size={15} />
               </button>
             )}
+            {briefShown(sessionBrief, s, privacy) && (
+              <BriefToggle placement={movable ? 'drawer' : 'beside'} settings={sessionBrief} />
+            )}
             {onExpand && (
               <button
                 className="icon-btn"
@@ -1485,7 +1496,14 @@ export function Inspector({
             )}
           </div>
           {/* Always open to writing where a terminal can exist; the send checks again. */}
-          {locatable && api.send ? (
+          {locatable &&
+          api.send &&
+          s.provider === 'antigravity' &&
+          (s.remote || !isMac || !antigravityReplyBeta) ? (
+            <p className="muted">
+              {s.remote || !isMac ? t.settings.agyReplyInTerminal : t.settings.agyTerminalOnly}
+            </p>
+          ) : locatable && api.send ? (
             <TerminalSend
               key={s.id}
               draftKey={replyDraftKey(s.id, demo)}

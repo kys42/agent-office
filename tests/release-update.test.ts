@@ -87,3 +87,60 @@ test('the renderer and main read the setting the same way', () => {
   assert.equal(wantsReleaseCheck({ startupUpdateCheck: true }), true);
   assert.equal(wantsReleaseCheck({ startupUpdateCheck: false }), false);
 });
+
+test('Mac previews find a newer same-version DMG for this architecture and skip the installed build', async () => {
+  const dmg = 'Agent-Office-0.1.0-macOS-arm64-a32ca77.dmg';
+  const result = {
+    ...published,
+    tag_name: 'v0.1.0-preview.1',
+    prerelease: true,
+    published_at: '2026-11-30T16:09:52Z',
+    assets: [{ name: dmg, state: 'uploaded' }],
+  };
+  const mac = { arch: 'arm64', preview: true, builtAt: '2026-11-15T10:00:00Z', commit: 'abcdef0' };
+  const fetchRelease = async () => Response.json([result]);
+  assert.equal(
+    (await startupRelease('0.1.0', on, fetchRelease, mac)())?.url,
+    'https://github.com/kys42/agent-branch-office/releases/download/v0.1.0-preview.1/' + dmg,
+  );
+  for (const change of [
+    { arch: 'x64' },
+    { preview: false },
+    { commit: 'a32ca77' },
+    { builtAt: '2026-12-01T00:00:00Z' },
+  ])
+    assert.equal(await startupRelease('0.1.0', on, fetchRelease, { ...mac, ...change })(), null);
+});
+
+test('signed Mac checks match the exact package and signed manifest, rejecting ambiguity', async () => {
+  const old = 'Agent-Branch-Office-1.0.0-macOS-arm64-aaaaaaa.dmg';
+  const name = old.replace('1.0.0', '1.1.0');
+  const asset = (name: string) => ({ name, state: 'uploaded', id: 42 });
+  const assets = [asset(old), asset(name), asset(name.replace('.dmg', '.json'))];
+  const info = {
+    channel: 'signed',
+    signing: 'developer-id',
+    notarized: true,
+    platform: 'darwin',
+    arch: 'arm64',
+    version: '1.1.0',
+    sourceCommit: 'a'.repeat(40),
+    dmg: { file: name, sha256: 'b'.repeat(64) },
+  };
+  const request: typeof fetch = async (url) =>
+    Response.json(
+      String(url).includes('/assets/') ? info : [{ ...published, tag_name: 'v1.1.0', assets }],
+    );
+  const check = startupRelease('1.0.0', on, request, {
+    arch: 'arm64',
+    preview: false,
+    builtAt: null,
+    commit: null,
+  });
+  assert.ok((await check(true))?.url.endsWith(name));
+  info.notarized = false;
+  assert.equal(await check(true), null);
+  info.notarized = true;
+  assets.push(asset(name.replace('aaaaaaa', 'bbbbbbb')));
+  assert.equal(await check(true), null);
+});

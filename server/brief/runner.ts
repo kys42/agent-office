@@ -1,0 +1,137 @@
+import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
+import type { BriefEngineAdapter, EngineResult, EngineRun } from './engines.js';
+
+/** The outcome of one CLI run, already parsed by its adapter. */
+export interface RunOutcome extends EngineResult {
+  timedOut: boolean;
+}
+export type Spawn = (
+  command: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv; windowsHide: boolean },
+) => Pick<ChildProcess, 'stdout' | 'stderr' | 'stdin' | 'on' | 'kill' | 'exitCode'>;
+
+const OUTPUT_CAP = 4 * 1048576;
+export { findCli } from '../cli-paths.js';
+
+/**
+ * The environment a summarizer runs with: the app's own, minus what would make a CLI think it
+ * runs inside another agent's session (a dev server started from Claude Code sets these).
+ */
+export function runnerEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...env };
+  // Only these two: other CLAUDE_CODE_* variables choose the person's login (e.g. Bedrock).
+  delete out.CLAUDECODE;
+  delete out.CLAUDE_CODE_ENTRYPOINT;
+  return out;
+}
+
+/**
+ * Runs summarizer CLIs: the prompt on stdin, output read up to a cap, killed after `timeoutMs`
+ * and on `stopAll` (the app quitting or the beta turned off).
+ */
+export class BriefRunner {
+  private live = new Set<ReturnType<Spawn>>();
+  constructor(
+    private spawn: Spawn = nodeSpawn as unknown as Spawn,
+    private env: () => NodeJS.ProcessEnv = () => runnerEnv(),
+  ) {}
+  get running() {
+    return this.live.size;
+  }
+  run(
+    adapter: BriefEngineAdapter,
+    binary: string,
+    run: EngineRun,
+    prompt: string,
+    timeoutMs: number,
+  ): Promise<RunOutcome> {
+    return new Promise((resolve) => {
+      let child: ReturnType<Spawn>;
+      try {
+        child = this.spawn(binary, adapter.argv(run), {
+          cwd: run.runnerDir,
+          env: this.env(),
+          // A background run never opens a console window (packaged Windows app).
+          windowsHide: true,
+        });
+      } catch (e) {
+        resolve({
+          ...adapter.parse(''),
+          error: e instanceof Error ? e.message : 'spawn-failed',
+          timedOut: false,
+        });
+        return;
+      }
+      this.live.add(child);
+      let stdout = '';
+      let stderr = '';
+      let timedOut = false;
+      let done = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill('SIGTERM');
+        setTimeout(() => child.exitCode === null && child.kill('SIGKILL'), 3000).unref?.();
+      }, timeoutMs);
+      timer.unref?.();
+      const finish = (code: number | null, failure?: string) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.live.delete(child);
+        const parsed = adapter.parse(stdout);
+        const error = timedOut
+          ? 'timeout'
+          : failure
+            ? failure
+            : parsed.error && code
+              ? `${parsed.error}${stderr.trim() ? `: ${stderr.trim().split('\n').at(-1)!.slice(0, 200)}` : ''}`
+              : parsed.error;
+        // Only a run that ended well counts: a brief printed before a failure is not kept.
+        const ok = !timedOut && !failure && code === 0;
+        resolve({
+          ...parsed,
+          patch: ok ? parsed.patch : null,
+          error: ok ? error : (error ?? (timedOut ? 'timeout' : `exit-${code ?? 'signal'}`)),
+          timedOut,
+        });
+      };
+      child.stdout?.setEncoding('utf8');
+      child.stderr?.setEncoding('utf8');
+      child.stdout?.on('data', (d: string) => {
+        if (stdout.length < OUTPUT_CAP) stdout += d;
+      });
+      child.stderr?.on('data', (d: string) => {
+        if (stderr.length < 65536) stderr += d;
+      });
+      child.on('error', (e: Error) => finish(null, e.message));
+      child.on('close', (code: number | null) => finish(code));
+      child.stdin?.on('error', () => {});
+      child.stdin?.end(prompt);
+    });
+  }
+  /**
+   * Stops every run in flight (quit, or the beta turned off): SIGTERM, then SIGKILL for one still
+   * there after `graceMs`. Resolves once every one has exited (or the grace twice over).
+   */
+  stopAll(graceMs = 3000): Promise<void> {
+    const children = [...this.live];
+    if (!children.length) return Promise.resolve();
+    const exited = children.map(
+      (child) =>
+        new Promise<void>((resolve) => {
+          if (child.exitCode !== null) return resolve();
+          child.on('close', () => resolve());
+        }),
+    );
+    for (const child of children) child.kill('SIGTERM');
+    const kill = setTimeout(() => {
+      for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
+    }, graceMs);
+    kill.unref?.();
+    return Promise.race([
+      Promise.all(exited).then(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, graceMs * 2).unref?.()),
+    ]).finally(() => clearTimeout(kill));
+  }
+}

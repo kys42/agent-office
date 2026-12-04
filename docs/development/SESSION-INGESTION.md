@@ -70,6 +70,7 @@ Claude-Mem, AgentPet은 비교 조사만 했고 현재 수집 런타임에 포�
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects`, 기본 `~/.claude/projects`; JSONL, sessions-index, `.meta.json`. 실행 중 상태는 `$CLAUDE_CONFIG_DIR/sessions/<pid>.json` | custom/AI/agent title 우선순위와 sidecar 역할. tool-use는 진행, end_turn/stop은 최종 근거. AskUserQuestion·ExitPlanMode는 결과 전까지 호출. 실행 기록은 권한 확인 대기만 읽음([아래](#claude-실행-기록과-호출-office-v11)) |
 | Codex | `$CODEX_HOME/sessions`, 기본 `~/.codex/sessions`; `session_index.jsonl`, `state_N.sqlite`의 threads | 표시 이름은 threads.name → index → 정제된 threads.title. 명시 commentary/final 및 lifecycle; native metadata 우선 |
 | OpenClaw | `$OPENCLAW_STATE_DIR/agents`, 기본 `~/.openclaw/agents`; agent별 sessions와 `agent/openclaw-agent.sqlite` | JSONL이 이관되어 없어도 DB 수집. DB는 최근 180개 + 초기 12개 표본. seq 외 rewrite watermark로 변경 감지 |
+| Antigravity | `~/.gemini/antigravity-cli`(agy), `~/.gemini/antigravity`, `~/.gemini/antigravity-ide`(앱·IDE) | 허용 목록 안의 파일만 연다. 앱·IDE 대화는 읽기 전용([아래](#antigravity-464)) |
 
 기본 수집 상한은 공급자당 최근 120개, 설정 범위는 60~300개다. JSONL은 파일 mtime 기준 탐색 후보에도 상한을 적용하므로 모든 대화 조각을 영구 보장하는 것이 아니다. DB/파일 결과는 병합 후 다시 상한을 적용한다. 오류 보존 경로에서 마지막 정상 기록을 추가로 남길 수 있다.
 
@@ -238,3 +239,19 @@ hot overlay에는 현재 입력 window에서 확인하는 관측 버전과 실�
 - 언급 후보는 `outputFile(…, named=true)`로 판단해 숨김 폴더 규칙만 건너뛴다(`~/.claude/skills/…`, 답이 직접 알려 준 `~/.claude/plans/…`). 제외 폴더·숨김 파일 이름·확장자·설정 JSON·네트워크 공유 거절과 '대화 중에 생긴 파일' 확인은 그대로다. Write·patch처럼 도구가 쓴 파일은 지금처럼 숨김 폴더를 뺀다.
 - 칩은 언급한 답의 이벤트 id에 붙는다. 같은 턴에 아무것도 언급하지 않는 짧은 답이 이어져도(목표 루프의 대기 답) 칩은 처음 언급한 최종 답 아래에 남는다.
 - **파서 의미 변경**: 파싱 캐시 stamp를 `office-v13` → `office-v14`로 올렸다(서비스 JSONL·hot path·OpenClaw DB 캐시). 업그레이드 후 첫 수집에서 기록을 다시 파싱해 지난 답의 언급도 채운다.
+
+## Antigravity (#464)
+
+`server/adapters/antigravity.ts`. Gemini CLI는 범위 밖이다(지원 중단 예정). 형식은 공개 리더들의 문서·구현 설명을 근거로 다시 구현했다(코드 복사 없음, 출처는 파일 머리 주석).
+
+- **표면 셋, 공급자 하나.** `antigravity-cli`(agy), `antigravity`(앱), `antigravity-ide`(IDE)를 `antigravity` 한 공급자로 읽는다. 앱·IDE 대화의 `nativeId`는 `app-<id>`·`ide-<id>`로 표면을 담아 CLI 대화와 겹치지 않고, 실행·보내기 어댑터가 따로 조회하지 않고도 읽기 전용임을 안다(`src/shared/antigravity.ts`).
+- **허용 목록.** 여는 파일은 `conversation_summaries.db`, `brain/<uuid>/.system_generated/logs/transcript.jsonl`, `brain/<uuid>/*.md.metadata.json`뿐이다(`antigravityReadable`). `brain/<uuid>/*.md`와 `conversations/<uuid>.(pb|db)`는 이름·크기·시각만 본다. `~/.gemini`의 인증·계정 파일(`oauth_creds.json`, `google_accounts.json`, `installation_id`, `user_id`), `state.vscdb`, 브라우저 프로필·녹화, `implicit/`, 대화별 protobuf `.db`는 열지 않는다.
+- **목록 DB.** 읽기 전용 + `query_only`, 열은 `PRAGMA table_info`로 확인한다. `last_modified_time` 형식은 리더마다 달라 RFC 3339·`YYYY-MM-DD HH:MM:SS`(UTC로 읽음)·숫자 epoch를 받는다. `workspace_uris`는 JSON 배열의 첫 로컬 `file://` 경로. `killed`·`not_fully_idle`·`status`로 실행 중/쉼/종료를 판단하고, 실행 중은 2분 안의 기록일 때만 관측 상태로 쓴다(승인 대기도 RUNNING에 섞인다).
+- **transcript.** 기존 head/tail 창 읽기(`readRecords`)로 읽고 step을 공용 메시지 레코드로 바꿔 `parseRecords`에 넘긴다. 같은 `step_index`는 마지막 줄, 번호 없는 줄·찢어진 줄은 버리고 `partial`. 도구 결과는 id가 없어 열린 호출 순서대로 짝짓는다. `thinking`은 읽지 않는다. 모델은 첫 요청의 `USER_SETTINGS_CHANGE`에서만 얻는다.
+- **앱·IDE.** 기록이 있으면 같은 방식, 없으면 brain 산출물(`task.md` 등)의 `summary`를 응답으로 보이고, 구형 암호화 `.pb`만 있으면 목록 정보만 보인다. 산출물 파일은 출력 칩(`via: write`)으로도 남긴다.
+- **수집 주기.** OpenClaw DB처럼 5초 전체 수집에서만 읽는다(hot path 대상 아님: step은 공용 파서의 원본 레코드가 아니다). 캐시는 표면·대화별로 목록 행·파일 크기·시각이 같으면 재사용한다.
+- **테스트 격리.** `AGENT_OFFICE_GEMINI_DIR`가 있으면 `~/.gemini` 대신 그 폴더를 읽는다. UI 테스트와 smoke 스크립트는 다른 공급자의 홈처럼 이 값을 임시 폴더로 정한다.
+- **토큰.** 읽지 않는다. 대화별 `.db`의 protobuf 필드 번호가 agy 마이너 버전마다 바뀐다(tokscale).
+- **federation.** 프로토콜 1의 피어는 공급자 enum을 엄격히 검사하므로 Antigravity 세션은 내보내지 않는다(`FEDERATED_PROVIDERS`).
+- **실행·답장(데스크탑).** `agy --conversation <id>`로 이어하고 새 대화는 첫 메시지를 `--prompt-interactive=<text>`로 넘긴다. 답장은 기존 터미널 보내기 경로를 쓰며, 대화는 agy 프로세스 인자로만 찾는다(`desktop/agy-terminal.ts`). 입력창 규칙(`desktop/composer/antigravity.ts`)은 Orca가 공개한 agy 1.2~1.4 화면 캡처를 근거로 했고 이 앱에서는 아직 실측 전이다. 빈 입력창이 확실할 때만 한 줄을 붙여넣고, 그 줄이 그대로 그려졌는지 확인한 뒤 Enter를 누른다. 초안·대화상자·작업 중·여러 줄·이미지는 거절한다.
+
