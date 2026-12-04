@@ -4,7 +4,7 @@
 
 [![App screenshot showing sample coding sessions grouped by project](website/assets/office-en.webp)](https://kys42.github.io/agent-branch-office/)
 
-**Your coding agents have a branch office. It’s on your desktop.** Claude Code, Codex and OpenClaw sessions share desks by project and Git branch. Keep browsing while they work. Click a coworker to read a question, send a reply or open its terminal.
+**Your coding agents have a branch office. It’s on your desktop.** Claude Code, Codex, OpenClaw and Antigravity sessions share desks by project and Git branch. Keep browsing while they work. Click a coworker to read a question, send a reply or open its terminal.
 
 ## Get the desktop preview
 

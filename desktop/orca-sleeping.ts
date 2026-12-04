@@ -77,6 +77,8 @@ export function parseWorktreePs(answer: unknown): OrcaPsWorkspace[] | null {
 const ORCA_AGENTS: Partial<Record<Provider, string>> = {
   claude: 'claude',
   codex: 'codex',
+  // Orca's own name for agy (stablyai/orca tui-agent-config.ts, MIT).
+  antigravity: 'antigravity',
 };
 
 /** What a saved conversation can be recognised by: its last request, last answer and titles. */

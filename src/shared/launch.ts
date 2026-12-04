@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { m } from './i18n';
 import type { DuplicateCheck, LaunchPlace, RunningHost } from './types';
+import { PROVIDER_IDS } from './providers';
 
 /**
  * One launch request from a window (#318): what to start, where, and whether to only look
@@ -37,7 +38,7 @@ export const launchIntentSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('new'),
       at: sessionId,
-      provider: z.enum(['claude', 'codex', 'openclaw']),
+      provider: z.enum(PROVIDER_IDS),
       name: launchNameSchema,
       initialMessage: launchMessageSchema,
     })

@@ -4,6 +4,7 @@
 // components/Conversation.tsx draws the marks, components/BubbleShareBar.tsx the bar that takes
 // the composer's place, lib/useComposerDraft.ts keeps the other colleague's draft.
 import type { OfficeEvent, Session } from './types';
+import { runsInTerminal, takesManyLines } from './antigravity';
 
 /** The chosen run: where it starts, and where it ends (the start itself until an end is picked). */
 export interface BubbleRange {
@@ -104,11 +105,7 @@ export function addToDraft(draft: string, handed: string, max = REPLY_MAX): stri
  * terminal can exist for it here, or its remote office takes messages.
  */
 export function takesReplies(s: Session, demo: boolean): boolean {
-  return (
-    !demo &&
-    (!s.remote || (!!s.remote.send && !s.remote.stale)) &&
-    (s.provider === 'claude' || s.provider === 'codex')
-  );
+  return !demo && (!s.remote || (!!s.remote.send && !s.remote.stale)) && runsInTerminal(s);
 }
 
 const ZONE_ORDER: Record<string, number> = { office: 0, waiting: 1, archive: 2 };
@@ -130,7 +127,8 @@ export function handTargets(
         !own.has(s.id) &&
         !(s.resident?.sessionIds ?? []).some((id) => own.has(id)) &&
         !s.attachedTo &&
-        takesReplies(s, demo),
+        takesReplies(s, demo) &&
+        takesManyLines(s),
     )
     .sort(
       (a, b) =>

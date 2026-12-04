@@ -1,4 +1,5 @@
 import type { Session, Snapshot, Mood, Provider } from '../shared/types';
+import { PROVIDER_IDS } from '../shared/providers';
 import { localizeNotice, noticeCandidates } from '../shared/notices';
 import { runtimeObservation } from '../shared/presentation';
 import { deriveState } from '../shared/runtime';
@@ -116,7 +117,7 @@ export function demoSnapshot(): Snapshot {
       privacy: false,
       reducedMotion: false,
       excludedProjects: [],
-      enabledProviders: ['claude', 'codex', 'openclaw'],
+      enabledProviders: [...PROVIDER_IDS],
       maxSessions: 120,
       standbyHours: 4,
       archiveDays: 7,

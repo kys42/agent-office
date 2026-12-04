@@ -56,6 +56,7 @@ import { joyClass, usePetReactions } from '../lib/petReaction';
 import { usePetting } from '../lib/usePetting';
 import { PetJoy } from './PetJoy';
 import { DEFAULT_DESK_VIEW, type DeskView } from '../shared/view-prefs';
+import { runsInTerminal } from '../shared/antigravity';
 /** Decorative only: the room follows the local clock, never session state. */
 function dayPhase(at: number) {
   const h = new Date(at).getHours();
@@ -249,9 +250,7 @@ export function Office({
     jumpOrCopy(id, say).catch((e) => say((e as Error).message));
   };
   // Helper desks carry no bubble; only the stations' own sessions can be replied to.
-  const replyable = quick
-    ? sessions.filter((s) => !s.attachedTo && (s.provider === 'claude' || s.provider === 'codex'))
-    : [];
+  const replyable = quick ? sessions.filter((s) => !s.attachedTo && runsInTerminal(s)) : [];
   const { targets: replyTargets, markSent } = useSendTargets(replyable.map(replyFor), {
     enabled: quick && !preview,
     // Asks again when a record moves (a turn ended); no 4s polling across the whole floor.

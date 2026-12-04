@@ -92,6 +92,7 @@ try {
       CLAUDE_CONFIG_DIR: sources.claude,
       CODEX_HOME: sources.codex,
       OPENCLAW_STATE_DIR: sources.openclaw,
+      AGENT_OFFICE_GEMINI_DIR: path.join(sources.openclaw, '..', 'gemini'),
     },
   });
   const page = await app.firstWindow();
@@ -118,7 +119,8 @@ try {
   assert.equal(s.sessions.length, 3);
   assert.deepEqual(
     s.connectors.map((c) => c.state),
-    ['connected', 'connected', 'connected'],
+    // Antigravity has no fixture folder here: shown as not installed, never an error.
+    ['connected', 'connected', 'connected', 'missing'],
   );
   // Diagnostics verify the executing bundle, not a claim in release.json. No private data.
   const health = await page.evaluate(() => window.office.appHealth());

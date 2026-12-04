@@ -7,8 +7,15 @@ import { valid } from 'semver';
 import { runCommand } from '../server/adapters/claude-live.js';
 import { m } from '../src/shared/i18n/index.js';
 import { tmuxArg, type TerminalHost } from './terminal-host.js';
-import type { DuplicateCheck, Session, TmuxResumeInfo } from '../src/shared/types.js';
-import { agentWords, chooseSessionId, NATIVE_ID } from './launch/agents.js';
+import type { DuplicateCheck, Provider, Session, TmuxResumeInfo } from '../src/shared/types.js';
+import {
+  agentBin,
+  agentWords,
+  chooseSessionId,
+  launchable,
+  messageArgv,
+  NATIVE_ID,
+} from './launch/agents.js';
 import {
   launchQueue,
   runLaunch,
@@ -56,7 +63,10 @@ const kindOf = (s: Pick<SavedSession, 'fresh' | 'fork'>) =>
  */
 export function launchArgs(s: SavedSession, version?: string): string[] {
   const words = agentWords({ ...s, kind: kindOf(s), destination: 'tmux', version });
-  return [...words.args, ...(words.message !== undefined ? ['--', tmuxArg(words.message)] : [])];
+  return [
+    ...words.args,
+    ...messageArgv(words).map((word, i, all) => (i === all.length - 1 ? tmuxArg(word) : word)),
+  ];
 }
 /** What a tmux session runs (`@agent_office_native`): `<provider>:<conversation id>`. */
 const nativeTag = (provider: string, nativeId: string) => `${provider}:${nativeId}`;
@@ -65,7 +75,7 @@ const decode = (value: string | undefined) => Buffer.from(value ?? '', 'base64')
 /** One reconnectable fresh conversation slot per project and provider. */
 export function summonSession(
   cwd: string,
-  provider: 'claude' | 'codex',
+  provider: Provider,
   name?: string,
   initialMessage = '',
 ): SavedSession {
@@ -158,7 +168,7 @@ export class TmuxResume {
   private describe(s: SavedSession) {
     if (
       !['darwin', 'linux'].includes(this.deps.platform) ||
-      !['claude', 'codex'].includes(s.provider) ||
+      !launchable(s.provider) ||
       !NATIVE_ID.test(s.nativeId)
     )
       throw new Error(m().tmux.unsupported);
@@ -212,7 +222,7 @@ export class TmuxResume {
       });
   }
   /** One of our summons: its name and token are exactly what its folder, agent and name give. */
-  private summoned(row: OwnedRow, provider: 'claude' | 'codex') {
+  private summoned(row: OwnedRow, provider: Provider) {
     if (!path.isAbsolute(row.cwd) || !ALIAS.test(row.alias)) return false;
     try {
       const expected = this.describe(summonSession(row.cwd, provider, row.alias));
@@ -260,12 +270,7 @@ export class TmuxResume {
     const tag = nativeTag(s.provider, s.nativeId);
     const tagged = inSlot(s)
       ? []
-      : rows.filter(
-          (row) =>
-            row !== own &&
-            row.native === tag &&
-            this.summoned(row, s.provider as 'claude' | 'codex'),
-        );
+      : rows.filter((row) => row !== own && row.native === tag && this.summoned(row, s.provider));
     const found: { row: OwnedRow; deadPane?: string }[] = [];
     if (own) found.push({ row: own, deadPane: await this.deadPaneOf(tmux, own.name) });
     for (const row of tagged) {
@@ -346,7 +351,7 @@ export class TmuxResume {
         return { available: true, running: true, command: info.command, detail: current };
       if (!(await this.deps.directory(current.cwd)))
         return { available: false, reason: m().tmux.folderMissing, detail: current };
-      await this.deps.binary(s.provider);
+      await this.deps.binary(agentBin(s.provider));
       return { available: true, command: info.command, detail: current };
     } catch (error) {
       return { available: false, reason: (error as Error).message };
@@ -361,7 +366,7 @@ export class TmuxResume {
     context: Pick<StartContext<TmuxInspection>, 'probe' | 'authorized'>,
   ): Promise<DestinationStart<TmuxResumeInfo>> {
     const current = context.probe.detail ?? (await this.inspect(s));
-    const binary = await this.deps.binary(s.provider);
+    const binary = await this.deps.binary(agentBin(s.provider));
     // A new conversation's id where the agent takes one, recorded with the session so the
     // conversation still finds this session once the office knows it by that id.
     const sessionId = inSlot(s)
@@ -536,10 +541,9 @@ export class TmuxResume {
       const [name, token, encodedCwd, encodedAlias] = line.split('\t');
       const folder = Buffer.from(encodedCwd ?? '', 'base64').toString('utf8');
       if (!path.isAbsolute(folder) || path.resolve(folder) !== path.resolve(cwd)) continue;
-      const provider = /-(claude|codex)-[a-f0-9]{8}$/.exec(name)?.[1] as
-        'claude' | 'codex' | undefined;
+      const provider = /-([a-z]+)-[a-f0-9]{8}$/.exec(name)?.[1];
       const alias = Buffer.from(encodedAlias ?? '', 'base64').toString('utf8');
-      if (!provider || !/^[\p{L}\p{N} _-]{1,40}$/u.test(alias)) continue;
+      if (!provider || !launchable(provider) || !/^[\p{L}\p{N} _-]{1,40}$/u.test(alias)) continue;
       const saved = summonSession(folder, provider, alias);
       const expected = this.describe(saved);
       if (expected.name !== name || expected.token !== token) continue;
@@ -576,7 +580,7 @@ export class TmuxResume {
    * Covers Codex (no id at launch), Claude after `/clear`, and summons made before the tag.
    * `true` once the session carries the tag.
    */
-  async adopt(host: TerminalHost, provider: 'claude' | 'codex', nativeId: string) {
+  async adopt(host: TerminalHost, provider: Provider, nativeId: string) {
     if (host.kind !== 'tmux' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/.test(nativeId)) return false;
     const tmux = await this.deps.binary('tmux');
     const [socket, name, token, native, cwd, alias] = (

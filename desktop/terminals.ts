@@ -106,7 +106,12 @@ export interface LiveTerminal {
    * A background session only: the window that parked it and shows it now. Its terminal is the
    * host, and it is the process that must own that terminal.
    */
-  window?: ClaudeProcess;
+  window?: ClaudeProcess; /**
+   * An agent other than Claude (desktop/agy-terminal.ts): its own check that the same process
+   * still runs the conversation, used instead of Claude's process records before every key.
+   * `process` is then that agent's process in Claude's record shape.
+   */
+  recheck?: () => Promise<ClaudeProcess | null>;
 }
 
 /** The process in front of the terminal: the window showing a background session, or itself. */
@@ -268,6 +273,11 @@ export async function stillLive(
   deps: TerminalDeps,
   open: (status: string) => boolean = acceptsInput,
 ): Promise<ClaudeProcess | null> {
+  if (live.recheck) {
+    const again = await live.recheck();
+    if (again?.pid !== live.process.pid || !open(again.status)) return null;
+    return (await ownsTerminal(screenPid(live), deps)) ? again : null;
+  }
   const now = await findClaudeProcess(live.process.sessionId, deps, true);
   if (now?.pid !== live.process.pid || !open(now.status)) return null;
   if (live.window) {
@@ -550,8 +560,11 @@ const OPEN = new Set(['idle', 'busy', 'shell']);
 export const acceptsInput = (status: string) => OPEN.has(status);
 
 /** What the renderer may know: never the handle or socket, which main re-resolves per action. */
-export function terminalTarget(live: LiveTerminal): TerminalTarget {
-  const { images } = claudeCodeComposer.capabilities({ styled: STYLED[live.host.kind] });
+export function terminalTarget(
+  live: LiveTerminal,
+  composer: ComposerAdapter = claudeCodeComposer,
+): TerminalTarget {
+  const { images } = composer.capabilities({ styled: STYLED[live.host.kind] });
   return {
     kind: live.host.kind,
     label: hostLabel(live.host),
@@ -1329,6 +1342,9 @@ async function deliver(
   // Typing into a terminal is only for agents whose composer can be read first.
   if (can.delivery !== 'terminal' || !can.canInspect)
     throw new TerminalInputError(t.unsupportedAgent(composer.agent));
+  // An agent that takes only some text (Antigravity: one line) refuses the rest before typing.
+  if (composer.accepts && !composer.accepts(text))
+    throw new TerminalInputError(t.textUnsupported(composer.agent));
   // Images only where the agent attaches a pasted path itself, and only paths it splits right.
   if (images.length && (can.images !== 'attach' || !images.every(pastablePath)))
     throw new TerminalInputError(t.imagesUnsupported);
@@ -1495,6 +1511,8 @@ async function deliver(
     // Copied: reads after the paste must not add its own id.
     const before = looked ? new Set(seen) : undefined;
     const holds = async () => {
+      // An agent with its own box rules checks its box; Claude Code's rules otherwise.
+      if (composer.holds) return composer.holds(await readScreen(host, deps), text);
       const screen = (await readScreen(host, deps)) ?? '';
       if (cut) return cutPromptHolds(screen, text) || promptHolds(screen, text, true);
       return images.length

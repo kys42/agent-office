@@ -37,6 +37,7 @@ export default defineConfig({
       CLAUDE_CONFIG_DIR: path.resolve('.local/ui-tests/claude'),
       CODEX_HOME: path.resolve('.local/ui-tests/codex'),
       OPENCLAW_STATE_DIR: path.resolve('.local/ui-tests/openclaw'),
+      AGENT_OFFICE_GEMINI_DIR: path.resolve('.local/ui-tests/gemini'),
     },
   },
   reporter: 'list',

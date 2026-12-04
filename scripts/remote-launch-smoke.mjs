@@ -118,6 +118,7 @@ try {
       CODEX_HOME: path.join(root, 'codex'),
       CLAUDE_CONFIG_DIR: path.join(root, 'claude'),
       OPENCLAW_STATE_DIR: path.join(root, 'openclaw'),
+      AGENT_OFFICE_GEMINI_DIR: path.join(path.join(root, 'openclaw'), '..', 'gemini'),
       AGENT_OFFICE_LOCALE: 'ko',
     },
   });

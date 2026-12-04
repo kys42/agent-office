@@ -33,6 +33,7 @@ Electron main → 제한된 preload IPC → 워커 스레드 OfficeService → �
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects/**/*.jsonl`, 기본 `~/.claude/projects`; 실행 중 상태 `$CLAUDE_CONFIG_DIR/sessions/<pid>.json` | sessionId, message.content, model, cwd, gitBranch, message.usage, 도구 호출·결과, custom-title와 sessions-index 이름; 실행 기록은 권한 확인 대기(`waiting`)만 |
 | Codex       | `$CODEX_HOME/sessions/**/*.jsonl`, session_index.jsonl, state_N.sqlite의 threads(readOnly)                                 | session_meta, turn_context, response_item, task_started/complete, token_count, token_usage_record, 실제 제목                                                  |
 | OpenClaw    | `$OPENCLAW_STATE_DIR/agents/*/sessions/*.jsonl`, `agents/*/agent/openclaw-agent.sqlite`                                    | JSONL v3; SQLite session_nodes + transcript_events, rewrite watermark                                                                                         |
+| Antigravity | `~/.gemini/antigravity-cli` (agy), `~/.gemini/antigravity`·`antigravity-ide` (앱·IDE, 읽기 전용)                           | `conversation_summaries.db`(목록·제목·작업 위치·상태), `brain/<id>/.system_generated/logs/transcript.jsonl`, brain `*.md` 산출물. 토큰은 읽지 않음 (#464)     |
 
 현재 이 Mac의 OpenClaw는 원본 세션이 SQLite로 이관되어 JSONL 탐색만으로는 동작하지 않는다. DB의 인증·토큰·설정 테이블은 읽지 않는다. SQLite 스키마가 지원 범위와 다르면 연결 오류를 표시하고 마지막 정상 기록을 남긴다. 각 손상된 노드는 독립적으로 실패 처리한다. 재작성 generation을 캐시 revision에 포함한다.
 
