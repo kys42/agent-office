@@ -290,6 +290,7 @@ else {
     // The quick switch (#466): opens a session as the dock would, its card already open brought
     // forward with the caret in its message box.
     quickSwitch = new QuickSwitchWindow({
+      dismissed: () => cards.recheck(),
       index,
       preload: path.join(__dirname, 'preload.cjs'),
       secure,

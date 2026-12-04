@@ -30,6 +30,7 @@ export class QuickSwitchWindow {
       watch: (window: BrowserWindow) => void;
       /** The person chose a session: open it as the dock would. */
       choose: (id: string) => void;
+      dismissed: () => void;
       /** Whether the shortcut is held changed (Settings shows a refused binding). */
       changed?: (status: QuickSwitchStatus) => void;
     },
@@ -164,7 +165,9 @@ export class QuickSwitchWindow {
         if (!w.isDestroyed() && !w.isFocused()) w.hide();
       }, 120);
     });
+    w.on('hide', () => this.options.dismissed());
     w.on('closed', () => {
+      this.options.dismissed();
       clearTimeout(this.hideTimer);
       if (this.window === w) this.window = null;
     });
