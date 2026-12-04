@@ -52,7 +52,10 @@ export function attachSessions(sessions: Session[], hosts?: Map<string, string>)
     if (!parent)
       while (['subagent', 'child'].includes(current.relation?.kind ?? '')) {
         const next = parentSession(current, sessions);
-        if (!next || visited.has(next.id)) {
+        // A peer may only know part of the chain. Keep the highest known parent
+        // so its children still share its desk. A cycle has no usable host.
+        if (!next) break;
+        if (visited.has(next.id)) {
           parent = undefined;
           break;
         }
