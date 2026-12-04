@@ -101,6 +101,7 @@ import {
 import { TERM_FONT } from '../shared/term-keys';
 import { TERM_PREVIEW_MODES } from '../shared/term-list';
 import { api, isDesktop } from '../lib/api';
+import { QuickSwitchSettings } from './QuickSwitchSettings';
 import { notifyPreferences } from '../shared/notify-plan';
 import { cardReadSettings } from '../shared/card-reads';
 import {
@@ -489,6 +490,8 @@ export function Settings({
             />
           </div>
         )}
+        {/* Desktop: the dock's quick switch shortcut (#466). */}
+        {isDesktop && <QuickSwitchSettings prefs={snapshot.preferences} onPrefs={onPrefs} />}
       </section>
       {isDesktop && !demo && (
         <section className="settings-section" data-guide-section="notifications" tabIndex={-1}>

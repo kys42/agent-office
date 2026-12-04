@@ -12,6 +12,7 @@ import { ShellWindow } from './components/ShellWindow';
 import { TermWindow } from './components/TermWindow';
 import { TermManagerWindow } from './components/TermManager';
 import { ReaderWindow } from './components/ReaderWindow';
+import { QuickSwitch } from './components/QuickSwitch';
 import { bootLocale, useI18n } from './lib/i18n';
 import { isWindows } from './lib/platform';
 import { startFrameClock } from './lib/frame-clock';
@@ -83,6 +84,7 @@ const shellWindow = location.hash === '#shell';
 const readerWindow = location.hash === '#reader';
 const termWindow = location.hash === '#term';
 const termManager = location.hash === '#terms';
+const quickSwitch = location.hash === '#switch';
 // Only the opt-in sample dock may open a desktop surface on the public site.
 const hosted = import.meta.env.VITE_PUBLIC_OFFICE_DEMO === '1';
 const sampleDock = dock && new URLSearchParams(location.search).has('demo');
@@ -104,6 +106,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <TermWindow />
     ) : termManager ? (
       <TermManagerWindow />
+    ) : quickSwitch ? (
+      <QuickSwitch />
     ) : dock ? (
       <DeskDock />
     ) : (

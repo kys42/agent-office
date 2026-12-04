@@ -440,6 +440,8 @@ export class CardWindows {
     if (e?.window.isVisible() && e.target?.id === target.id) {
       this.cancelHide(e);
       e.askedAt = Date.now();
+      // The quick switch asks for the message box too (#466).
+      if (target.compose) e.target = target;
       this.revealEntry(e);
       return;
     }
@@ -450,7 +452,7 @@ export class CardWindows {
     const pinned = [...this.entries].find((e) => e.pinned && e.target?.id === target.id);
     if (pinned) {
       this.cancelHide(pinned);
-      if (target.bookmark || target.conversation) {
+      if (target.bookmark || target.conversation || target.compose) {
         pinned.target = target;
         this.revealEntry(pinned);
       } else {
@@ -790,7 +792,7 @@ let appActive: boolean | null = null;
 let appResigns = 0;
 
 /** The app's other windows, for whether activating it could move the screen to another Space. */
-function otherWindows(self: BrowserWindow): OtherAppWindow[] {
+export function otherWindows(self: BrowserWindow): OtherAppWindow[] {
   return BrowserWindow.getAllWindows()
     .filter((w) => w !== self && !w.isDestroyed())
     .map((w) => ({

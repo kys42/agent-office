@@ -1015,3 +1015,42 @@ button.request-option:hover:not(:disabled) {
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
+
+/* The quick switch window (#466): the palette is the whole window, nothing dims behind it. */
+body.switch-mode {
+  overflow: hidden;
+}
+body.switch-mode,
+body.switch-mode #root {
+  background: transparent;
+}
+body.switch-mode .palette-backdrop {
+  padding: 8px;
+  align-items: stretch;
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
+body.switch-mode .palette {
+  width: 100%;
+  max-height: none;
+  animation: none;
+}
+.quick-switch-keys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.quick-switch-keys kbd {
+  min-width: 64px;
+  text-align: center;
+}
+.quick-switch-hint {
+  margin-top: 6px;
+}
+.quick-switch-warn {
+  margin-top: 6px;
+  color: var(--st-error);
+}
