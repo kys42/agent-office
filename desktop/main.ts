@@ -2135,6 +2135,10 @@ function setupIPC() {
     else if (action === 'room-on' || action === 'room-off') setDockRoom(action === 'room-on');
     else throw new Error(m().desktop.badRequest);
   });
+  ipcMain.handle('office:card-brief-width', (e, id, width) => {
+    trusted(e);
+    cards.briefWidth(e.sender, id, width);
+  });
   ipcMain.handle('office:card-state', (e) => {
     trusted(e);
     return cards.state(e.sender);

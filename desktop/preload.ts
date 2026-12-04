@@ -205,6 +205,7 @@ const api: OfficeAPI = {
     ipcRenderer.on('office:card', f);
     return () => ipcRenderer.removeListener('office:card', f);
   },
+  cardBriefWidth: (id, width) => action('office:card-brief-width', id, width),
   cardState: () => action('office:card-state'),
   onCardState: (cb) => {
     const f = (_: unknown, state: import('../src/shared/types.js').CardWindowState) => cb(state);

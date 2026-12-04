@@ -1,10 +1,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 /**
- * Whether the session brief side panel (#462) is open and how wide it is, per kind of window:
- * the big office (`beside`, a column left of the card) and the card popup (`drawer`, over the
- * card's left side). Remembered in localStorage (a per-viewer convenience) and shared by every
- * component of the window, so the card header's button and the panel agree.
+ * The main office remembers its brief column. Each native popup tracks its own extension
+ * so opening or resizing a brief leaves other open cards where they are.
  */
 export type BriefPlacement = 'beside' | 'drawer';
 export interface BriefPanelState {
@@ -20,6 +18,10 @@ function load(): Saved {
   if (saved) return saved;
   try {
     saved = (JSON.parse(localStorage.getItem(KEY) || '{}') as Saved) ?? {};
+    // Each popup opens its own panel; toggling one must not resize all the other desks.
+    saved.drawer = JSON.parse(sessionStorage.getItem(KEY) || 'null') ?? {
+      width: saved.drawer?.width,
+    };
   } catch {
     saved = {};
   }
@@ -41,7 +43,8 @@ export function setBriefPanel(placement: BriefPlacement, patch: Partial<BriefPan
   const all = load();
   saved = { ...all, [placement]: { ...all[placement], ...patch } };
   try {
-    localStorage.setItem(KEY, JSON.stringify(saved));
+    if (placement === 'drawer') sessionStorage.setItem(KEY, JSON.stringify(saved.drawer));
+    else localStorage.setItem(KEY, JSON.stringify({ beside: saved.beside }));
   } catch {
     /* remembering is a convenience */
   }

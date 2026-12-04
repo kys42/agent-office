@@ -39,9 +39,9 @@ const BRIEF: SessionBrief = (() => {
   return { ...doc, updatedAt: minutesAgo, lastEventId: 'e', engine: 'claude', model: 'haiku' };
 })();
 
-async function bridge(page: Page, snapshot: Snapshot) {
+async function bridge(page: Page, snapshot: Snapshot, popupSide?: 'left' | 'right') {
   await page.addInitScript(
-    ({ s, brief }) => {
+    ({ s, brief, popupSide }) => {
       const w = window as any;
       w.fixture = s;
       w.calls = [];
@@ -57,6 +57,29 @@ async function bridge(page: Page, snapshot: Snapshot) {
         error: null,
       });
       w.office = {
+        ...(popupSide && {
+          terminalSend: async () => true,
+          send: async () => {
+            throw new Error('the draft must not be sent');
+          },
+          cardState: async () => ({
+            pinned: false,
+            positionRemembered: false,
+            target: { id: s.sessions[0].id },
+          }),
+          onCardState: (cb: any) => {
+            w.publishCard = cb;
+            return () => {};
+          },
+          cardBriefWidth: async (_id: string, width: number) => {
+            await w.resizePopup(width);
+            w.publishCard({
+              pinned: false,
+              positionRemembered: false,
+              briefLayout: width ? { side: popupSide, width, minCardWidth: 0 } : undefined,
+            });
+          },
+        }),
         snapshot: async () => structuredClone(w.fixture),
         detail: async (id: string) =>
           structuredClone(w.fixture.sessions.find((x: any) => x.id === id)),
@@ -105,7 +128,7 @@ async function bridge(page: Page, snapshot: Snapshot) {
         },
       };
     },
-    { s: snapshot, brief: BRIEF },
+    { s: snapshot, brief: BRIEF, popupSide },
   );
 }
 const calls = (page: Page) => page.evaluate(() => (window as any).calls as unknown[][]);
@@ -297,3 +320,40 @@ test('settings: turning the beta on asks once (engine first); updates follow eve
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
+
+for (const side of ['left', 'right'] as const) {
+  test(`popup grows a separate brief column on the ${side} and preserves the conversation`, async ({
+    page,
+  }) => {
+    const width = 620;
+    const height = 780;
+    await page.setViewportSize({ width, height });
+    await page.exposeFunction('resizePopup', (extra: number) =>
+      page.setViewportSize({ width: width + extra, height }),
+    );
+    await bridge(page, on(), side);
+    await page.goto('/?lang=ko#card');
+    const card = page.locator('.dock-card > .inspector');
+    const toggle = card.locator('.brief-toggle');
+    await expect(toggle).toBeVisible();
+    await card.evaluate(async (el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const before = (await card.boundingBox())!;
+    const draft = card.locator('.card-composer textarea');
+    await draft.fill('작성 중인 답장');
+    await toggle.click();
+    const panel = page.locator('.brief-drawer');
+    await expect(panel).toBeVisible();
+    const after = (await card.boundingBox())!;
+    const brief = (await panel.boundingBox())!;
+    expect(after.width).toBeCloseTo(before.width, 1);
+    expect(after.height).toBeCloseTo(before.height, 1);
+    expect(
+      Math.abs(side === 'left' ? brief.x + brief.width - after.x : after.x + after.width - brief.x),
+    ).toBeLessThan(2);
+    await expect(draft).toHaveValue('작성 중인 답장');
+    await page.keyboard.press('ControlOrMeta+Shift+B');
+    await expect(panel).toHaveCount(0);
+    await expect.poll(() => card.boundingBox()).toEqual(before);
+    await expect(draft).toHaveValue('작성 중인 답장');
+  });
+}

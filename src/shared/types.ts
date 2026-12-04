@@ -1037,6 +1037,7 @@ export interface CardTarget {
 }
 /** Native popup presentation state; independent of the colleague's office pin. */
 export interface CardWindowState {
+  briefLayout?: { side: 'left' | 'right'; width: number; minCardWidth: number };
   /** Kept open (pinned, pinned on top, or in its own window). */
   pinned: boolean;
   /**
@@ -1419,6 +1420,7 @@ export interface OfficeAPI {
   ) => Promise<void>;
   /** The dock card window: which colleague to show. */
   onCard?: (callback: (target: CardTarget | null) => void) => () => void;
+  cardBriefWidth?: (sessionId: string, width: number) => Promise<void>;
   cardState?: () => Promise<CardWindowState>;
   onCardState?: (callback: (state: CardWindowState) => void) => () => void;
   /** Desktop: whether this window is on screen, and each time that changes. */
